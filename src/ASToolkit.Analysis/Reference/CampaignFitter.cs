@@ -39,6 +39,17 @@ public sealed class CampaignFitter
     }
 
     /// <summary>
+    /// Returns the log-odds of a share, the value the spawned share's line is fitted to.
+    /// </summary>
+    /// <param name="share">The share, kept off 0 and 1 by a small margin.</param>
+    /// <returns>The log-odds of the share.</returns>
+    public static float GetLogOdds(float share)
+    {
+        float clamped = Math.Clamp(share, MinSpawnedShare, 1 - MinSpawnedShare);
+        return MathF.Log(clamped / (1 - clamped));
+    }
+
+    /// <summary>
     /// Fits the campaign model of a style to its original campaigns and leaves the excluded levels out.
     /// </summary>
     /// <param name="references">The analyzed original levels.</param>
@@ -261,12 +272,6 @@ public sealed class CampaignFitter
     }
 
     private static int GetSlot(KnownObject weapon) => weapon - KnownObject.Shotgun + FirstWeaponSlot;
-
-    private static float GetLogOdds(float share)
-    {
-        float clamped = Math.Clamp(share, MinSpawnedShare, 1 - MinSpawnedShare);
-        return MathF.Log(clamped / (1 - clamped));
-    }
 
     private static DonorCandidate CreateDonor(ReferenceLevel level) =>
         new(level.Name, level.Survey.WallSet, level.Survey.Style, level.Measures.HitPoints, CampaignMeasurer.CashValue * level.Survey.Items.Count(item => item.Id == KnownObject.Money));

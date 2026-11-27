@@ -5,6 +5,7 @@ using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Routes;
+using ASToolkit.Analysis.Scripting;
 
 namespace ASToolkit.Generation;
 
@@ -72,6 +73,11 @@ public sealed class GeneratedLevel
     /// Gets or sets the route analysis of the level, or null when the level is not analyzed.
     /// </summary>
     public RouteAnalysis? Analysis { get; set; }
+
+    /// <summary>
+    /// Gets or sets the summary of the level script that the route analysis read.
+    /// </summary>
+    public LevelScriptSummary? ScriptSummary { get; set; }
 
     /// <summary>
     /// Gets the number of sprites of the level from each source.

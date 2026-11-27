@@ -30,7 +30,6 @@ dotnet run --project src/ASToolkit.Cli -- <command> --game <game folder>
 | `analyze` | Draws the route through original or generated levels |
 | `play` | Plays the original campaigns with a bot player, in order, keeping equipment and shopping between levels |
 | `inspect level` | Surveys levels into their places, connections and gates, with a render of the places |
-| `inspect design` | Measures furniture, pickups, walls and pacing in the original levels and in generated ones, and compares them |
 | `inspect object`, `sprites`, `stacks`, `vid` | Prints the objects, sprites, action stacks and sprite files of a game |
 
 Run a command with `--help` to see its options.

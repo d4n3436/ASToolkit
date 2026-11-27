@@ -12,6 +12,11 @@ namespace ASToolkit.Generation.Campaign;
 /// </summary>
 public sealed class CampaignPlanner
 {
+    /// <summary>
+    /// Represents how many spreads of its fitted line a drawn value of a level brief stays within.
+    /// </summary>
+    public const float MaxDeviations = 1.5f;
+
     private const float MinMonsterWeight = 0.01f;
     private const int CenterSteps = 30;
     private const float PixelsPerRate = 1_000_000;
@@ -26,7 +31,6 @@ public sealed class CampaignPlanner
     private const int LabMinRooms = 19;
     private const int IntroLabMinRooms = 9;
     private const int IntroLabMaxRooms = 14;
-    private const float MaxDeviations = 1.5f;
 
     private const int FirstWarehouseLevel = 6;
 

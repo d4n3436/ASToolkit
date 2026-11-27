@@ -18,7 +18,6 @@ var root = new RootCommand("Generates, inspects, analyzes and plays Alien Shoote
         CreateCommand("stacks", "Lists the action stacks of the sprites of a map in run order.", new InspectStacksCommand()),
         CreateCommand("level", "Surveys levels into their places, connections and gates, with an image of the places.", new InspectLevelCommand()),
         CreateCommand("rooms", "Writes a cropped image of every room of the original levels with its role and type, and the tables of types by role and level.", new InspectRoomsCommand()),
-        CreateCommand("design", "Measures the design of the original levels and of generated ones, such as furniture, pickups, walls and pacing, into design.tsv and design.md.", new InspectDesignCommand()),
         CreateCommand("vid", "Prints the flags, format, frames, depth histogram and height points of a sprite file.", new InspectVidCommand())
     },
     CreateCommand("analyze", "Analyzes the routes of original or generated levels into routes.json and map images with the tour drawn on them.", new AnalyzeCommand()),

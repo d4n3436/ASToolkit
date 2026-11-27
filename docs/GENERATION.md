@@ -351,7 +351,12 @@ The generator's other thresholds are game facts, search budgets or values measur
 
 `LevelGenerator.Generate` builds each layout in one pass, writes it, parses it back and runs `RouteAnalyzer.Analyze`. Steps that can't meet their guarantee draw themselves again. When the tour still misses an objective, forces a gate (opens a locked door or a fence without its key) or needs a secret wall (goes through a breakable wall, a spawn wall or a monster hole) outside level 1, `Generate` takes the next layout, up to 8, and otherwise keeps the one with the fewest unreached objectives, then forced gates, then secret walls. Layout `k`'s seed is `seed × 100000 + level × 100 + k`.
 
-`LevelGeneratorIntegrationTests` checks the guarantees over seeds 1 to 10 of the campaign and the add-ons. Likeness measures (revisits, gated share, key walks, blocked floor) aren't guaranteed; `ascli inspect design` writes them beside the originals' in `design.tsv`.
+`LevelGeneratorIntegrationTests` checks the guarantees over seeds 1 to 10 of the campaign and the add-ons. `GeneratedDesignIntegrationTests` checks likeness over the same campaign seeds:
+
+- **Design measures.** Each `DesignRow` of a group (decor, pickups, architecture, areas, progression, beats, pacing), measured over the generated levels 2 to 10, stays within its range over the campaign originals taken one at a time.
+- **Novelty.** Generated levels repeat groups of the originals' pieces no more often than the campaign originals repeat each other, and match an original's door graph no more often than the campaign originals match each other's.
+- **Campaign curves.** Per level, the median over the seeds of the hit points, spawned share and floor stays within `CampaignPlanner.MaxDeviations` (1.5) spreads of the line `CampaignFitter` fitted.
+- **Leave-one-out.** Refitted without each campaign original in turn, the generator keeps every row that the full fit keeps in range.
 
 ## Level 1
 
@@ -371,7 +376,6 @@ In add-on style the campaign model is fitted to both add-ons and plans 5 levels;
 
 - `ascli preview --game <folder> --seed <s> --level <n> --out <file.map>` builds one level as `generate` does.
 - `ascli analyze --levels <folder>` draws the tour with objectives, gates and triggers.
-- `ascli inspect design --seeds 10` measures decor, pickups, pacing, room graph, phases, beats, architecture and novelty of the originals and of generated levels, and writes them side by side to `design.md`, with `campaign.md`, `provenance.md` and `layout.md` beside it.
 - Content placement reads distance from the start (`PlacementContext.GetProgress`), not the tour progress `p` the route analysis reads.
 - Steps that place nothing usually found their cells taken (`Taken`) or reserved by the keep-clear cells.
 - Output that changes for a seed after an unrelated edit comes from the random streams ([Randomness](#randomness)).

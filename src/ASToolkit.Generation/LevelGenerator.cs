@@ -107,6 +107,20 @@ public sealed class LevelGenerator
     /// <returns>The path of the template map.</returns>
     public string GetTemplatePath(GeneratedLevel level) => Path.Combine(_gameFolder, "Maps", level.Template);
 
+    /// <summary>
+    /// Surveys a generated level as it is written.
+    /// </summary>
+    /// <param name="level">The generated level.</param>
+    /// <returns>The survey, or null if the level's tour wasn't analyzed.</returns>
+    public LevelSurvey? Survey(GeneratedLevel level)
+    {
+        if (level.Analysis is null || level.ScriptSummary is null)
+            return null;
+
+        var map = ReadMap(level);
+        return LevelSurveyor.Survey(map, level.ScriptSummary, level.Analysis, _objects, LevelMeasurer.Measure(map, level.ScriptSummary, level.Analysis, _objects));
+    }
+
     // Builds the level on the first layout whose objectives the tour reaches without secret walls or forced gates, and otherwise on the layout that misses the fewest
     private GeneratedLevel Generate(int seed, LevelBrief brief)
     {
@@ -202,11 +216,13 @@ public sealed class LevelGenerator
 
     private GeneratedLevel Analyze(GeneratedLevel level)
     {
-        var map = MapResourceBuilder.Parse(level.Map.ToBytes(GetOriginal(level.Template).Template));
-        var script = LevelScriptReader.Parse(LevelScriptWriter.Format(level.Script), _gameFolder, _objects.ScriptVersion);
-        level.Analysis = RouteAnalyzer.Analyze(level.Template, map, script, _objects);
+        var map = ReadMap(level);
+        level.ScriptSummary = LevelScriptReader.Parse(LevelScriptWriter.Format(level.Script), _gameFolder, _objects.ScriptVersion);
+        level.Analysis = RouteAnalyzer.Analyze(level.Template, map, level.ScriptSummary, _objects);
         return level;
     }
+
+    private MapResourceBuilder ReadMap(GeneratedLevel level) => MapResourceBuilder.Parse(level.Map.ToBytes(GetOriginal(level.Template).Template));
 
     private static int GetLayoutSeed(int seed, int level, int layoutIndex) => seed * 100_000 + level * 100 + layoutIndex;
 

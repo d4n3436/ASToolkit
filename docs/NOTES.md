@@ -168,7 +168,7 @@ The route analysis walks a model of the level the way a player would.
 
 ## Level survey
 
-`LevelSurveyor` reads a level and its route into a `LevelSurvey`. It holds the places and the connections between them, the route's visits, the gates, landmarks, encounters, items, the branches off the route and the level's signature. `DesignMeasurer` turns a survey into the design measures that `ascli inspect design` reports.
+`LevelSurveyor` reads a level and its route into a `LevelSurvey`. It holds the places and the connections between them, the route's visits, the gates, landmarks, encounters, items, the branches off the route and the level's signature. `DesignMeasurer` turns a survey into the design measures that the generated levels are tested against.
 
 ### Places
 
@@ -198,11 +198,11 @@ Places are parts of the floor enclosed by doors and walls. Floor means the walka
 
 ## Original levels
 
-This section describes the layout, fights, loot and pacing of the original levels, read through the level survey (`LevelSurveyor`), the design report (`ascli inspect design`) and route images (`ascli analyze`). Places (`P`), encounters and landmarks are the ones the survey lists. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
+This section describes the layout, fights, loot and pacing of the original levels, read through the level survey (`LevelSurveyor`), the design measures (`DesignMeasurer`) and route images (`ascli analyze`). Places (`P`), encounters and landmarks are the ones the survey lists. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
 
 ### Measures
 
-`ascli inspect design` writes the per-level measures of the originals, such as places, loops, revisits, the start area, when the first fight comes and the hit points by fifth of the tour, to `design.tsv`.
+`DesignMeasurer` measures the decor, pickups, architecture, progression and fights of a level. `DesignRow` names each measure and its range over the campaign originals taken one at a time.
 
 ### Level 1
 
@@ -319,7 +319,7 @@ Phases are the states of a level between the keys that change it (`ProgressionMe
 
 ### Campaign curves
 
-`ascli inspect design` writes the per-level curves of the campaign and both add-ons to `campaign.md`, from the same originals that `CampaignFitter` fits the generator's campaign model to. Hit points count standing and spawned monsters, money counts the cash pickups at 50 each, and end money is the sum that the level money tables of `common_table.lgc` pay at the end of the level, with nothing paid after the last.
+`CampaignMeasurer` measures the per-level curves of the campaign and both add-ons, the same curves that `CampaignFitter` fits the generator's campaign model to. Hit points count standing and spawned monsters, money counts the cash pickups at 50 each, and end money is the sum that the level money tables of `common_table.lgc` pay at the end of the level, with nothing paid after the last.
 
 - In every campaign the basement levels come before the concrete ones, with each level counted by its floor set. Add-on 1 level 4 and add-on 2 level 5 lay basement walls on the military base floor (see [Basement lattice](#basement-lattice)), and both add-ons run basement levels at 2 and 3 and concrete levels at 4 and 5.
 - Every campaign brings its weapons in shop-price order, except for the campaign's plasma rifle, which lies in a level 4 spawn closet a level before the rocket launcher.

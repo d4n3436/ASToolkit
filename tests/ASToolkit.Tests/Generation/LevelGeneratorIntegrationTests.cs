@@ -14,7 +14,6 @@ namespace ASToolkit.Tests.Generation;
 [Trait("Category", "Integration")]
 public class LevelGeneratorIntegrationTests
 {
-    private const int Seeds = 10;
     private const float HitPointSlack = 0.1f;
     private const float MonsterGap = 12;
     private const float HalfScreenWidth = 640;
@@ -31,16 +30,11 @@ public class LevelGeneratorIntegrationTests
     private const float SpacingSlack = 1;
     private const float DoorPanelReach = 50;
 
-    private static readonly Lazy<(LevelGenerator Generator, ObjectTable Objects, ReferenceLevelSet References, StyleModel Model)> CampaignSources = new(() => CreateSources(GenerationStyle.Campaign));
-    private static readonly Lazy<(LevelGenerator Generator, ObjectTable Objects, ReferenceLevelSet References, StyleModel Model)> AddOnSources = new(() => CreateSources(GenerationStyle.AddOn));
-    private static readonly Lazy<IReadOnlyDictionary<(int Seed, int Level), GeneratedLevel>> CampaignLevels = new(() => GenerateAll(CampaignSources.Value.Generator, 10));
-    private static readonly Lazy<IReadOnlyDictionary<(int Seed, int Level), GeneratedLevel>> AddOnLevels = new(() => GenerateAll(AddOnSources.Value.Generator, GenerationStyle.AddOn.LevelCount));
-
     [Fact]
     public void Generate_CampaignSeeds_ReachEveryObjective()
     {
         var broken = new ConcurrentBag<string>();
-        Parallel.ForEach(CampaignLevels.Value, pair => FindFaults(pair.Value, $"seed {pair.Key.Seed} level {pair.Key.Level}", broken));
+        Parallel.ForEach(GeneratedLevels.CampaignLevels, pair => FindFaults(pair.Value, $"seed {pair.Key.Seed} level {pair.Key.Level}", broken));
 
         Assert.Empty(broken);
     }
@@ -49,7 +43,7 @@ public class LevelGeneratorIntegrationTests
     public void GenerateAddOn_Seeds_ReachEveryObjective()
     {
         var broken = new ConcurrentBag<string>();
-        Parallel.ForEach(AddOnLevels.Value, pair => FindFaults(pair.Value, $"seed {pair.Key.Seed} add-on level {pair.Key.Level}", broken));
+        Parallel.ForEach(GeneratedLevels.AddOnLevels, pair => FindFaults(pair.Value, $"seed {pair.Key.Seed} add-on level {pair.Key.Level}", broken));
 
         Assert.Empty(broken);
     }
@@ -57,9 +51,9 @@ public class LevelGeneratorIntegrationTests
     [Fact]
     public void Generate_CampaignSeeds_PlaceDecorAsTheOriginals()
     {
-        var (_, objects, _, model) = CampaignSources.Value;
+        var (_, objects, _, model) = GeneratedLevels.CampaignSources;
         var broken = new ConcurrentBag<string>();
-        Parallel.ForEach(CampaignLevels.Value.Where(pair => pair.Key.Level >= 2), pair => FindDecorFaults(pair.Value, $"seed {pair.Key.Seed} level {pair.Key.Level}", objects, model.Relations, broken));
+        Parallel.ForEach(GeneratedLevels.CampaignLevels.Where(pair => pair.Key.Level >= 2), pair => FindDecorFaults(pair.Value, $"seed {pair.Key.Seed} level {pair.Key.Level}", objects, model.Relations, broken));
 
         Assert.True(broken.IsEmpty, string.Join(Environment.NewLine, broken.Order()));
     }
@@ -67,9 +61,9 @@ public class LevelGeneratorIntegrationTests
     [Fact]
     public void GenerateAddOn_Seeds_PlaceDecorAsTheOriginals()
     {
-        var (_, objects, _, model) = AddOnSources.Value;
+        var (_, objects, _, model) = GeneratedLevels.AddOnSources;
         var broken = new ConcurrentBag<string>();
-        Parallel.ForEach(AddOnLevels.Value.Where(pair => pair.Value.WallSet != WallSet.Outdoor), pair => FindDecorFaults(pair.Value, $"seed {pair.Key.Seed} add-on level {pair.Key.Level}", objects, model.Relations, broken));
+        Parallel.ForEach(GeneratedLevels.AddOnLevels.Where(pair => pair.Value.WallSet != WallSet.Outdoor), pair => FindDecorFaults(pair.Value, $"seed {pair.Key.Seed} add-on level {pair.Key.Level}", objects, model.Relations, broken));
 
         Assert.True(broken.IsEmpty, string.Join(Environment.NewLine, broken.Order()));
     }
@@ -77,10 +71,10 @@ public class LevelGeneratorIntegrationTests
     [Fact]
     public void Generate_CampaignSeeds_LeaveNoMoreRaisedPiecesUnsupportedThanTheCampaign()
     {
-        var (_, objects, references, _) = CampaignSources.Value;
+        var (_, objects, references, _) = GeneratedLevels.CampaignSources;
         var campaign = references.LevelNames.Where(name => !name.Contains('/') && name != "Level_01.map").Select(name => CountSupport(references.GetLevel(name).Map, objects)).ToArray();
         var generated = new ConcurrentBag<(int Raised, int Unsupported)>();
-        Parallel.ForEach(CampaignLevels.Value.Where(pair => pair.Key.Level >= 2), pair => generated.Add(CountSupport(pair.Value.Map, objects)));
+        Parallel.ForEach(GeneratedLevels.CampaignLevels.Where(pair => pair.Key.Level >= 2), pair => generated.Add(CountSupport(pair.Value.Map, objects)));
 
         float campaignShare = campaign.Sum(count => count.Unsupported) / (float)campaign.Sum(count => count.Raised);
         float generatedShare = generated.Sum(count => count.Unsupported) / (float)generated.Sum(count => count.Raised);
@@ -91,7 +85,7 @@ public class LevelGeneratorIntegrationTests
     public void Generate_CampaignLabs_StandMonstersTriggersAndSitesInTheSecondWingSomeSitesInItsLockedRooms()
     {
         var broken = new List<string>();
-        foreach (((int seed, int number), var level) in CampaignLevels.Value.Where(pair => pair.Value.Building == Building.UndergroundLab).OrderBy(pair => pair.Key))
+        foreach (((int seed, int number), var level) in GeneratedLevels.CampaignLevels.Where(pair => pair.Value.Building == Building.UndergroundLab).OrderBy(pair => pair.Key))
         {
             var plan = level.Plan!;
             var regions = level.Map.Sprites
@@ -132,7 +126,7 @@ public class LevelGeneratorIntegrationTests
     public void Generate_CampaignSeeds_StandSpawnTriggersWhereFightsStand()
     {
         var broken = new List<string>();
-        foreach (((int seed, int number), var level) in CampaignLevels.Value.Where(pair => pair.Value.Plan is not null).OrderBy(pair => pair.Key))
+        foreach (((int seed, int number), var level) in GeneratedLevels.CampaignLevels.Where(pair => pair.Value.Plan is not null).OrderBy(pair => pair.Key))
         {
             var triggers = level.Map.Sprites
                 .Where(sprite => IsAmbushSpawner(sprite.Id, sprite.Payload))
@@ -445,7 +439,7 @@ public class LevelGeneratorIntegrationTests
     public void Generate_CampaignBlackouts_StandTheTriggerInsideTheEntranceAwayFromItsDoor()
     {
         var broken = new List<string>();
-        foreach (((int seed, int number), var level) in CampaignLevels.Value.Where(pair => pair.Value.Script.Blackout is not null).OrderBy(pair => pair.Key))
+        foreach (((int seed, int number), var level) in GeneratedLevels.CampaignLevels.Where(pair => pair.Value.Script.Blackout is not null).OrderBy(pair => pair.Key))
         {
             var plan = level.Plan!;
             var layout = level.Layout!;
@@ -506,7 +500,7 @@ public class LevelGeneratorIntegrationTests
         foreach ((string style, int seed, int number, var level, _, _) in GetIndoorLevels())
         {
             var elements = level.Analysis!.Elements;
-            var brief = (style == "campaign" ? CampaignSources : AddOnSources).Value.Generator.Plan(seed).Levels[number - 1];
+            var brief = (style == "campaign" ? GeneratedLevels.CampaignSources : GeneratedLevels.AddOnSources).Generator.Plan(seed).Levels[number - 1];
             foreach (var weapon in elements.Where(element => brief.NewWeapons.Contains(element.Id)))
             {
                 int[] ammo = elements
@@ -581,7 +575,7 @@ public class LevelGeneratorIntegrationTests
     [Fact]
     public void Generate_SameSeedTwice_WritesTheSameFiles()
     {
-        var generator = CampaignSources.Value.Generator;
+        var generator = GeneratedLevels.CampaignSources.Generator;
         string folder = Directory.CreateTempSubdirectory().FullName;
         string first = Path.Combine(folder, "a.map");
         string second = Path.Combine(folder, "b.map");
@@ -746,7 +740,7 @@ public class LevelGeneratorIntegrationTests
     }
 
     private static IEnumerable<(string Style, int Seed, int Number, GeneratedLevel Level, StyleModel Model, ObjectTable Objects)> GetIndoorLevels() =>
-        new[] { ("campaign", CampaignSources.Value, CampaignLevels.Value), ("add-on", AddOnSources.Value, AddOnLevels.Value) }
+        new[] { ("campaign", GeneratedLevels.CampaignSources, GeneratedLevels.CampaignLevels), ("add-on", GeneratedLevels.AddOnSources, GeneratedLevels.AddOnLevels) }
             .SelectMany(style => style.Item3
                 .Where(pair => pair.Value.Plan is not null)
                 .OrderBy(pair => pair.Key)
@@ -800,21 +794,4 @@ public class LevelGeneratorIntegrationTests
     private static int GetWalk(GeneratedLevel level, Dictionary<Cell, int> walk, float x, float y) => walk.GetValueOrDefault(level.Layout!.Lattice.GetCell(x, y), int.MaxValue);
 
     private static float Distance(PointF a, PointF b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
-
-    private static ConcurrentDictionary<(int Seed, int Level), GeneratedLevel> GenerateAll(LevelGenerator generator, int levels)
-    {
-        var jobs = Enumerable.Range(1, Seeds).SelectMany(seed => Enumerable.Range(1, levels).Select(level => (Seed: seed, Level: level))).ToArray();
-        var generated = new ConcurrentDictionary<(int Seed, int Level), GeneratedLevel>();
-        Parallel.ForEach(jobs, job => generated[job] = generator.Generate(job.Seed, job.Level));
-        return generated;
-    }
-
-    private static (LevelGenerator Generator, ObjectTable Objects, ReferenceLevelSet References, StyleModel Model) CreateSources(GenerationStyle style)
-    {
-        string game = TestGameFolder.RequireFolder();
-        var objects = TestGameFolder.Objects;
-        var references = TestGameFolder.References;
-        var model = new StyleFitter(objects, TestGameFolder.Table).Fit(references, style);
-        return (new LevelGenerator(game, objects, references, model), objects, references, model);
-    }
 }
