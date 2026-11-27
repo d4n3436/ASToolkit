@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Numerics;
-using ASToolkit.Bot.Rendering;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
 using ASToolkit.Gui.Core;
@@ -9,8 +8,6 @@ using ASToolkit.Gui.Models;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace ASToolkit.Gui.ViewModels;
 
@@ -28,8 +25,8 @@ public partial class SpriteViewModel : ViewModelBase
     private Map? _map;
     private Sprite? _sprite;
     private GameObject _record;
+    private System.Drawing.Rectangle _drawnArea;
     private int _step;
-    private bool _isStale;
 
     public SpriteViewModel()
     {
@@ -64,21 +61,47 @@ public partial class SpriteViewModel : ViewModelBase
     public partial string Info { get; set; } = "";
 
     /// <summary>
-    /// Shows a sprite of a map.
+    /// Opens the objects of a game to inspect.
     /// </summary>
-    /// <param name="map">The map, which is locked while its sprite is drawn.</param>
-    /// <param name="objects">The object table of the game.</param>
-    /// <param name="sprite">The sprite.</param>
-    public void Show(Map map, ObjectTable objects, Sprite sprite)
+    /// <param name="emptyMap">An empty map with the game's objects loaded.</param>
+    public void OpenGame(Map emptyMap)
     {
-        var vid = sprite.Vid;
-        bool hasRecord = objects.TryFind(vid.RecordId, out _record);
-        ref readonly var obj = ref _record;
-        _map = map;
-        _sprite = sprite;
-        Title = $"{(int)vid.Id}  {objects.GetName(vid.Id)}\n{objects.GetPath(vid.Id)}  class {obj.SpriteClass}  flags 0x{(int)obj.Properties:x}\n" +
-                $"{vid.FileFrameCount} frames  {vid.FrameSize.Width}x{vid.FrameSize.Height}  {vid.SpriteSpeed} ms";
+        _timer.Stop();
+        _map = emptyMap;
+        _sprite = null;
         States.Clear();
+        ClearFrame();
+        Title = "click on an object to inspect it";
+        Info = "";
+    }
+
+    /// <summary>
+    /// Shows an object, drawn as stored in its sprite file.
+    /// </summary>
+    /// <param name="objects">The object table of the game.</param>
+    /// <param name="id">The object ID.</param>
+    /// <param name="direction">The direction to show the object in.</param>
+    public void Show(ObjectTable objects, KnownObject id, Angle direction)
+    {
+        var vid = _map?.FindVid(id);
+        if (_sprite is not null)
+        {
+            _map?.DeleteSprite(_sprite);
+        }
+
+        _sprite = vid is null ? null : _map?.CreateSprite(vid, Vector3.Zero, direction);
+        _sprite?.Position = Vector3.Zero;
+        States.Clear();
+        if (vid is null || _sprite is null)
+        {
+            Title = $"{(int)id} is not in the object table";
+            ClearFrame();
+            return;
+        }
+
+        bool hasRecord = objects.TryFind(vid.RecordId, out _record);
+        Title = $"{(int)vid.Id}  {vid.Name}\n{vid.Path}  class {_record.SpriteClass}  flags 0x{(int)_record.Properties:x}\n" +
+                $"{vid.FileFrameCount} frames  {vid.FrameSize.Width}x{vid.FrameSize.Height}  {vid.SpriteSpeed} ms";
         if (!hasRecord)
         {
             ClearFrame();
@@ -87,14 +110,14 @@ public partial class SpriteViewModel : ViewModelBase
 
         for (int state = 0; state < GameObject.StateCount; state++)
         {
-            if (obj.FrameCounts[state] > 0)
+            if (_record.FrameCounts[state] > 0)
             {
-                States.Add(new AnimationState((SpriteAnimation)state, obj.FrameCounts[state]));
+                States.Add(new AnimationState((SpriteAnimation)state, _record.FrameCounts[state]));
             }
         }
 
-        MaxDirection = Math.Max(0, obj.Directions - 1);
-        Direction = sprite.Direction.GetDirectionIndex(obj.Directions);
+        MaxDirection = Math.Max(0, _record.Directions - 1);
+        Direction = direction.GetDirectionIndex(_record.Directions);
         SelectedState = States.FirstOrDefault();
         Restart();
         _timer.Start();
@@ -108,16 +131,34 @@ public partial class SpriteViewModel : ViewModelBase
     {
         _step = 0;
         _clock.Restart();
+        _drawnArea = GetDrawnArea();
         ShowFrame();
+    }
+
+    private System.Drawing.Rectangle GetDrawnArea()
+    {
+        if (_map is null || _sprite is null || _sprite.Vid is VidLight || SelectedState is null)
+            return System.Drawing.Rectangle.Empty;
+
+        var vid = _sprite.Vid;
+        var canvas = SpriteRenderer.GetFrameArea(vid, Vector3.Zero);
+        var area = new System.Drawing.Rectangle(canvas.X + vid.FrameSize.Width / 2, canvas.Y + vid.FrameSize.Height / 2, vid.FrameSize.Width, vid.FrameSize.Height);
+        int start = _record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount;
+        for (int frame = start; frame < start + SelectedState.FrameCount && frame < vid.FileFrameCount; frame++)
+        {
+            _sprite.Frame = frame;
+            var drawn = SpriteRenderer.FindDrawnArea(SpriteRenderer.Draw(_map, _sprite, canvas, Backdrop), Backdrop);
+            if (!drawn.IsEmpty)
+            {
+                area = System.Drawing.Rectangle.Union(area, drawn with { X = canvas.X + drawn.X, Y = canvas.Y + drawn.Y });
+            }
+        }
+
+        return area;
     }
 
     private void Tick()
     {
-        if (_isStale)
-        {
-            ShowFrame();
-        }
-
         if (!IsPlaying || SelectedState is null || _sprite is null)
         {
             return;
@@ -134,18 +175,15 @@ public partial class SpriteViewModel : ViewModelBase
 
     private void ShowFrame()
     {
-        var state = SelectedState;
-        var map = _map;
-        var sprite = _sprite;
-        if (map is null || sprite is null || state is null)
+        if (_map is null || _sprite is null || SelectedState is null)
         {
             ClearFrame();
             Info = "";
             return;
         }
 
-        var vid = sprite.Vid;
-        int frame = _record.GetStateStart(state.State) + Direction * state.FrameCount + _step % state.FrameCount;
+        var vid = _sprite.Vid;
+        int frame = _record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount + _step % SelectedState.FrameCount;
         if (frame >= vid.FileFrameCount)
         {
             ClearFrame();
@@ -153,34 +191,16 @@ public partial class SpriteViewModel : ViewModelBase
             return;
         }
 
-        _isStale = !Monitor.TryEnter(map);
-        if (_isStale)
+        if (vid is VidLight)
+        {
+            ClearFrame();
             return;
-
-        var size = new System.Drawing.Size(Math.Max(1, vid.FrameSize.Width * 2), Math.Max(1, vid.FrameSize.Height * 2));
-        var screen = new Screen(size, true);
-        var pixels = new Bgra32[size.Width * size.Height];
-        var savedShift = map.Shift;
-        try
-        {
-            int saved = sprite.Frame;
-            var center = sprite.Position.ToDrawPosition();
-            Graphics.ClearScreen(screen, Backdrop);
-            sprite.Frame = frame;
-            map.Shift = center - new Vector2(size.Width, size.Height) * 0.5f;
-            vid.Draw(screen, sprite);
-            sprite.Frame = saved;
-        }
-        finally
-        {
-            map.Shift = savedShift;
-            Monitor.Exit(map);
         }
 
-        screen.CopyTo(pixels);
-        using var image = Image.LoadPixelData(MapImage.PngConfiguration, pixels, size.Width, size.Height);
-        using var opaque = image.CloneAs<Rgb24>();
-        SetFrame(BitmapConversion.ToBitmap(opaque), size);
+        var area = _drawnArea.IsEmpty ? SpriteRenderer.GetFrameArea(vid, Vector3.Zero) : _drawnArea;
+        _sprite.Frame = frame;
+        var screen = SpriteRenderer.Draw(_map, _sprite, area, Backdrop);
+        SetFrame(SpriteRenderer.ToBitmap(screen, new System.Drawing.Rectangle(System.Drawing.Point.Empty, area.Size), Backdrop, clearBackdrop: false), area.Size);
         Info = $"Frame {frame} of {vid.FileFrameCount}";
     }
 

@@ -51,7 +51,12 @@ public partial class Map
     /// </summary>
     public Gamma Gamma => Session.Graphics.Gamma;
 
-    internal static bool IsBaked(Vid vid) => vid.Class == SpriteClass.BuiltTerrain && !SpriteCollector.IsHashed(vid);
+    /// <summary>
+    /// Returns whether the sprites of an object ID are drawn into the ground texture when they are created and leave their layer in the next frame.
+    /// </summary>
+    /// <param name="vid">The vid of the object ID.</param>
+    /// <returns><see langword="true"/> if the sprites are drawn into the ground texture; otherwise, <see langword="false"/>.</returns>
+    public static bool IsBaked(Vid vid) => vid.Class == SpriteClass.BuiltTerrain && !SpriteCollector.IsHashed(vid);
 
     [EngineRoutine(0x00412a40)]
     internal void CreateEmptyHardwareGround()

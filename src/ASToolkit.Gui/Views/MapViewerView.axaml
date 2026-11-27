@@ -59,7 +59,7 @@
         </DockPanel>
 
         <Panel>
-            <controls:MapCanvas x:Name="Map" Map="{Binding Map}" Animate="{Binding Animate}" Overlay="{Binding Overlay}"
+            <controls:MapCanvas x:Name="Map" Map="{Binding Map}" MapLock="{Binding MapLock}" Animate="{Binding Animate}" Overlay="{Binding Overlay}" Helpers="{Binding Helpers}"
                                 ShowHelpers="{Binding ShowHelpers}" ShowScriptMarkers="{Binding ShowScriptMarkers}" ShowRoute="{Binding ShowRoute}"
                                 HoverCommand="{Binding HoverCommand}" SelectCommand="{Binding SelectCommand}" />
             <TextBlock Text="Loading…" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"

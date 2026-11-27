@@ -44,17 +44,31 @@ public static class BitmapConversion
     public static WriteableBitmap CreateOpaque(PixelSize size) => new(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
 
     /// <summary>
+    /// Creates a 32-bit bitmap with premultiplied alpha at the default resolution.
+    /// </summary>
+    /// <param name="size">The size of the bitmap in pixels.</param>
+    /// <returns>The new bitmap.</returns>
+    public static WriteableBitmap CreatePremultiplied(PixelSize size) => new(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+
+    /// <summary>
     /// Copies rows of pixels into a bitmap of the same width.
     /// </summary>
     /// <param name="bitmap">The bitmap to write to.</param>
     /// <param name="pixels">The pixels, row by row.</param>
-    public static unsafe void Write(WriteableBitmap bitmap, ReadOnlySpan<Bgra32> pixels)
+    public static void Write(WriteableBitmap bitmap, ReadOnlySpan<Bgra32> pixels) => Write(bitmap, pixels, new PixelRect(bitmap.PixelSize));
+
+    /// <summary>
+    /// Copies rows of pixels into an area of a bitmap.
+    /// </summary>
+    /// <param name="bitmap">The bitmap to write to.</param>
+    /// <param name="pixels">The pixels of the area, row by row.</param>
+    /// <param name="area">The area of the bitmap to write, in pixels.</param>
+    public static unsafe void Write(WriteableBitmap bitmap, ReadOnlySpan<Bgra32> pixels, PixelRect area)
     {
-        int width = bitmap.PixelSize.Width;
         using var buffer = bitmap.Lock();
-        for (int row = 0; row < bitmap.PixelSize.Height; row++)
+        for (int row = 0; row < area.Height; row++)
         {
-            pixels.Slice(row * width, width).CopyTo(new Span<Bgra32>((byte*)buffer.Address + row * buffer.RowBytes, width));
+            pixels.Slice(row * area.Width, area.Width).CopyTo(new Span<Bgra32>((byte*)buffer.Address + (area.Y + row) * buffer.RowBytes + area.X * sizeof(Bgra32), area.Width));
         }
     }
 }

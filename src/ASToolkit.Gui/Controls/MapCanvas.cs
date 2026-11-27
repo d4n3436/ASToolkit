@@ -1,7 +1,5 @@
-using System.Runtime.CompilerServices;
+using System.Diagnostics;
 using System.Windows.Input;
-using ASToolkit.Bot;
-using ASToolkit.Bot.Rendering;
 using ASToolkit.Engine;
 using ASToolkit.Gui.Core;
 using ASToolkit.Gui.Models;
@@ -11,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
 
 namespace ASToolkit.Gui.Controls;
 
@@ -21,9 +20,13 @@ public sealed class MapCanvas : Control
 {
     public static readonly StyledProperty<Map?> MapProperty = AvaloniaProperty.Register<MapCanvas, Map?>(nameof(Map));
 
+    public static readonly StyledProperty<Lock?> MapLockProperty = AvaloniaProperty.Register<MapCanvas, Lock?>(nameof(MapLock));
+
     public static readonly StyledProperty<bool> AnimateProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(Animate), true);
 
     public static readonly StyledProperty<MapOverlay?> OverlayProperty = AvaloniaProperty.Register<MapCanvas, MapOverlay?>(nameof(Overlay));
+
+    public static readonly StyledProperty<IReadOnlyList<HelperMarker>> HelpersProperty = AvaloniaProperty.Register<MapCanvas, IReadOnlyList<HelperMarker>>(nameof(Helpers), []);
 
     public static readonly StyledProperty<bool> ShowHelpersProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowHelpers));
 
@@ -40,28 +43,25 @@ public sealed class MapCanvas : Control
     private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(40);
 
     private readonly DispatcherTimer _timer;
-    private readonly ConditionalWeakTable<Map, FramePacer> _pacers = [];
+    private readonly Lock _ownLock = new();
+    private readonly Stopwatch _clock = new();
+    private readonly SemaphoreSlim _redraw = new(0, 1);
     private double _zoom = 1;
     private Point _offset;
     private Point? _pressed;
     private Point _lastPointer;
     private bool _attached;
-    private bool _busy;
-    private bool _isDue;
-    private bool _isTickDue;
-    private Bitmap? _image;
-    private Rect _imageArea;
+    private AnimatedMapImage? _rendering;
+    private readonly AsyncRelayCommand _renderLoop;
+    private AnimatedMapImage? _image;
 
     public MapCanvas()
     {
         ClipToBounds = true;
         Focusable = true;
         _timer = new DispatcherTimer { Interval = TickInterval };
-        _timer.Tick += (_, _) =>
-        {
-            _isTickDue = true;
-            RequestDraw();
-        };
+        _timer.Tick += (_, _) => RequestRedraw();
+        _renderLoop = new AsyncRelayCommand(RunRenderLoopAsync);
     }
 
     /// <summary>
@@ -71,6 +71,15 @@ public sealed class MapCanvas : Control
     {
         get => GetValue(MapProperty);
         set => SetValue(MapProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the lock held while the map is stepped or drawn.
+    /// </summary>
+    public Lock? MapLock
+    {
+        get => GetValue(MapLockProperty);
+        set => SetValue(MapLockProperty, value);
     }
 
     /// <summary>
@@ -92,7 +101,16 @@ public sealed class MapCanvas : Control
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the sprites the game never shows are marked with circles.
+    /// Gets or sets the markers of the helper sprites.
+    /// </summary>
+    public IReadOnlyList<HelperMarker> Helpers
+    {
+        get => GetValue(HelpersProperty);
+        set => SetValue(HelpersProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether helper sprites are displayed.
     /// </summary>
     public bool ShowHelpers
     {
@@ -163,9 +181,10 @@ public sealed class MapCanvas : Control
 
         if (_image is not null)
         {
-            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = (_zoom > 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality) }))
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = _zoom > 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality, EdgeMode = EdgeMode.Aliased }))
+            using (context.PushTransform(Matrix.CreateTranslation(-_offset.X, -_offset.Y) * Matrix.CreateScale(_zoom, _zoom)))
             {
-                context.DrawImage(_image, new Rect(_image.Size), new Rect(ToView(_imageArea.TopLeft), ToView(_imageArea.BottomRight)));
+                _image.Draw(context);
             }
         }
 
@@ -177,11 +196,17 @@ public sealed class MapCanvas : Control
         base.OnPropertyChanged(change);
         if (change.Property == MapProperty)
         {
-            _image = null;
+            if (_image != _rendering)
+            {
+                _image?.Dispose();
+            }
+
+            _image = Map is null ? null : new AnimatedMapImage(Map);
+            _clock.Restart();
             Fit();
             UpdateTimer();
         }
-        else if (change.Property == OverlayProperty || change.Property == ShowHelpersProperty || change.Property == ShowScriptMarkersProperty
+        else if (change.Property == OverlayProperty || change.Property == HelpersProperty || change.Property == ShowHelpersProperty || change.Property == ShowScriptMarkersProperty
                  || change.Property == ShowRouteProperty)
         {
             InvalidateVisual();
@@ -196,6 +221,12 @@ public sealed class MapCanvas : Control
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
+        if (_renderLoop.ExecutionTask is null)
+        {
+            _renderLoop.Execute(null);
+        }
+
+        RequestRedraw();
         UpdateTimer();
     }
 
@@ -290,26 +321,20 @@ public sealed class MapCanvas : Control
 
     private void DrawOverlay(DrawingContext context)
     {
-        var overlay = Overlay;
-        if (overlay is null)
-        {
-            return;
-        }
-
         var painter = new OverlayPainter(context, point => ToView(new Point(point.X, point.Y)), new Rect(Bounds.Size), _zoom);
-        if (ShowRoute)
+        if (ShowRoute && Overlay is not null)
         {
-            painter.DrawRoute(overlay);
+            painter.DrawRoute(Overlay);
         }
 
-        if (ShowScriptMarkers)
+        if (ShowScriptMarkers && Overlay is not null)
         {
-            painter.DrawMarkers(overlay.Logic.Markers);
+            painter.DrawMarkers(Overlay.Logic.Markers);
         }
 
         if (ShowHelpers)
         {
-            painter.DrawHelpers(overlay.Helpers);
+            painter.DrawHelpers(Helpers);
         }
     }
 
@@ -328,73 +353,61 @@ public sealed class MapCanvas : Control
     private void OnViewChanged()
     {
         InvalidateVisual();
-        RequestDraw();
+        RequestRedraw();
     }
 
-    private async void RequestDraw()
+    private void RequestRedraw()
     {
-        _isDue = true;
-        if (_busy)
+        if (_redraw.CurrentCount == 0)
         {
-            return;
+            _redraw.Release();
         }
+    }
 
-        _busy = true;
+    private async Task RunRenderLoopAsync()
+    {
+        while (true)
+        {
+            await _redraw.WaitAsync();
+            if (_image is not null && Bounds is { Width: > 0, Height: > 0 })
+            {
+                await RenderAsync(_image);
+            }
+        }
+    }
+
+    private async Task RenderAsync(AnimatedMapImage image)
+    {
+        int elapsed = Animate ? (int)_clock.ElapsedMilliseconds : 0;
+        _clock.Restart();
+        var topLeft = ToMap(default);
+        var bottomRight = ToMap(new Point(Bounds.Width, Bounds.Height));
+        var view = System.Drawing.Rectangle.FromLTRB((int)Math.Floor(topLeft.X), (int)Math.Floor(topLeft.Y), (int)Math.Ceiling(bottomRight.X), (int)Math.Ceiling(bottomRight.Y));
+        var mapLock = MapLock ?? _ownLock;
+        _rendering = image;
         try
         {
-            while (_isDue)
+            bool isRendered = await Task.Run(() =>
             {
-                _isDue = false;
-                var map = Map;
-                if (map is null || Bounds.Width <= 0 || Bounds.Height <= 0)
+                lock (mapLock)
                 {
-                    break;
+                    image.Advance(elapsed);
+                    return image.Render(view);
                 }
+            });
 
-                bool tick = _isTickDue;
-                _isTickDue = false;
-                var size = map.Size;
-                var view = new Rect(_offset, Bounds.Size / _zoom).Intersect(new Rect(0, 0, size.Width, size.Height));
-                if (view.Width < 1 || view.Height < 1)
-                {
-                    _image = null;
-                    InvalidateVisual();
-                    break;
-                }
-
-                var area = new System.Drawing.Rectangle((int)Math.Floor(view.X), (int)Math.Floor(view.Y),
-                    (int)Math.Ceiling(view.Right) - (int)Math.Floor(view.X), (int)Math.Ceiling(view.Bottom) - (int)Math.Floor(view.Y));
-                float scale = (float)Math.Min(1, _zoom * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1));
-                var image = await Task.Run(() =>
-                {
-                    lock (map)
-                    {
-                        if (tick)
-                        {
-                            _pacers.GetValue(map, _ => new FramePacer(FramePacer.DisplayFrameTimes)).Step(map);
-                        }
-
-                        using var drawn = MapImage.Render(map, area, scale);
-                        return BitmapConversion.ToBitmap(drawn.Image);
-                    }
-                });
-
-                if (map != Map)
-                {
-                    image.Dispose();
-                    continue;
-                }
-
-                var previous = _image;
-                _image = image;
-                _imageArea = new Rect(area.X, area.Y, area.Width, area.Height);
-                previous?.Dispose();
+            if (isRendered && image == _image)
+            {
                 InvalidateVisual();
             }
         }
         finally
         {
-            _busy = false;
+            _rendering = null;
+            if (image != _image)
+            {
+                image.Dispose();
+            }
         }
     }
 

@@ -14,11 +14,6 @@ public sealed class MapOverlay
     public required LevelLogic Logic { get; init; }
 
     /// <summary>
-    /// Gets the sprites the game never shows.
-    /// </summary>
-    public required IReadOnlyList<HelperMarker> Helpers { get; init; }
-
-    /// <summary>
     /// Gets the walked tour of the level, or null when the level doesn't have one.
     /// </summary>
     public RouteAnalysis? Route { get; init; }

@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
-using ASToolkit.Core;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
 using ASToolkit.Analysis.Routes;
@@ -27,7 +26,6 @@ public partial class MapViewerViewModel : ViewModelBase
     private readonly Dictionary<string, MapOverlay> _overlays = new(StringComparer.OrdinalIgnoreCase);
     private QuestBook _quests = QuestBook.Empty;
     private string _summary = "";
-    private int _loadVersion;
 
     public Interaction<FolderPickerOpenOptions, IReadOnlyList<IStorageFolder>> SelectFolderInteraction { get; } = new();
 
@@ -49,8 +47,16 @@ public partial class MapViewerViewModel : ViewModelBase
     [ObservableProperty]
     public partial Map? Map { get; set; }
 
+    /// <summary>
+    /// Gets the lock held while the map is stepped, drawn or searched.
+    /// </summary>
+    public Lock MapLock { get; } = new();
+
     [ObservableProperty]
     public partial MapOverlay? Overlay { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<HelperMarker> Helpers { get; set; } = [];
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
@@ -62,13 +68,15 @@ public partial class MapViewerViewModel : ViewModelBase
     public partial bool Animate { get; set; } = true;
 
     [ObservableProperty]
-    public partial bool ShowHelpers { get; set; } = true;
+    public partial bool ShowHelpers { get; set; }
 
     [ObservableProperty]
     public partial bool ShowScriptMarkers { get; set; } = true;
 
     [ObservableProperty]
     public partial bool ShowRoute { get; set; } = true;
+
+    private IReadOnlyList<HelperMarker> ShownHelpers => ShowHelpers ? Helpers : [];
 
     [RelayCommand]
     public async Task SelectGameFolderAsync()
@@ -77,7 +85,7 @@ public partial class MapViewerViewModel : ViewModelBase
         string? path = folders.Count >= 1 ? folders[0].TryGetLocalPath() : null;
         if (path is not null)
         {
-            OpenGame(path);
+            await OpenGameAsync(path);
         }
     }
 
@@ -86,7 +94,8 @@ public partial class MapViewerViewModel : ViewModelBase
     /// </summary>
     /// <param name="folder">The game folder.</param>
     /// <param name="map">The name of the map to open, or null to open the first map.</param>
-    public void OpenGame(string folder, string? map = null)
+    /// <returns>A task that completes when the maps are listed.</returns>
+    public async Task OpenGameAsync(string folder, string? map = null)
     {
         string? objectsPath = GamePath.Resolve(folder, ObjectsFile);
         if (objectsPath is null)
@@ -103,6 +112,12 @@ public partial class MapViewerViewModel : ViewModelBase
         }
 
         Objects = objects;
+        Status = $"Loading the objects of {folder}";
+        var emptyMap = await Task.Run(() => Playthrough.CreateEmptyMap(folder, objects));
+        if (Objects != objects)
+            return;
+
+        Sprite.OpenGame(emptyMap);
         _quests = QuestBook.Load(folder);
         _overlays.Clear();
         GameFolder = folder;
@@ -140,46 +155,66 @@ public partial class MapViewerViewModel : ViewModelBase
             return;
         }
 
-        var found = FindSprite(Map, point.Position);
-        Status = found is null ? $"{position}    {_summary}"
-            : $"{position}    object {(int)found.Vid.Id} {Objects.GetName(found.Vid.Id)} [{Objects.GetPath(found.Vid.Id)}]    " +
-              $"position ({found.Position.X:0}, {found.Position.Y:0}, {found.Position.Z:0})    direction {found.Direction}";
-    }
+        if (!MapLock.TryEnter())
+            return;
 
-    [RelayCommand]
-    public void Select(MapPoint point)
-    {
-        var found = Map is null ? null : FindSprite(Map, point.Position);
-        if (Map is not null && found is not null && Objects is not null)
+        try
         {
-            Sprite.Show(Map, Objects, found);
+            var picked = Pick(Map, ShownHelpers, point.Position);
+            Status = picked is null ? $"{position}    {_summary}" : $"{position}    {Describe(picked)}";
+        }
+        finally
+        {
+            MapLock.Exit();
         }
     }
 
-    partial void OnSelectedMapChanged(string? value) => LoadMap();
+    [RelayCommand]
+    public async Task SelectAsync(MapPoint point)
+    {
+        if (Map is null || Objects is null)
+            return;
+
+        var picked = await Task.Run(() =>
+        {
+            lock (MapLock)
+            {
+                return Pick(Map, ShownHelpers, point.Position);
+            }
+        });
+
+        if (picked is not null)
+        {
+            Sprite.Show(Objects, picked.Vid.Id, picked.Direction);
+        }
+    }
+
+    partial void OnSelectedMapChanged(string? value) => LoadMapCommand.Execute(null);
+
+    partial void OnHelpersChanged(IReadOnlyList<HelperMarker> oldValue, IReadOnlyList<HelperMarker> newValue) => DisposeImages(oldValue);
 
     private string? DescribeOverlay(Vector2 position, double zoom)
     {
-        var overlay = Overlay;
-        if (overlay is null || Objects is null)
+        if (Objects is null)
         {
             return null;
         }
 
         float reach = (float)(HoverDistance / zoom);
-        if (ShowHelpers)
+        var helper = ShownHelpers.FirstOrDefault(helper => Vector2.Distance(helper.Sprite.Position.ToDrawPosition(), position) <= reach);
+        if (helper is not null)
         {
-            var helper = overlay.Helpers.FirstOrDefault(helper => Vector2.Distance(helper.Position.ToDrawPosition(), position) <= reach);
-            if (helper is not null)
-            {
-                string name = Objects.TryFind(helper.Id, out _) ? Objects.GetName(helper.Id) : "unknown object";
-                return $"{helper.Kind.ToString().ToLowerInvariant()} helper {(int)helper.Id} {name}    army {helper.Army}";
-            }
+            return $"{helper.Kind.ToString().ToLowerInvariant()} helper {(int)helper.Sprite.Vid.Id} {helper.Sprite.Vid.Name}    army {helper.Sprite.Army}";
+        }
+
+        if (Overlay is null)
+        {
+            return null;
         }
 
         if (ShowRoute)
         {
-            var step = overlay.Logic.Progression.Select((step, index) => (Step: step, Index: index))
+            var step = Overlay.Logic.Progression.Select((step, index) => (Step: step, Index: index))
                 .FirstOrDefault(entry => Vector2.Distance(entry.Step.Position.ToDrawPosition(), position) <= reach);
             if (step.Step is not null)
             {
@@ -192,7 +227,7 @@ public partial class MapViewerViewModel : ViewModelBase
             return null;
         }
 
-        var marker = overlay.Logic.Markers
+        var marker = Overlay.Logic.Markers
             .Where(marker => Vector2.Distance(marker.Position.ToDrawPosition(), position) <= Math.Max(reach, marker.Radius) || Vector2.Distance(marker.Source.ToDrawPosition(), position) <= reach)
             .OrderByDescending(marker => marker.Kind)
             .ThenBy(marker => marker.Radius)
@@ -200,7 +235,8 @@ public partial class MapViewerViewModel : ViewModelBase
         return marker is null ? null : $"{marker.Kind.ToString().ToLowerInvariant()}: {marker.Label}";
     }
 
-    private async void LoadMap()
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task LoadMapAsync(CancellationToken token)
     {
         string? game = GameFolder;
         string? name = SelectedMap;
@@ -211,15 +247,22 @@ public partial class MapViewerViewModel : ViewModelBase
             return;
         }
 
-        int version = ++_loadVersion;
         IsLoading = true;
         Status = $"Loading {name}";
         try
         {
             string path = Path.Combine(mapsPath, name);
-            var (resource, map) = await Task.Run(() => (MapResourceBuilder.Load(path), Playthrough.LoadMap(game, objects, path)));
-            if (version != _loadVersion)
+            IReadOnlyList<HelperMarker> helpers = [];
+            var (resource, map) = await Task.Run(() =>
             {
+                var loaded = Playthrough.LoadMap(game, objects, path);
+                helpers = GetHelpers(loaded);
+                return (MapResourceBuilder.Load(path), loaded);
+            }, CancellationToken.None);
+            
+            if (token.IsCancellationRequested)
+            {
+                DisposeImages(helpers);
                 return;
             }
 
@@ -230,13 +273,14 @@ public partial class MapViewerViewModel : ViewModelBase
             }
 
             Map = map;
+            Helpers = helpers;
             Status = _summary;
             IsLoading = false;
             if (overlay is null)
             {
                 var quests = _quests;
-                overlay = await Task.Run(() => CreateOverlay(name, path, resource, objects, quests, map));
-                if (version != _loadVersion)
+                overlay = await Task.Run(() => CreateOverlay(name, path, resource, objects, quests), CancellationToken.None);
+                if (token.IsCancellationRequested)
                 {
                     return;
                 }
@@ -248,67 +292,106 @@ public partial class MapViewerViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
         {
-            if (version == _loadVersion)
+            if (!token.IsCancellationRequested)
             {
                 Map = null;
+                Helpers = [];
                 Overlay = null;
                 Status = $"{name} cannot be opened: {ex.Message}";
             }
         }
         finally
         {
-            if (version == _loadVersion)
+            if (!token.IsCancellationRequested)
             {
                 IsLoading = false;
             }
         }
     }
 
-    private static Sprite? FindSprite(Map map, System.Drawing.Point point)
+    private static Sprite? Pick(Map map, IReadOnlyList<HelperMarker> helpers, System.Drawing.Point point)
     {
-        if (!Monitor.TryEnter(map))
-            return null;
-
-        try
+        foreach (var helper in helpers)
         {
-            for (int layer = LayerCount - 1; layer >= 0; layer--)
-            {
-                foreach (var sprite in map.GetLayer(layer))
-                {
-                    if (sprite is null || IsHidden(sprite) || !IsPlaced(map, sprite))
-                        continue;
+            if (IsDrawnAt(map, helper.Sprite, point))
+                return helper.Sprite;
+        }
 
-                    var center = sprite.Position.ToDrawPosition();
-                    if (Math.Abs(point.X - center.X) <= sprite.Vid.FrameSize.Center.X && Math.Abs(point.Y - center.Y) <= sprite.Vid.FrameSize.Center.Y)
+        Sprite? baked = null;
+        int bakedDepth = -1;
+        for (int layer = LayerCount - 1; layer >= 0; layer--)
+        {
+            foreach (var sprite in map.GetLayer(layer))
+            {
+                if (sprite is null || IsHidden(sprite) || !IsPlaced(map, sprite) || sprite.Vid == map.HardwareGroundVid || sprite.Vid is VidLight
+                    || !SpriteRenderer.Covers(sprite.Vid, sprite.Position, point))
+                {
+                    continue;
+                }
+
+                if (!Map.IsBaked(sprite.Vid))
+                {
+                    if (SpriteRenderer.IsDrawnAt(map, sprite, point))
                         return sprite;
+
+                    continue;
+                }
+
+                int depth = SpriteRenderer.GetDepthAt(map, sprite, point);
+                if (depth > bakedDepth)
+                {
+                    baked = sprite;
+                    bakedDepth = depth;
                 }
             }
         }
-        finally
-        {
-            Monitor.Exit(map);
-        }
 
-        return null;
+        return baked;
     }
 
-    private static bool IsPlaced(Map map, Sprite sprite) => sprite != map.Mouse && !map.MenuSprites.Contains(sprite);
+    private static bool IsDrawnAt(Map map, Sprite sprite, System.Drawing.Point point) =>
+        sprite.Vid is not VidLight && SpriteRenderer.Covers(sprite.Vid, sprite.Position, point) && SpriteRenderer.IsDrawnAt(map, sprite, point);
 
-    private static bool IsHidden(Sprite sprite) => sprite.IsInvisible || sprite.Vid.IsHidden;
+    private static HelperMarker AddImage(Map map, HelperMarker helper)
+    {
+        if (helper.Sprite.Vid is VidLight)
+            return helper;
 
-    private static IReadOnlyList<HelperMarker> GetHelpers(Map map)
+        var area = SpriteRenderer.GetFrameArea(helper.Sprite.Vid, helper.Sprite.Position);
+        var screen = SpriteRenderer.Draw(map, helper.Sprite, area, SpriteRenderer.ProbeColor);
+        var drawn = SpriteRenderer.FindDrawnArea(screen, SpriteRenderer.ProbeColor);
+        if (drawn.IsEmpty)
+            return helper;
+
+        return helper with { Image = SpriteRenderer.ToBitmap(screen, drawn, SpriteRenderer.ProbeColor, clearBackdrop: true), ImageOrigin = new Vector2(area.X + drawn.X, area.Y + drawn.Y) };
+    }
+
+    private static string Describe(Sprite sprite) =>
+        $"object {(int)sprite.Vid.Id} {sprite.Vid.Name} [{sprite.Vid.Path}]    position ({sprite.Position.X:0}, {sprite.Position.Y:0}, {sprite.Position.Z:0})    direction {sprite.Direction}";
+
+    private static bool IsPlaced(Map map, Sprite sprite) => sprite is not SText && sprite != map.Mouse && !map.MenuSprites.Contains(sprite);
+
+    private static bool IsHidden(Sprite sprite) =>
+        sprite.IsInvisible || sprite.Vid.IsHidden || sprite is BuiltTerrain && sprite.Vid.Properties.HasFlag(ObjectProperties.InvisibleForEnemy);
+
+    private static void DisposeImages(IReadOnlyList<HelperMarker> helpers)
+    {
+        foreach (var helper in helpers)
+        {
+            helper.Image?.Dispose();
+        }
+    }
+
+    private static List<HelperMarker> GetHelpers(Map map)
     {
         var helpers = new List<HelperMarker>();
-        lock (map)
+        for (int layer = LayerCount - 1; layer >= 0; layer--)
         {
-            for (int layer = 0; layer < LayerCount; layer++)
+            foreach (var sprite in map.GetLayer(layer))
             {
-                foreach (var sprite in map.GetLayer(layer))
+                if (sprite is not null && IsPlaced(map, sprite) && IsHidden(sprite))
                 {
-                    if (sprite is not null && IsPlaced(map, sprite) && IsHidden(sprite))
-                    {
-                        helpers.Add(new HelperMarker(sprite.Vid.Id, sprite.Position, sprite.Army, GetHelperKind(sprite.Vid)));
-                    }
+                    helpers.Add(AddImage(map, new HelperMarker(sprite, GetHelperKind(sprite.Vid))));
                 }
             }
         }
@@ -323,11 +406,11 @@ public partial class MapViewerViewModel : ViewModelBase
         _ => HelperKind.Other
     };
 
-    private static MapOverlay CreateOverlay(string name, string mapPath, MapResourceBuilder resource, ObjectTable objects, QuestBook quests, Map map)
+    private static MapOverlay CreateOverlay(string name, string mapPath, MapResourceBuilder resource, ObjectTable objects, QuestBook quests)
     {
         string? scriptPath = LevelLogicReader.FindLevelScript(mapPath);
         var logic = LevelLogicReader.Read(mapPath, resource, objects, quests);
         var route = RouteAnalyzer.Analyze(name, resource, scriptPath is null ? new LevelScriptSummary() : LevelScriptReader.Read(scriptPath, objects.ScriptVersion), objects);
-        return new MapOverlay { Logic = logic, Helpers = GetHelpers(map), Route = route, TourRuns = route?.GetTourRuns() ?? [] };
+        return new MapOverlay { Logic = logic, Route = route, TourRuns = route?.GetTourRuns() ?? [] };
     }
 }

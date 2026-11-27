@@ -20,7 +20,7 @@ public class App : Application
             var viewModel = new MainViewModel();
             if (desktop.Args?.Length > 0 && Directory.Exists(desktop.Args[0]))
             {
-                viewModel.Viewer.OpenGame(desktop.Args[0], desktop.Args.Length > 1 ? desktop.Args[1] : null);
+                _ = viewModel.Viewer.OpenGameAsync(desktop.Args[0], desktop.Args.Length > 1 ? desktop.Args[1] : null);
                 viewModel.SelectedTab = 1;
             }
 

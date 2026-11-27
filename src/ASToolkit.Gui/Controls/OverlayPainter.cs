@@ -143,11 +143,22 @@ internal sealed class OverlayPainter
 
     public void DrawHelpers(IReadOnlyList<HelperMarker> helpers)
     {
+        for (int i = helpers.Count - 1; i >= 0; i--)
+        {
+            var helper = helpers[i];
+            if (helper.Image is not null)
+            {
+                var size = helper.Image.PixelSize;
+                _context.DrawImage(helper.Image, new Rect(0, 0, size.Width, size.Height),
+                    new Rect(_toView(helper.ImageOrigin), _toView(helper.ImageOrigin + new Vector2(size.Width, size.Height))));
+            }
+        }
+
         foreach (var helper in helpers)
         {
             var color = HelperColors[helper.Kind];
             bool blocker = helper.Kind == HelperKind.Blocker;
-            DrawCircle(Tint(color, 90), new Pen(Tint(color, blocker ? FaintAlpha : byte.MaxValue), blocker ? 1 : 2), ToView(helper.Position), blocker ? BlockerRadius : HelperRadius);
+            DrawCircle(Tint(color, 90), new Pen(Tint(color, blocker ? FaintAlpha : byte.MaxValue), blocker ? 1 : 2), ToView(helper.Sprite.Position), blocker ? BlockerRadius : HelperRadius);
         }
     }
 

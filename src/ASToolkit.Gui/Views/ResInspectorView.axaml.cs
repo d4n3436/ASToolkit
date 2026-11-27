@@ -20,13 +20,13 @@ public partial class ResInspectorView : UserControl
         if (DataContext is ResInspectorViewModel vm)
         {
             _selectFilesInteractionDisposable =
-                vm.SelectFilesInteraction.RegisterHandler(InteractionHandler);
+                vm.SelectFilesInteraction.RegisterHandler(SelectFilesAsync);
         }
 
         base.OnDataContextChanged(e);
     }
 
-    private async Task<IReadOnlyList<IStorageFile>> InteractionHandler(FilePickerOpenOptions options)
+    private async Task<IReadOnlyList<IStorageFile>> SelectFilesAsync(FilePickerOpenOptions options)
     {
         var topLevel = TopLevel.GetTopLevel(this);
 

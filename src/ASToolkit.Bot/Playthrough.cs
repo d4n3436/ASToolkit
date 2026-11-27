@@ -125,7 +125,7 @@ public sealed class Playthrough
         string scriptPath = Path.ChangeExtension(mapPath, ScriptExtension);
         files.Set(mapPath, File.ReadAllBytes(mapFile));
         files.Set(scriptPath, File.Exists(scriptFile) ? File.ReadAllBytes(scriptFile) : DefaultLevelScript.ToArray());
-        var map = new MapSteam(new GameSession(files, GetProgramPath(gameFolder), AdapterModes, CreateProfile(gameFolder), new SteppedClock(), writeLog: false) { Objects = objects }, DisplaySettings, "");
+        var map = new MapSteam(new GameSession(files, GetProgramPath(gameFolder), AdapterModes, CreateProfile(gameFolder, showStateBar: false), new SteppedClock(), writeLog: false) { Objects = objects }, DisplaySettings, "");
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         map.RequestLoad(Encoding.ASCII.GetBytes(mapPath));
         map.TactAt(ViewSeed);
@@ -134,16 +134,26 @@ public sealed class Playthrough
     }
 
     /// <summary>
+    /// Creates a map with the game's objects loaded and no level.
+    /// </summary>
+    /// <param name="gameFolder">The game folder.</param>
+    /// <param name="objects">The object table of the game.</param>
+    /// <returns>The map.</returns>
+    public static Map CreateEmptyMap(string gameFolder, ObjectTable objects) =>
+        new MapSteam(new GameSession(new MemoryWriteOverlay(new GameFolder(gameFolder)), GetProgramPath(gameFolder), AdapterModes, CreateProfile(gameFolder, showStateBar: false), new SteppedClock(), writeLog: false) { Objects = objects }, DisplaySettings, "");
+
+    /// <summary>
     /// Creates an in-memory registry with the bot's player profile.
     /// </summary>
     /// <param name="gameFolder">The game folder.</param>
+    /// <param name="showStateBar">Whether the level scripts show the state bar.</param>
     /// <returns>The registry.</returns>
-    public static RegistryFile CreateProfile(string gameFolder)
+    public static RegistryFile CreateProfile(string gameFolder, bool showStateBar)
     {
         var file = new RegistryFile();
         var registry = new Registry(Registry.ReadDefaultPath(new GameFolder(gameFolder), GetProgramPath(gameFolder)), file);
         registry.Set("PlayerSex", "male");
-        registry.Set("StateBar", "1");
+        registry.Set("StateBar", showStateBar ? "1" : "0");
         registry.Set("DifficultyLevel", "1");
         registry.Set("Blood", "1");
         registry.SetNumber("ScreenX", ProfileScreenSize.Width);
@@ -161,7 +171,7 @@ public sealed class Playthrough
     /// <returns>The registry.</returns>
     public static RegistryFile CreateRegistry(string gameFolder, string mapName, PlayerLoadout loadout)
     {
-        var file = CreateProfile(gameFolder);
+        var file = CreateProfile(gameFolder, showStateBar: true);
         ApplyLoadout(new Registry(Registry.ReadDefaultPath(new GameFolder(gameFolder), GetProgramPath(gameFolder)), file), mapName, loadout);
 
         return file;
