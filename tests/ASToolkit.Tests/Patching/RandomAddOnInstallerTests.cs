@@ -30,8 +30,13 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         string game = CopyGame();
         RandomAddOnInstaller.Remove(game);
         var before = Files.ToDictionary(f => f, f => File.ReadAllBytes(Path.Combine(game, f)));
+        string[] unbacked = Files.Where(f => !File.Exists(Path.Combine(game, f + ScriptEditor.BackupExtension))).ToArray();
 
         RandomAddOnInstaller.Install(game, GenerationStyle.AddOn, seed: 1, [], [700, 3000, 9000, 15000, 0]);
+        foreach (string file in unbacked.Where(f => !before[f].AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, f)))))
+        {
+            Assert.True(before[file].AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, file + ScriptEditor.BackupExtension))), file);
+        }
 
         string common = Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(game, "Maps/COMMON.LGC")));
         Assert.Contains("GAME_TYPE_RANDOM", common);
@@ -51,6 +56,8 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         {
             Assert.True(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, file))), file);
         }
+
+        Assert.All(unbacked, file => Assert.False(File.Exists(Path.Combine(game, file + ScriptEditor.BackupExtension)), file));
 
         Assert.False(Directory.Exists(Path.Combine(game, "Maps", RandomAddOnInstaller.FolderName)));
     }

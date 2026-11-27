@@ -5,6 +5,8 @@ namespace ASToolkit.Generation.Patching;
 
 internal static class ScriptEditor
 {
+    public const string BackupExtension = ".orig";
+
     public static bool Apply(string gameFolder, ScriptEdit edit) => Replace(gameFolder, edit, undo: false);
 
     public static bool Undo(string gameFolder, ScriptEdit edit) => Replace(gameFolder, edit, undo: true);
@@ -38,7 +40,19 @@ internal static class ScriptEditor
             throw new InvalidDataException($"The edit in {edit.File} expects {edit.Count} occurrences of '{from.Split('\n')[0].Trim()}', but the file has {found}.");
         }
 
-        File.WriteAllBytes(path, GameTextEncoding.Cyrillic.GetBytes(text.Replace(from, to, StringComparison.Ordinal)));
+        byte[] edited = GameTextEncoding.Cyrillic.GetBytes(text.Replace(from, to, StringComparison.Ordinal));
+        string backup = path + BackupExtension;
+        if (!undo && !File.Exists(backup))
+        {
+            File.Copy(path, backup);
+        }
+
+        File.WriteAllBytes(path, edited);
+        if (undo && File.Exists(backup) && File.ReadAllBytes(backup).AsSpan().SequenceEqual(edited))
+        {
+            File.Delete(backup);
+        }
+
         return true;
     }
 }

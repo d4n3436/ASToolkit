@@ -90,9 +90,9 @@ public static class RandomAddOnInstaller
 
         foreach ((string path, byte[] patched) in menus)
         {
-            if (!File.Exists(path + ".orig"))
+            if (!File.Exists(path + ScriptEditor.BackupExtension))
             {
-                File.Copy(path, path + ".orig");
+                File.Copy(path, path + ScriptEditor.BackupExtension);
             }
 
             File.WriteAllBytes(path, patched);
@@ -126,15 +126,21 @@ public static class RandomAddOnInstaller
                 File.WriteAllBytes(table, stripped);
                 done.Add("Maps/common_table.lgc table");
             }
+
+            string backup = table + ScriptEditor.BackupExtension;
+            if (File.Exists(backup) && File.ReadAllBytes(backup).AsSpan().SequenceEqual(stripped))
+            {
+                File.Delete(backup);
+            }
         }
 
         foreach (string menu in PlayMenus)
         {
             string path = Path.Combine(maps, menu);
-            if (File.Exists(path + ".orig"))
+            if (File.Exists(path + ScriptEditor.BackupExtension))
             {
-                File.Copy(path + ".orig", path, overwrite: true);
-                File.Delete(path + ".orig");
+                File.Copy(path + ScriptEditor.BackupExtension, path, overwrite: true);
+                File.Delete(path + ScriptEditor.BackupExtension);
                 done.Add($"Maps/{menu}");
             }
         }
@@ -155,7 +161,7 @@ public static class RandomAddOnInstaller
             string path = Path.Combine(maps, menu);
             if (File.Exists(path))
             {
-                string source = File.Exists(path + ".orig") ? path + ".orig" : path;
+                string source = File.Exists(path + ScriptEditor.BackupExtension) ? path + ScriptEditor.BackupExtension : path;
                 menus.Add((path, PlayMenuPatcher.Patch(File.ReadAllBytes(source), LabelKey)));
             }
         }
@@ -224,6 +230,11 @@ public static class RandomAddOnInstaller
     {
         string path = Path.Combine(maps, GameTable.CommonFileName);
         byte[] text = StripTable(File.ReadAllBytes(path));
+        if (!File.Exists(path + ScriptEditor.BackupExtension))
+        {
+            File.WriteAllBytes(path + ScriptEditor.BackupExtension, text);
+        }
+
         string newline = text.AsSpan().IndexOf("\r\n"u8) >= 0 ? "\r\n" : "\n";
         int[] money = GameTable.Parse(text).GetArray(style == GenerationStyle.AddOn ? "LevelMoneyAddon" : "LevelMoney").ToArray();
         for (int level = 1; level < Math.Min(count, money.Length); level++)

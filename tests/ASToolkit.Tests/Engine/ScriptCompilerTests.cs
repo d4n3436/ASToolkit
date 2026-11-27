@@ -1,4 +1,3 @@
-using ASToolkit.Engine.IO;
 using ASToolkit.Engine.Scripts;
 using ASToolkit.Formats;
 using Xunit;
@@ -13,7 +12,7 @@ public class ScriptCompilerTests
     [Fact]
     public void Load_RecordedLevelScript_MatchesTheScriptStateOfTheDemo()
     {
-        var fileSystem = new GameFolder(TestGameFolder.RequireFolder());
+        var fileSystem = new OriginalGameFolder(TestGameFolder.RequireFolder());
         var demo = new DemoResource(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "addon2-level1-walk.dem")));
         string path = Path.ChangeExtension(GameTextEncoding.Cyrillic.GetString(demo.MapName), ".lgc");
         var compiled = new Script(fileSystem);

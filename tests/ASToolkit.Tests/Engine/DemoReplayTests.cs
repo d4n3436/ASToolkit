@@ -9,7 +9,8 @@ namespace ASToolkit.Tests.Engine;
 
 public class DemoReplayTests
 {
-    private const int ClockReadsBeforeTheLoadBar = 3;
+    private const int ClockReadsBeforeTheLoad = 2;
+    private const int ClockReadsBeforeTheLoadBar = 1;
 
     [Theory]
     [InlineData("addon2-level1-walk")]
@@ -75,16 +76,17 @@ public class DemoReplayTests
     [Fact]
     public void Map_RecordedDemoLoad_BuildsTheSpritesWithTheGamesDraws()
     {
-        int[][] sprites = FixtureReader.Read<int[][]>("addon2-level1-load.json");
+        var fixture = FixtureReader.Read<LoadFixture>("addon2-level1-load.json");
         var demo = ReadDemo("addon2-level1-load");
-        var map = LoadDemo("addon2-level1-load", isRequested: false);
+        var map = LoadDemo("addon2-level1-load", fixture.LoadingScreenRecords, isRequested: false);
         var layer = map.GetLayer(1);
 
-        Assert.Equal(10623 - 2, CountDraws(demo.Seed, map.RandomState));
-        for (int slot = 0; slot < sprites.Length; slot++)
+        Assert.Equal(fixture.Draws, CountDraws(demo.Seed, map.RandomState));
+        Assert.Equal(fixture.Sprites.Length, layer.Count);
+        for (int slot = 0; slot < fixture.Sprites.Length; slot++)
         {
             var sprite = layer[slot]!;
-            int[] expected = sprites[slot];
+            int[] expected = fixture.Sprites[slot];
 
             int[] actual = [(int)sprite.Vid.Id, sprite.LastTickTime, sprite.FirstFrame, sprite.Frame, sprite.LastFrame, (int)sprite.Animation, sprite.Direction.Value];
 
@@ -98,13 +100,14 @@ public class DemoReplayTests
     {
         string game = TestGameFolder.RequireFolder();
         string demoPath = "demos\\" + fixture + ".dem";
-        var files = new MemoryWriteOverlay(new GameFolder(game));
+        var files = new MemoryWriteOverlay(new OriginalGameFolder(game));
         files.Set(demoPath, ReadDemo(fixture).Data);
 
         var clock = new SteppedClock();
         var registry = EngineTestMap.CreateCaptureRegistry();
         var map = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, EngineTestMap.CaptureDisplayModes, registry, clock, writeLog: false) { Objects = TestGameFolder.Objects }, EngineTestMap.CaptureDisplaySettings, "");
-        clock.Schedule((loadingScreenRecords ?? []).Select(record => record + ClockReadsBeforeTheLoadBar));
+        int readsBefore = isRequested ? ClockReadsBeforeTheLoad + ClockReadsBeforeTheLoadBar : ClockReadsBeforeTheLoadBar;
+        clock.Schedule((loadingScreenRecords ?? []).Select(record => record + readsBefore));
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         if (isRequested)
         {

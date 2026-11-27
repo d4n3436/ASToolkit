@@ -10,7 +10,6 @@ public static partial class WidescreenInstaller
 {
     private const string ExecutableName = "AlienShooter.exe";
     private const string StatebarPath = "Maps/common_statebar.lgc";
-    private const string BackupExtension = ".orig";
 
     /// <summary>
     /// Applies the mod to a game folder and keeps the original executable as an .orig file.
@@ -19,7 +18,7 @@ public static partial class WidescreenInstaller
     public static void Install(string gameFolder)
     {
         string executable = Path.Combine(gameFolder, ExecutableName);
-        string backup = $"{executable}{BackupExtension}";
+        string backup = $"{executable}{ScriptEditor.BackupExtension}";
         byte[] patched = File.ReadAllBytes(File.Exists(backup) ? backup : executable);
         ExecutablePatcher.Patch(patched);
         if (!File.Exists(backup))
@@ -59,7 +58,7 @@ public static partial class WidescreenInstaller
         foreach (string file in new[] { ExecutableName })
         {
             string path = Path.Combine(gameFolder, file);
-            string backupPath = $"{path}{BackupExtension}";
+            string backupPath = $"{path}{ScriptEditor.BackupExtension}";
             
             if (File.Exists(backupPath))
             {
@@ -74,12 +73,12 @@ public static partial class WidescreenInstaller
 
     private static bool RestoreBackup(string path)
     {
-        if (!File.Exists(path + BackupExtension))
+        if (!File.Exists(path + ScriptEditor.BackupExtension))
         {
             return false;
         }
 
-        File.Move(path + BackupExtension, path, overwrite: true);
+        File.Move(path + ScriptEditor.BackupExtension, path, overwrite: true);
         return true;
     }
 }
