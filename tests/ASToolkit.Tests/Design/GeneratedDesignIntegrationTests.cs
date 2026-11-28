@@ -84,8 +84,8 @@ public class GeneratedDesignIntegrationTests
         foreach (int level in ReferenceLevelSet.CampaignLevels)
         {
             var measurements = measured[level].ToArray();
-            Check("ln hit points", model.HitPoints.Value.Spread,
-                measurements.Select(measurement => MathF.Log(Math.Max(1, measurement.HitPoints)) - model.HitPoints.Value.Evaluate(MathF.Log(level))));
+            Check("ln hit points per px²", model.HitPoints.Value.Spread,
+                measurements.Select(measurement => MathF.Log(Math.Max(1, measurement.HitPoints) / (float)measurement.FloorPixels) - (level == model.LevelCount ? model.LastHitPointDensity.Value : model.HitPoints.Value.Evaluate(level))));
             Check("log-odds of the spawned share", model.SpawnedShare.Value.Spread,
                 measurements.Select(measurement => CampaignFitter.GetLogOdds(measurement.SpawnedShare) - model.SpawnedShare.Value.Evaluate(level)));
             Check("ln floor (px²)", model.FloorPixels.Value.Spread,

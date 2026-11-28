@@ -32,7 +32,7 @@ public sealed record DesignRow(DesignGroup Group, string Name, Func<IReadOnlyLis
         Share(DesignGroup.Decor, "lab equipment within 60 px of a table", measure => measure.LabEquipmentOnTables);
         Share(DesignGroup.Decor, "scattered paper within 60 px of a table", measure => measure.PaperOnTables);
         Share(DesignGroup.Decor, "computers away from walls", measure => measure.ComputersAwayFromWalls);
-        Share(DesignGroup.Decor, "basement big computers with a chair within 200 px", measure => measure.BigComputersWithChairs);
+        Share(DesignGroup.Decor, "big computers with a chair within 200 px", measure => measure.BigComputersWithChairs);
         Share(DesignGroup.Decor, "corpses on blood (40 px)", measure => measure.CorpsesOnBlood);
         Share(DesignGroup.Decor, "office and lab decor in passages", measure => measure.OfficeDecorInPassages);
         Share(DesignGroup.Decor, "office and lab decor in storage rooms", measure => measure.OfficeDecorInStorage);
@@ -57,7 +57,7 @@ public sealed record DesignRow(DesignGroup Group, string Name, Func<IReadOnlyLis
         Share(DesignGroup.Decor, "boxes on shelves, a cabinet or a table", measure => measure.BoxesOnFurniture);
         Share(DesignGroup.Decor, "test tubes, lab equipment and computers standing on a piece", measure => measure.DeskTopsOnSupports);
         Share(DesignGroup.Decor, "shelves with another shelf within 70 px", measure => measure.ShelvesGrouped);
-        rows.Add(new DesignRow(DesignGroup.Decor, "longest cabinet run", levels => levels.Count == 0 ? null : levels.Max(measure => measure.LongestCabinetRun)));
+        Median(DesignGroup.Decor, "longest cabinet run, median of levels", measure => measure.LongestCabinetRun);
         Share(DesignGroup.Decor, "missiles in triplets", measure => measure.MissilesInTriplets);
         Share(DesignGroup.Decor, "pad groups mirrored about their middle", measure => measure.MirroredPads);
         Median(DesignGroup.Decor, "wall inscriptions within 230 px of the cannon, median of levels", measure => measure.CannonStripes);

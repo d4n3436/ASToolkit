@@ -12,8 +12,12 @@ public sealed class BeatMeasurer
     /// </summary>
     public const int FightReach = 1000;
 
+    /// <summary>
+    /// Represents the smallest share of a level's hit points an encounter holds to count as a fight.
+    /// </summary>
+    public const float MinFightShare = 0.02f;
+
     private const int IntensityWindow = 1600;
-    private const float MinFightShare = 0.02f;
 
     private readonly LevelSurvey _survey;
     private readonly LevelProgression _progression;

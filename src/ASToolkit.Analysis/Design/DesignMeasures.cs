@@ -118,7 +118,7 @@ public sealed class DesignMeasures
     public required MeasureShare MissilesInTriplets { get; init; }
 
     /// <summary>
-    /// Gets groups of two or more teleport pads, 400 px apart, that mirror about their middle.
+    /// Gets groups of two or more teleport pads that mirror about their middle.
     /// </summary>
     public required MeasureShare MirroredPads { get; init; }
 

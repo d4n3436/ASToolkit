@@ -66,6 +66,13 @@ public readonly record struct UnitRect(int U, int V, int W, int H)
     public bool IntersectsWith(UnitRect other) => U < other.U + other.W && other.U < U + W && V < other.V + other.H && other.V < V + H;
 
     /// <summary>
+    /// Returns the number of units between the rectangle and another along the axis that parts them most.
+    /// </summary>
+    /// <param name="other">The other rectangle.</param>
+    /// <returns>The gap in units, 0 for rectangles that touch and negative for rectangles that overlap.</returns>
+    public int GetGap(UnitRect other) => Math.Max(Math.Max(other.U - EndU, U - other.EndU), Math.Max(other.V - EndV, V - other.EndV));
+
+    /// <summary>
     /// Returns the rectangle grown by a number of units on every side.
     /// </summary>
     /// <param name="by">The number of units to grow by.</param>

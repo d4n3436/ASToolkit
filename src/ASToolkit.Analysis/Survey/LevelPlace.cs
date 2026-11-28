@@ -9,6 +9,21 @@ namespace ASToolkit.Analysis.Survey;
 public sealed class LevelPlace
 {
     /// <summary>
+    /// Represents the floor in px² from which a place counts as mid-sized rather than small.
+    /// </summary>
+    public const int MidAreaPixels = 100_000;
+
+    /// <summary>
+    /// Represents the floor in px² from which a place counts as large rather than mid-sized.
+    /// </summary>
+    public const int LargeAreaPixels = 400_000;
+
+    /// <summary>
+    /// Represents the ratio of length to width from which a place counts as a hall or corridor.
+    /// </summary>
+    public const float HallRatio = 2.5f;
+
+    /// <summary>
     /// Gets the number of the place, from 1 in route order.
     /// </summary>
     public required int Id { get; init; }

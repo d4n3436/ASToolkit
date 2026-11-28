@@ -27,7 +27,7 @@ public class DesignMeasurerIntegrationTests
     {
         Assert.Equal(new MeasureShare(154, 178), Sum(measure => measure.ChairsAtTables));
         Assert.Equal(new MeasureShare(155, 164), Sum(measure => measure.CorpsesOnBlood));
-        Assert.Equal(new MeasureShare(52, 52), Sum(measure => measure.BigComputersWithChairs));
+        Assert.Equal(new MeasureShare(57, 71), Sum(measure => measure.BigComputersWithChairs));
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class DesignMeasurerIntegrationTests
     public void Measure_Campaign_FindsTripletsMirroredPadsAndSitesPassedEarly()
     {
         Assert.Equal(new MeasureShare(9, 9), Sum(measure => measure.MissilesInTriplets));
-        Assert.Equal(new MeasureShare(5, 5), Sum(measure => measure.MirroredPads));
+        Assert.Equal(new MeasureShare(4, 4), Sum(measure => measure.MirroredPads));
         Assert.Equal(new MeasureShare(10, 20), Sum(measure => measure.SitesPassedEarly));
         Assert.All(Campaign.Value, measure => Assert.Equal(0, measure.RepeatedRooms));
     }

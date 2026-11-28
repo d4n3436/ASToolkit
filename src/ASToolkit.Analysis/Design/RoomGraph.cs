@@ -11,8 +11,6 @@ public sealed class RoomGraph
 {
     private const int SmallRoomPixels = 70000;
     private const float SquareStretch = 1.15f;
-    private const int MidRoomPixels = 100000;
-    private const int LargeRoomPixels = 400000;
     private const int MinNotchSide = 2;
     private const int BareFurniture = 3;
     private const float MinNotchShare = 0.04f;
@@ -173,9 +171,9 @@ public sealed class RoomGraph
             ObjectiveDepths = survey.Landmarks.Where(landmark => Objectives.Contains(landmark.Kind)).Select(landmark => depth.GetValueOrDefault(landmark.Place, -1)).Order().ToArray(),
             
             SquareShare = stretches.Count(stretch => stretch < SquareStretch) / (float)Math.Max(1, rooms.Count),
-            SmallRectangleShare = GetRectangleShare(survey, notches, 0, MidRoomPixels),
-            MidRectangleShare = GetRectangleShare(survey, notches, MidRoomPixels, LargeRoomPixels),
-            LargeRectangleShare = GetRectangleShare(survey, notches, LargeRoomPixels, int.MaxValue),
+            SmallRectangleShare = GetRectangleShare(survey, notches, 0, LevelPlace.MidAreaPixels),
+            MidRectangleShare = GetRectangleShare(survey, notches, LevelPlace.MidAreaPixels, LevelPlace.LargeAreaPixels),
+            LargeRectangleShare = GetRectangleShare(survey, notches, LevelPlace.LargeAreaPixels, int.MaxValue),
             Notches = allNotches,
             OutsideNotchShare = allNotches == 0 ? null : notches.Values.Sum(notch => notch.Outside) / (float)allNotches,
             SectionReentries = reentries,

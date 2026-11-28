@@ -22,7 +22,6 @@ public sealed class LevelSurveyor
     private const float RoofReach = 0.8f;
     private const float NookPixels = 10 * 40 * 56;
     private const float CorridorWidthPixels = 150;
-    private const float LongRatio = 2.5f;
     private const int GroupReach = 130;
     private const int NearReach = 400;
     private const int OffRoutePixels = 150;
@@ -373,7 +372,7 @@ public sealed class LevelSurveyor
         float width = MathF.Min(extentU, extentV);
         float length = MathF.Max(extentU, extentV);
         float fill = area / (extentU * extentV * CellArea / (_step * _step));
-        if (length / width >= LongRatio)
+        if (length / width >= LevelPlace.HallRatio)
         {
             return width <= CorridorWidthPixels ? PlaceKind.Corridor : PlaceKind.Hall;
         }

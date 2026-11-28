@@ -148,7 +148,7 @@ public sealed class DesignMeasurer
             LabEquipmentOnTables = CountNear(Find(KnownObject.LabEquipment), tables, TableReach),
             PaperOnTables = CountNear(Find(KnownObject.ScatteredPaper), tables, TableReach),
             ComputersAwayFromWalls = CountAwayFromWalls(Computers.SelectMany(Find).ToArray()),
-            BigComputersWithChairs = _model.WallSet == WallSet.Basement ? CountNear(Find(KnownObject.BigComputer), chairs, BigComputerReach) : default,
+            BigComputersWithChairs = CountNear(Find(KnownObject.BigComputer), chairs, BigComputerReach),
             CorpsesOnBlood = CountNear(Find(id => id.IsCorpse), Find(id => id.IsBlood), BloodReach),
             OfficeDecorInPassages = CountInPlaces(place => place.Kind is PlaceKind.Hall or PlaceKind.Corridor or PlaceKind.Yard or PlaceKind.Nook),
             OfficeDecorInStorage = CountInPlaces(IsStorage),
@@ -429,7 +429,13 @@ public sealed class DesignMeasurer
 
     private MeasureShare CountMirroredPads()
     {
-        var groups = Pads.SelectMany(Find).ToArray().Cluster(PadReach).Where(group => group.Count >= 2).ToArray();
+        var pads = Pads.SelectMany(Find).ToArray();
+        var sites = Find(KnownObject.DynamiteSite);
+        var owned = pads.Where(pad => sites.Any(site => Distance(site, pad) <= PadReach)).ToArray();
+        var groups = owned.GroupBy(pad => sites.MinBy(site => Distance(site, pad))).Select(group => group.ToList())
+            .Concat(pads.Except(owned).ToArray().Cluster(PadReach))
+            .Where(group => group.Count >= 2)
+            .ToArray();
         int mirrored = 0;
         foreach (var group in groups)
         {
