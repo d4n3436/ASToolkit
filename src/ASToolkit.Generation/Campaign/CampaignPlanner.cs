@@ -32,7 +32,21 @@ public sealed class CampaignPlanner
     private const int IntroLabMinRooms = 9;
     private const int IntroLabMaxRooms = 14;
 
+    private static readonly Dictionary<LabWing, int> LabFloorPerRoom = new()
+    {
+        [LabWing.Suite] = 167_000,
+        [LabWing.Research] = 180_000,
+        [LabWing.BigRoomHalls] = 416_000,
+        [LabWing.Gallery] = 178_000,
+        [LabWing.Echelon] = 123_000,
+        [LabWing.Airlock] = 141_000,
+        [LabWing.DepotSections] = 313_000,
+        [LabWing.Dock] = 226_000,
+        [LabWing.ServiceCorridor] = 266_000
+    };
+
     private const int FirstWarehouseLevel = 6;
+    private const int CompactWarehouseLevels = 2;
 
     private static readonly LevelStyle[] OpeningGates = [LevelStyle.LockedDoors, LevelStyle.LockedDoors, LevelStyle.Blackout];
 
@@ -68,7 +82,7 @@ public sealed class CampaignPlanner
         }
 
         var wings = DrawLabWings(rng, buildings, gates);
-        float[] logHitPoints = DrawRising(rng, _model.HitPoints.Value, Enumerable.Range(FirstIndoorLevel, count - 1).ToDictionary(level => level, level => MathF.Log(level)));
+        float[] logHitPoints = DrawRising(rng, _model.HitPoints.Value, Enumerable.Range(FirstIndoorLevel, count - 1).ToDictionary(level => level, level => (float)level));
         float[] logEndMoney = DrawRising(rng, _model.EndMoney.Value, Enumerable.Range(1, count - 1).ToDictionary(level => level, level => MathF.Log(level)));
         int[] floors = new int[count + 1];
         int[] rooms = new int[count + 1];
@@ -85,11 +99,20 @@ public sealed class CampaignPlanner
             {
                 rooms[level] = Math.Min(rooms[level], FirstLevelMaxRooms);
             }
+
+            rooms[level] = SizeLab(rooms[level], wallSets[level], IsIntro(level, gates[level]), gates[level]);
+            if (wings[level] is LabWing wing)
+            {
+                floors[level] = rooms[level] * LabFloorPerRoom[wing];
+            }
+
             spawnedShares[level] = 1 / (1 + MathF.Exp(-Draw(rng, _model.SpawnedShare.Value, level)));
             float rates = floors[level] / PixelsPerRate;
-            counts[level] = _model.PickupRates.ToDictionary(pair => pair.Key, pair => (int)MathF.Round(Math.Max(0, Draw(rng, pair.Value.Value, level)) * rates));
-            closets[level] = wallSets[level] == WallSet.Basement ? (int)MathF.Round(Math.Max(0, Draw(rng, _model.SecretClosets.Value, level)) * rates) : 0;
-            sites[level] = _model.DynamiteSites.TryGetValue(gates[level], out var siteRate) ? (int)MathF.Round(Math.Max(0, Draw(rng, siteRate.Value, level)) * rates) : 0;
+            counts[level] = _model.PickupRates.ToDictionary(pair => pair.Key, pair => (int)MathF.Round(DrawRate(rng, pair.Value.Value, level) * rates));
+            closets[level] = wallSets[level] == WallSet.Basement ? (int)MathF.Round(DrawRate(rng, _model.SecretClosets.Value, level) * rates) : 0;
+            sites[level] = _model.DynamiteSites.TryGetValue(gates[level], out var siteRate)
+                ? Math.Min((int)MathF.Round(DrawRate(rng, siteRate.Value, level) * rates), _model.MaxDynamiteSites[gates[level]])
+                : 0;
         }
 
         int[] endMoney = Enumerable.Range(0, count + 1)
@@ -151,7 +174,8 @@ public sealed class CampaignPlanner
                 .ToArray();
 
             var next = _model.Weapons.FirstOrDefault(weapon => weaponLevels[weapon] > level);
-            int hitPoints = (int)MathF.Round(MathF.Exp(logHitPoints[level]));
+            float density = level == count ? _model.LastHitPointDensity.Value : Math.Clamp(logHitPoints[level], _model.HitPointDensities.Min, _model.HitPointDensities.Max);
+            int hitPoints = Math.Max(briefs[^1].HitPoints, (int)MathF.Round(MathF.Exp(density) * floors[level]));
             var monsters = GetMonsters(level);
             briefs.Add(new LevelBrief
             {
@@ -163,7 +187,7 @@ public sealed class CampaignPlanner
                 HitPoints = hitPoints,
                 SpawnedShare = _model.Style == GenerationStyle.Campaign && level == firstMonsters ? 0 : spawnedShares[level],
                 FloorPixels = floors[level],
-                Rooms = SizeLab(rooms[level], wallSets[level], IsIntro(level, gates[level]), gates[level]),
+                Rooms = rooms[level],
                 SecretClosets = closets[level],
                 DynamiteSites = sites[level],
                 Arsenal = arsenal,
@@ -172,9 +196,10 @@ public sealed class CampaignPlanner
                 Pickups = DrawPickups(rng, level, counts[level], arsenal, next == default ? null : next),
                 Monsters = monsters,
                 NewMonsters = _model.Monsters.Where(kind => kind.FirstLevel == level && level > firstMonsters && monsters.ContainsKey(kind.Id)).Select(kind => kind.Id).ToArray(),
-                Bosses = DrawBosses(rng, level),
+                Bosses = GetBosses(level),
                 EndMoney = endMoney[level],
                 SecondWing = wings[level],
+                WarehouseKind = level < FirstWarehouseLevel + CompactWarehouseLevels ? WarehouseKind.Compact : WarehouseKind.Large,
                 MountedCannons = buildings[level] == Building.Warehouse && (_model.Style == GenerationStyle.Campaign ? level is CannonLevelMin or CannonLevelMax : level == lastWarehouse) ? 1 : 0,
                 DonorLevel = ChooseDonor(wallSets[level], gates[level], hitPoints).Name
             });
@@ -218,14 +243,10 @@ public sealed class CampaignPlanner
             kind => MathF.Exp(-MathF.Pow(MathF.Log(Math.Max(1, kind.HitPoints)) - center, 2) / (2 * line.Spread * line.Spread)));
     }
 
-    private KnownObject[] DrawBosses(Random rng, int level)
-    {
-        var bosses = _model.Bosses
-            .Where(kind => kind.FirstLevel <= level)
-            .ToArray();
-
-        return bosses.Length > 0 && rng.NextSingle() < _model.BossShare.Value ? [bosses.MaxBy(kind => kind.FirstLevel).Id] : [];
-    }
+    private KnownObject[] GetBosses(int level) => _model.Bosses
+        .Where(kind => kind.FirstLevel == level)
+        .Select(kind => kind.Id)
+        .ToArray();
 
     private int DrawRooms(Random rng, int level, WallSet wallSet, int floorPixels)
     {
@@ -253,6 +274,8 @@ public sealed class CampaignPlanner
         line.Evaluate(level, wallSet == WallSet.Concrete) + Math.Clamp(rng.NextNormal(), -MaxDeviations, MaxDeviations) * line.Spread;
 
     private static float Draw(Random rng, LinearFit line, float x) => line.Spread > 0 ? line.Evaluate(x) + rng.NextNormal() * line.Spread : line.Evaluate(x);
+
+    private static float DrawRate(Random rng, LinearFit line, float x) => Math.Clamp(Draw(rng, line, x), 0, Math.Max(0, line.Max));
 
     // Draw a value around the line at each point and hand the values out in the order of the points, starting with the lowest
     private static float[] DrawRising(Random rng, LinearFit line, IReadOnlyDictionary<int, float> points)

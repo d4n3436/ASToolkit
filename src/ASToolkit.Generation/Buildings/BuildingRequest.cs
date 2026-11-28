@@ -18,6 +18,15 @@ public sealed record BuildingRequest
     /// <summary>Gets the regular rooms the level asks for, other than halls and passages.</summary>
     public required int Rooms { get; init; }
 
+    /// <summary>Gets the floor the level asks for, in map pixels squared.</summary>
+    public int FloorPixels { get; init; }
+
+    /// <summary>Gets the kind of a warehouse level.</summary>
+    public WarehouseKind WarehouseKind { get; init; }
+
+    /// <summary>Gets the mounted cannons the level stands.</summary>
+    public int MountedCannons { get; init; }
+
     /// <summary>Gets the generation style of the level.</summary>
     public required GenerationStyle Style { get; init; }
 

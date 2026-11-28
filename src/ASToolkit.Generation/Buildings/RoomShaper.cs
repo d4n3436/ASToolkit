@@ -1,6 +1,7 @@
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Rooms;
+using ASToolkit.Analysis.Survey;
 
 namespace ASToolkit.Generation.Buildings;
 
@@ -10,6 +11,7 @@ internal sealed class RoomShaper
     private const float PodInterlockShare = 0.5f;
     private const float WingShapeShare = 0.85f;
     private const int PodFootprintCells = 36;
+    private const float SmallShapeShare = 0.29f;
 
     private readonly BuildingDraft _draft;
 
@@ -28,6 +30,11 @@ internal sealed class RoomShaper
             .ToDictionary(group => group.Key, group => group.Count());
 
         var small = footprints.Where(footprint => footprint.Cells.Count <= PodFootprintCells).ToArray();
+        float unitPixels = WallSetSettings.For(ReferenceLevelSet.GetFloorSet(_draft.Request.Building)).UnitPixels;
+        _draft.KeepsOutline.UnionWith(_draft.Grid.Rooms
+            .Where(room => room.Kind == GridKind.Room && room.Rect.Area * unitPixels < LevelPlace.MidAreaPixels && _draft.Random.Next() >= SmallShapeShare)
+            .Select(room => room.Id));
+
         var rooms = _draft.Grid.Rooms.Where(room => room is { Kind: GridKind.Room, IsJoint: false } && !_draft.KeepsOutline.Contains(room.Id)).ToArray();
         var mates = rooms
             .Where(room => room.Type != RoomType.Passage && !_draft.WingPieces.Contains(room.Id))

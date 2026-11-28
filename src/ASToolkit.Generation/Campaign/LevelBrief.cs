@@ -116,6 +116,11 @@ public sealed record LevelBrief
     public LabWing? SecondWing { get; init; }
 
     /// <summary>
+    /// Gets the kind of a warehouse level.
+    /// </summary>
+    public WarehouseKind WarehouseKind { get; init; }
+
+    /// <summary>
     /// Gets the map name of the original level that the parts of the generator that don't have a model yet still read.
     /// </summary>
     public required string DonorLevel { get; init; }

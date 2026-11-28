@@ -1,3 +1,4 @@
+using ASToolkit.Generation.Buildings;
 using ASToolkit.Analysis.Levels;
 
 namespace ASToolkit.Generation.Layout;
@@ -61,6 +62,11 @@ public sealed class LayoutPlan
     /// Gets the room the blackout trigger stands in.
     /// </summary>
     public PlanRegion? TriggerRoom { get; init; }
+
+    /// <summary>
+    /// Gets the room of the level's climax, where the mounted cannon stands.
+    /// </summary>
+    public PlanRegion? ArenaRoom { get; init; }
 
     /// <summary>
     /// Gets the rooms of a lab's second wing, which are the only rooms that monsters, their triggers and dynamite sites stand in, or any room when the list is empty.

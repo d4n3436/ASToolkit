@@ -1,7 +1,7 @@
 namespace ASToolkit.Generation.Buildings;
 
 /// <summary>
-/// Provides the warehouse, whose areas are drawn from the template of its level and composed by the layout solver.
+/// Provides the warehouse, whose areas are drawn from the template of its kind and its planned floor and composed by the layout solver.
 /// </summary>
 internal sealed class WarehouseGrammar : BuildingGrammar
 {
@@ -9,5 +9,5 @@ internal sealed class WarehouseGrammar : BuildingGrammar
     {
     }
 
-    public override void Build() => BuildWarehouse(Request.Level);
+    public override void Build() => BuildWarehouse();
 }

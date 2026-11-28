@@ -211,7 +211,9 @@ public class CampaignPlannerTests
         Style = style,
         LevelCount = style.LevelCount,
         CashValue = 50,
-        HitPoints = Line(2.05f, 4.9f, 0.55f),
+        HitPoints = Line(-9.91f, 0.8f, 0.39f),
+        HitPointDensities = new ValueRange<float>(-8.48f, -2.22f),
+        LastHitPointDensity = new FittedValue<float>(-2.78f, 1, IsBackedOff: false),
         SpawnedShare = Line(-3.4f, 0.76f, 1.4f),
         FloorPixels = new FittedValue<WallSetLine>(new WallSetLine(13.9f, 0.35f, -1.1f, 0.23f), 9, IsBackedOff: false),
         Rooms = new FittedValue<WallSetLine>(new WallSetLine(2.0f, -0.1f, -0.5f, 0.2f), 9, IsBackedOff: false),
@@ -254,10 +256,10 @@ public class CampaignPlannerTests
         ],
         MonsterHitPoints = Line(0.33f, 0.54f, 1.05f),
         Bosses = [new MonsterKind(KnownObject.Boss1, 3, 1000), new MonsterKind(KnownObject.Boss4, 5, 3000)],
-        BossShare = new FittedValue<float>(0.38f, 8, IsBackedOff: false),
         AmmoAges = new FittedValue<IReadOnlyList<float>>([0.1f, 0.3f, 0.1f, 0.15f, 0.2f, 0.05f, 0.1f], 258, IsBackedOff: false),
         SecretClosets = new FittedValue<LinearFit>(new LinearFit(1.4f, 0, 0.4f), 4, IsBackedOff: true),
         DynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => new FittedValue<LinearFit>(new LinearFit(0.5f, 0.1f, 0.3f), 4, IsBackedOff: true)),
+        MaxDynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => 6),
         Donors =
         [
             new DonorCandidate("Level_02.map", WallSet.Basement, LevelStyle.LockedDoors, 336, 950),

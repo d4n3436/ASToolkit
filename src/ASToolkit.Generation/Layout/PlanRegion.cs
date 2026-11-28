@@ -1,3 +1,4 @@
+using ASToolkit.Analysis.Survey;
 using ASToolkit.Generation.Mission;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Rooms;
@@ -43,6 +44,19 @@ public sealed class PlanRegion
     /// Gets a value indicating whether the region is a hall segment.
     /// </summary>
     public bool IsHall { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the region is shaped like a hall or corridor, at least <see cref="LevelPlace.HallRatio"/> times as long as it is wide.
+    /// </summary>
+    public bool IsLong
+    {
+        get
+        {
+            int extentU = Units.Max(unit => unit.U) - Units.Min(unit => unit.U) + 1;
+            int extentV = Units.Max(unit => unit.V) - Units.Min(unit => unit.V) + 1;
+            return Math.Max(extentU, extentV) >= LevelPlace.HallRatio * Math.Min(extentU, extentV);
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether the region lies behind the level's gate.

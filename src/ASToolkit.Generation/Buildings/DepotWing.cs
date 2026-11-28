@@ -71,18 +71,18 @@ internal sealed class DepotWing
         return null;
     }
 
-    private Dictionary<string, HashSet<Cell>> ComposeBySolver(int countA, int countB, int entryWidth, bool lConnector)
+    private Dictionary<DepotPart, HashSet<Cell>> ComposeBySolver(int countA, int countB, int entryWidth, bool lConnector)
     {
-        var level = new LayoutProblem<string> { MinimumDistance = 2 };
+        var level = new LayoutProblem<DepotPart> { MinimumDistance = 2 };
         ShapeTurn[] turns = [ShapeTurn.Identity, ShapeTurn.MirrorY];
 
         int court = _random.Inclusive(8, 10);
-        level.AddRoom("entry", [EntryStrip(entryWidth, _random.Inclusive(EntryLengthMin, EntryLengthMax))]);
-        level.AddRoom("A", Sections(countA, Side.East, 2, 2, true));
-        level.Join("entry", "A");
-        level.DoorSides[("entry", "A")] = DoorSides.MaxY;
-        level.AddRoom("B", Sections(countB, Side.West, 2, 1, false));
-        level.AddRoom("arm", [Corridor(_random.Inclusive(4, 5), court)], isCorridor: true);
+        level.AddRoom(DepotPart.Entry, [EntryStrip(entryWidth, _random.Inclusive(EntryLengthMin, EntryLengthMax))]);
+        level.AddRoom(DepotPart.SectionA, Sections(countA, Side.East, 2, 2, true));
+        level.Join(DepotPart.Entry, DepotPart.SectionA);
+        level.DoorSides[(DepotPart.Entry, DepotPart.SectionA)] = DoorSides.MaxY;
+        level.AddRoom(DepotPart.SectionB, Sections(countB, Side.West, 2, 1, false));
+        level.AddRoom(DepotPart.Arm, [Corridor(_random.Inclusive(4, 5), court)], isCorridor: true);
         var links = lConnector
             ? Enumerable.Range(court + 8, 7).Select(length => GetPassage(length, Enumerable.Range(court + 2, length - court - 4).ToArray())).ToArray()
             : new[] { court - 5, court - 6 }.Where(length => length >= 3).Select(length => GetPassage(length, [])).ToArray();
@@ -91,21 +91,21 @@ internal sealed class DepotWing
             ? Enumerable.Range(6, 5).Select(height => new RoomShape(RoomShape.Rectangle(5, height), SolverDoors, [ShapeTurn.Identity])).ToArray()
             : [new RoomShape(RoomShape.Rectangle(5, 6), SolverDoors, RoomShape.AllTurns)];
 
-        level.AddRoom("link", links);
-        level.AddRoom("office", offices);
-        level.Join("A", "arm");
-        level.Join("arm", "B");
-        level.Join("A", "link");
-        level.Join("link", "office");
-        level.Join("office", "B");
-        level.DoorSides[("A", "arm")] = DoorSides.MaxX;
-        level.DoorSides[("B", "arm")] = DoorSides.MinX;
-        level.DoorSides[("A", "link")] = DoorSides.MaxX;
-        level.DoorSides[("B", "office")] = lConnector ? DoorSides.MinY : DoorSides.MinX;
+        level.AddRoom(DepotPart.Link, links);
+        level.AddRoom(DepotPart.Office, offices);
+        level.Join(DepotPart.SectionA, DepotPart.Arm);
+        level.Join(DepotPart.Arm, DepotPart.SectionB);
+        level.Join(DepotPart.SectionA, DepotPart.Link);
+        level.Join(DepotPart.Link, DepotPart.Office);
+        level.Join(DepotPart.Office, DepotPart.SectionB);
+        level.DoorSides[(DepotPart.SectionA, DepotPart.Arm)] = DoorSides.MaxX;
+        level.DoorSides[(DepotPart.SectionB, DepotPart.Arm)] = DoorSides.MinX;
+        level.DoorSides[(DepotPart.SectionA, DepotPart.Link)] = DoorSides.MaxX;
+        level.DoorSides[(DepotPart.SectionB, DepotPart.Office)] = lConnector ? DoorSides.MinY : DoorSides.MinX;
 
-        foreach (string room in level.Rooms.Keys.Where(room => room != "entry"))
+        foreach (var room in level.Rooms.Keys.Where(room => room != DepotPart.Entry))
         {
-            level.BeyondPairs.Add(("entry", room));
+            level.BeyondPairs.Add((DepotPart.Entry, room));
         }
 
         var layout = _solver.Solve(level);
@@ -115,7 +115,7 @@ internal sealed class DepotWing
         }
 
         var parts = layout.ToDictionary(room => room.Key, room => room.Value.Cells);
-        int foot = parts["entry"].Min(cell => cell.V);
+        int foot = parts[DepotPart.Entry].Min(cell => cell.V);
         int left = parts.Values.SelectMany(cells => cells).Min(cell => cell.U);
         return parts.ToDictionary(pair => pair.Key, pair => pair.Value.Select(cell => new Cell(cell.U - left, cell.V - foot)).ToHashSet());
 
@@ -142,13 +142,13 @@ internal sealed class DepotWing
             new(cells, takeEntry ? SolverDoors.Place(cells).Concat(CenteredDoors(cells, entryWidth)).ToArray() : SolverDoors.Place(cells), turns);
     }
 
-    private DepotWingLayout? Subdivide(Dictionary<string, HashSet<Cell>> placed, int countA, int countB, bool passage, int left)
+    private DepotWingLayout? Subdivide(Dictionary<DepotPart, HashSet<Cell>> placed, int countA, int countB, bool passage, int left)
     {
         var doors = new List<(int, int)>();
         var jammed = new List<(int, int)>();
         var shortcuts = new List<(int, int)>();
-        int entry = Add(DepotRole.Entry, 0, placed["entry"]);
-        var a = Run(placed["A"], countA, passage, 0, placed["entry"], placed["arm"]);
+        int entry = Add(DepotRole.Entry, 0, placed[DepotPart.Entry]);
+        var a = Run(placed[DepotPart.SectionA], countA, passage, 0, placed[DepotPart.Entry], placed[DepotPart.Arm]);
         if (a is null)
         {
             return null;
@@ -160,23 +160,23 @@ internal sealed class DepotWing
         var run = new List<int> { entry };
         run.AddRange(a.Route);
         var court = new HashSet<Cell>();
-        var b = Run(placed["B"], countB, false, 1, placed["arm"], []);
+        var b = Run(placed[DepotPart.SectionB], countB, false, 1, placed[DepotPart.Arm], []);
         if (b is null)
         {
             return null;
         }
 
-        _rooms[a.Route[^1]].Cells.UnionWith(placed["arm"]);
+        _rooms[a.Route[^1]].Cells.UnionWith(placed[DepotPart.Arm]);
         jammed.AddRange(b.Jammed);
         doors.Add((a.Route[^1], b.Route[0]));
         AddRun(b.Route, doors);
         run.AddRange(b.Route);
-        int source = a.Route.Concat([a.Passage]).Where(id => id >= 0).MaxBy(id => _rooms[id].Cells.GetLongestWall(placed["link"]).Length);
-        int target = b.Route.MaxBy(id => _rooms[id].Cells.GetLongestWall(placed["office"]).Length);
-        AddCrossing(source, target, placed["link"], placed["office"], doors);
+        int source = a.Route.Concat([a.Passage]).Where(id => id >= 0).MaxBy(id => _rooms[id].Cells.GetLongestWall(placed[DepotPart.Link]).Length);
+        int target = b.Route.MaxBy(id => _rooms[id].Cells.GetLongestWall(placed[DepotPart.Office]).Length);
+        AddCrossing(source, target, placed[DepotPart.Link], placed[DepotPart.Office], doors);
         var taken = Taken();
-        var eastOfA = placed["A"].GroupBy(cell => cell.V).ToDictionary(row => row.Key, row => row.Max(cell => cell.U));
-        var westOfB = placed["B"].GroupBy(cell => cell.V).ToDictionary(row => row.Key, row => row.Min(cell => cell.U));
+        var eastOfA = placed[DepotPart.SectionA].GroupBy(cell => cell.V).ToDictionary(row => row.Key, row => row.Max(cell => cell.U));
+        var westOfB = placed[DepotPart.SectionB].GroupBy(cell => cell.V).ToDictionary(row => row.Key, row => row.Min(cell => cell.U));
         court.UnionWith(eastOfA.Keys
             .Where(westOfB.ContainsKey)
             .SelectMany(v => Enumerable.Range(eastOfA[v] + 1, Math.Max(0, westOfB[v] - eastOfA[v] - 1)).Select(u => new Cell(u, v)))
@@ -330,13 +330,13 @@ internal sealed class DepotWing
             }
 
             AddRun(route, doors);
-            foreach (int target in targets.Skip(1))
+            foreach (int target in targets)
             {
                 doors.Add((target, corridorId));
             }
 
             var depots = route.Where(id => _rooms[id].Role == DepotRole.Run).ToList();
-            var layout = Furnish(route.Prepend(entry).ToList(), doors, [(corridorId, nearIds[0])], [], _rooms[entry].Cells.GetSurroundings(6),
+            var layout = Furnish(route.Prepend(entry).ToList(), doors, [], [], _rooms[entry].Cells.GetSurroundings(6),
                 nested - 1 + Math.Max(0, slots - 1 - 2 * k), depots, 0, depots.Skip(1).ToArray(), false);
             if (layout is not null)
             {
@@ -491,7 +491,7 @@ internal sealed class DepotWing
         return entry;
     }
 
-    private int Outside(int host, int w, int h, HashSet<Cell> banned, DepotRole role)
+    private int Outside(int host, int w, int h, HashSet<Cell> banned, DepotRole role, bool awayFromHub = false)
     {
         var block = Solid(host);
         var hostCells = _rooms[host].Cells;
@@ -499,10 +499,10 @@ internal sealed class DepotWing
         var openings = hostCells
             .SelectMany(cell => new[]
             {
-                IsOpen(cell, 0, -1) ? new ShapeDoor(new Point(cell.U, cell.V), new Point(cell.U + 3, cell.V)) : default,
+                !awayFromHub && IsOpen(cell, 0, -1) ? new ShapeDoor(new Point(cell.U, cell.V), new Point(cell.U + 3, cell.V)) : default,
                 IsOpen(cell, 0, 1) ? new ShapeDoor(new Point(cell.U, cell.V + 1), new Point(cell.U + 3, cell.V + 1)) : default,
-                IsOpen(cell, -1, 0) ? new ShapeDoor(new Point(cell.U, cell.V), new Point(cell.U, cell.V + 3)) : default,
-                IsOpen(cell, 1, 0) ? new ShapeDoor(new Point(cell.U + 1, cell.V), new Point(cell.U + 1, cell.V + 3)) : default
+                !awayFromHub && IsOpen(cell, -1, 0) ? new ShapeDoor(new Point(cell.U, cell.V), new Point(cell.U, cell.V + 3)) : default,
+                !awayFromHub && IsOpen(cell, 1, 0) ? new ShapeDoor(new Point(cell.U + 1, cell.V), new Point(cell.U + 1, cell.V + 3)) : default
             })
             .Where(door => door != default)
             .ToList();
@@ -701,6 +701,17 @@ internal sealed class DepotWing
             {
                 doors.Add((section.Passage, store));
                 left--;
+            }
+        }
+
+        foreach (int host in _random.Shuffled(nookHosts))
+        {
+            int nook = Outside(host, _random.Inclusive(5, 8), _random.Inclusive(5, 7), banned, DepotRole.Nook, awayFromHub: true);
+            if (nook >= 0)
+            {
+                doors.Add((host, nook));
+                left--;
+                break;
             }
         }
 

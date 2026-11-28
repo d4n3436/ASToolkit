@@ -4,7 +4,7 @@ namespace ASToolkit.Generation.Buildings;
 
 internal abstract partial class BuildingGrammar
 {
-    private readonly record struct WingExtent(float Min, float Max, int Add = 0, int MinLength = 0, int MaxLength = int.MaxValue, bool IsUnits = false, string? Times = null);
+    private readonly record struct WingExtent(float Min, float Max, int Add = 0, int MinLength = 0, int MaxLength = int.MaxValue, bool IsUnits = false, WingCount? Times = null);
 
     private enum WingShapeKind
     {
@@ -16,7 +16,7 @@ internal abstract partial class BuildingGrammar
 
     private readonly record struct WingShape(WingShapeKind Kind, WingExtent Width, WingExtent Length);
 
-    private sealed record WingCount(string Name, float Share = 0, int Offset = 0, int Min = 0, int Max = int.MaxValue, bool IsRest = false, float Chance = 1,
+    private sealed record WingCount(float Share = 0, int Offset = 0, int Min = 0, int Max = int.MaxValue, bool IsRest = false, float Chance = 1,
         int MinRooms = 0);
 
     private enum WingVia
@@ -39,9 +39,8 @@ internal abstract partial class BuildingGrammar
         RoomEnds
     }
 
-    // Hosts and sides cycle by instance, and the last entry of the via list repeats.
-    // "previous" names the instance before (the hall for the first), "name#" the instance of the same index and "name^" the last instance (the first room of the wing if there isn't one).
-    private sealed record WingNode(string Name, RoomType Type, IReadOnlyList<IReadOnlyList<WingShape>> Variants)
+    // Hosts and sides cycle by instance, and the last entry of the via list repeats
+    private sealed record WingNode(RoomType Type, IReadOnlyList<IReadOnlyList<WingShape>> Variants)
     {
         public bool ShouldDrawBackType { get; init; }
 
@@ -51,13 +50,13 @@ internal abstract partial class BuildingGrammar
 
         public bool IsHall { get; init; }
 
-        public string? Count { get; init; }
+        public WingCount? Count { get; init; }
 
         public int CountShift { get; init; }
 
         public int InSolve { get; init; } = int.MaxValue;
 
-        public IReadOnlyList<string> Hosts { get; init; } = [];
+        public IReadOnlyList<HostPick<WingNode>> Hosts { get; init; } = [];
 
         public IReadOnlyList<WingVia> Via { get; init; } = [WingVia.Door];
 
@@ -65,12 +64,10 @@ internal abstract partial class BuildingGrammar
 
         public IReadOnlyList<WingSides> Sides { get; init; } = [WingSides.Any];
 
-        public IReadOnlyList<string> Packs { get; init; } = [];
-
-        public IReadOnlyList<string> Beside { get; init; } = [];
+        public IReadOnlyList<WingNode> Beside { get; init; } = [];
     }
 
-    private readonly record struct WingJoin(string From, string To, WingVia Via, JoinMark Mark = JoinMark.Junction);
+    private readonly record struct WingJoin(HostPick<WingNode> From, HostPick<WingNode> To, WingVia Via, JoinMark Mark = JoinMark.Junction);
 
     private readonly record struct WingHall(WingExtent Length, bool IsBeyond = false, int Width = 0);
 
@@ -88,13 +85,11 @@ internal abstract partial class BuildingGrammar
 
         public IReadOnlyList<WingJoin> Joins { get; init; } = [];
 
-        public IReadOnlyList<(string A, string B)> Touches { get; init; } = [];
-
-        public IReadOnlyList<(string A, string B)> Contacts { get; init; } = [];
+        public IReadOnlyList<(HostPick<WingNode> A, HostPick<WingNode> B)> Contacts { get; init; } = [];
 
         public int Draws { get; init; } = 1;
 
-        public required string End { get; init; }
+        public required HostPick<WingNode> End { get; init; }
 
         public WingStep Steps { get; init; }
     }
@@ -115,100 +110,143 @@ internal abstract partial class BuildingGrammar
         new(WingShapeKind.Box, new WingExtent(2.0f, 2.6f), new WingExtent(3, 3, IsUnits: true))
     ];
 
-    private static readonly WingTemplate Gallery = new(LabWing.Gallery, 7, 9, new WingHall(new WingExtent(1, 1, Add: 2, Times: "cells")),
-    [
-        new WingNode("service", RoomType.Passage, [[new WingShape(WingShapeKind.Box, new WingExtent(3, 3, IsUnits: true), new WingExtent(1, 1, Add: 1, Times: "cells"))]]),
-        new WingNode("passageA", RoomType.Passage, [SmallPassage]),
-        new WingNode("passageB", RoomType.Passage, [SmallPassage]),
-        new WingNode("control", RoomType.Lab, [[Box(1.3f, 1.6f, 1.0f, 1.25f, 6)]]) { IsPiece = true, Hosts = ["service"], Sides = [WingSides.Far] },
-        new WingNode("widest", RoomType.Storage, [[Box(1.2f, 1.45f, 0.85f, 1.0f, 5)]]) { ShouldDrawBackType = true, IsPiece = true, Hosts = ["service"], Sides = [WingSides.Near] },
-        new WingNode("cell", RoomType.Storage, [[Box(0.85f, 1.0f, 0.85f, 1.0f, 5)]]) { ShouldDrawBackType = true, Count = "cells", CountShift = -1, InSolve = 0, Hosts = ["service"], Beside = ["control"] },
-        new WingNode("pocket", RoomType.Storage, [[Box(0.6f, 0.8f, 0.6f, 0.8f, 4)]]) { Count = "pocket", InSolve = 0, Hosts = ["passageA"], Beside = ["passageB"] }
-    ])
-    {
-        Counts = [new WingCount("pocket", Offset: -1, Max: 1, Chance: 0.5f, MinRooms: 6), new WingCount("cells", Offset: -1, IsRest: true, Min: 3, Max: 6)],
-        Joins = [new WingJoin("hall", "passageA", WingVia.Door, JoinMark.Contact), new WingJoin("passageA", "service", WingVia.Door, JoinMark.Contact),
-            new WingJoin("hall", "passageB", WingVia.Door, JoinMark.Contact), new WingJoin("passageB", "service", WingVia.Door, JoinMark.Contact)],
-        End = "control",
-        Steps = WingStep.LinePods
-    };
+    private static readonly WingTemplate Gallery = CreateGallery();
 
-    private static readonly WingTemplate Echelon = new(LabWing.Echelon, 6, 12, new WingHall(new WingExtent(2.0f, 3.0f)),
-    [
-        new WingNode("lab", RoomType.Lab, [[Box(1.0f, 1.2f, 0.9f, 1.05f, 6)], [Box(0.8f, 0.9f, 0.75f, 0.85f, 6)]])
-        {
-            IsPiece = true, Count = "labs", Hosts = ["previous"], Via = [WingVia.Door, WingVia.PassageOrNeck], Sides = [WingSides.Down, WingSides.Across]
-        },
-        new WingNode("nook", RoomType.Storage, [[Box(0.6f, 0.7f, 0.55f, 0.7f, 4)]]) { Count = "nooks", InSolve = 0, Hosts = ["lab#"] }
-    ])
-    {
-        Counts = [new WingCount("labs", Share: 0.7f, Min: 3, Max: 5), new WingCount("nooks", IsRest: true, Max: 4)],
-        End = "lab",
-        Steps = WingStep.LinePods
-    };
+    private static readonly WingTemplate Echelon = CreateEchelon();
 
-    private static readonly WingTemplate Airlock = new(LabWing.Airlock, 8, 11, new WingHall(new WingExtent(2.2f, 3.0f)),
-    [
-        new WingNode("core", RoomType.Lab, [[Box(1.45f, 1.7f, 1.3f, 1.55f, 8)]]) { IsPiece = true },
-        new WingNode("legA", RoomType.Passage, [AirlockLeg]),
-        new WingNode("legB", RoomType.Passage, [AirlockLeg]),
-        new WingNode("pod", RoomType.Lab, [[Box(0.75f, 0.95f, 0.65f, 0.85f, 5)]]) { ShouldDrawBackType = true, Count = "pods", InSolve = 2, Hosts = ["legA", "legB"], Beside = ["legA", "legB", "core"] }
-    ])
-    {
-        Counts = [new WingCount("pods", IsRest: true, Min: 2, Max: 6)],
-        Joins = [new WingJoin("hall", "legA", WingVia.Door), new WingJoin("legA", "core", WingVia.Passage), new WingJoin("core", "legB", WingVia.Passage), new WingJoin("hall", "legB", WingVia.Door)],
-        End = "core",
-        Steps = WingStep.LinePods
-    };
+    private static readonly WingTemplate Airlock = CreateAirlock();
 
-    private static readonly WingTemplate Suite = new(LabWing.Suite, 3, 6, null,
-    [
-        new WingNode("office", RoomType.Office, [[new WingShape(WingShapeKind.Notched, new WingExtent(1.8f, 2.3f, MinLength: 5), new WingExtent(1.6f, 2.0f, MinLength: 5))]])
-        {
-            Types = [(RoomType.Office, 0.6f), (RoomType.Lab, 0.4f)], IsPiece = true, Hosts = ["hall"]
-        },
-        new WingNode("side", RoomType.Storage, [[Box(1.0f, 1.15f, 0.85f, 1.4f, 5)]])
-        {
-            Types = [(RoomType.Storage, 0.45f), (RoomType.Office, 0.35f)], IsPiece = true, Count = "sides", Hosts = ["office"], Via = [WingVia.NeckOrDoor]
-        },
-        new WingNode("depot", RoomType.Depot, [[Box(0.7f, 0.85f, 0.6f, 1.05f, 5)], [new WingShape(WingShapeKind.Notched, new WingExtent(0.7f, 0.85f, MinLength: 5), new WingExtent(0.6f, 1.05f, MinLength: 5))]])
-        {
-            IsPiece = true, Count = "depot", Hosts = ["side^"], Via = [WingVia.NeckOrDoor]
-        }
-    ])
-    {
-        Counts = [new WingCount("depot", Share: 1, Max: 1, MinRooms: 3), new WingCount("sides", IsRest: true, Min: 1)],
-        Contacts = [("side", "side^")],
-        Draws = 3,
-        End = "side"
-    };
+    private static readonly WingTemplate Suite = CreateSuite();
 
     private static readonly WingShape BigRoom = new(WingShapeKind.BigRoom, default, default);
 
     private static readonly WingShape Cross = new(WingShapeKind.Cross, default, default);
 
-    private static readonly WingShape HallRun = new(WingShapeKind.Box, new WingExtent(8, 8, IsUnits: true), new WingExtent(8, 10, MinLength: 30, MaxLength: 60, IsUnits: true, Times: "perHall"));
-
-    private static readonly WingTemplate BigRoomHalls = new(LabWing.BigRoomHalls, 8, 10, new WingHall(HallRun.Length, Width: 8),
-    [
-        new WingNode("crossA", RoomType.Passage, [[Cross]]) { Count = "second", Hosts = ["hall"], Via = [WingVia.Neck], Sides = [WingSides.HostEnds] },
-        new WingNode("roomA", RoomType.ComputerRoom, [[BigRoom]]) { IsPiece = true, Count = "second", Hosts = ["crossA"], Sides = [WingSides.HostEnds] },
-        new WingNode("hallB", RoomType.Passage, [[HallRun]]) { IsHall = true, Count = "second", Hosts = ["crossA"], Via = [WingVia.Neck], Sides = [WingSides.RoomEnds] },
-        new WingNode("crossB", RoomType.Passage, [[Cross]]) { Count = "third", Hosts = ["hallB"], Via = [WingVia.Neck], Sides = [WingSides.HostEnds] },
-        new WingNode("roomB", RoomType.ComputerRoom, [[BigRoom]]) { IsPiece = true, Count = "third", Hosts = ["crossB"], Sides = [WingSides.HostEnds] },
-        new WingNode("hallC", RoomType.Passage, [[HallRun]]) { IsHall = true, Count = "third", Hosts = ["crossB"], Via = [WingVia.Neck], Sides = [WingSides.RoomEnds] }
-    ])
-    {
-        Counts =
-        [
-            new WingCount("second", Share: 1, Max: 1, MinRooms: 5), new WingCount("third", Share: 1, Max: 1, MinRooms: 8),
-            new WingCount("perHall", Share: 1.0f / 3, Min: 2)
-        ],
-        End = "hall",
-        Steps = WingStep.LineBigRooms
-    };
+    private static readonly WingTemplate BigRoomHalls = CreateBigRoomHalls();
 
     private static readonly WingTemplate[] SolvedWings = [Gallery, Echelon, Airlock, Suite, BigRoomHalls];
+
+    private static WingTemplate CreateGallery()
+    {
+        var pocketCount = new WingCount(Offset: -1, Max: 1, Chance: 0.5f, MinRooms: 6);
+        var cellCount = new WingCount(Offset: -1, IsRest: true, Min: 3, Max: 6);
+        var service = new WingNode(RoomType.Passage, [[new WingShape(WingShapeKind.Box, new WingExtent(3, 3, IsUnits: true), new WingExtent(1, 1, Add: 1, Times: cellCount))]]);
+        var passageA = new WingNode(RoomType.Passage, [SmallPassage]);
+        var passageB = new WingNode(RoomType.Passage, [SmallPassage]);
+        var control = new WingNode(RoomType.Lab, [[Box(1.3f, 1.6f, 1.0f, 1.25f, 6)]]) { IsPiece = true, Hosts = [new(HostKind.First, service)], Sides = [WingSides.Far] };
+        var widest = new WingNode(RoomType.Storage, [[Box(1.2f, 1.45f, 0.85f, 1.0f, 5)]])
+        {
+            ShouldDrawBackType = true, IsPiece = true, Hosts = [new(HostKind.First, service)], Sides = [WingSides.Near]
+        };
+
+        var cell = new WingNode(RoomType.Storage, [[Box(0.85f, 1.0f, 0.85f, 1.0f, 5)]])
+        {
+            ShouldDrawBackType = true, Count = cellCount, CountShift = -1, InSolve = 0, Hosts = [new(HostKind.First, service)], Beside = [control]
+        };
+
+        var pocket = new WingNode(RoomType.Storage, [[Box(0.6f, 0.8f, 0.6f, 0.8f, 4)]]) { Count = pocketCount, InSolve = 0, Hosts = [new(HostKind.First, passageA)], Beside = [passageB] };
+        return new(LabWing.Gallery, 7, 9, new WingHall(new WingExtent(1, 1, Add: 2, Times: cellCount)), [service, passageA, passageB, control, widest, cell, pocket])
+        {
+            Counts = [pocketCount, cellCount],
+            Joins =
+            [
+                new(new(HostKind.Hall), new(HostKind.First, passageA), WingVia.Door, JoinMark.Contact), new(new(HostKind.First, passageA), new(HostKind.First, service), WingVia.Door, JoinMark.Contact),
+                new(new(HostKind.Hall), new(HostKind.First, passageB), WingVia.Door, JoinMark.Contact), new(new(HostKind.First, passageB), new(HostKind.First, service), WingVia.Door, JoinMark.Contact)
+            ],
+            End = new(HostKind.Last, control),
+            Steps = WingStep.LinePods
+        };
+    }
+
+    private static WingTemplate CreateEchelon()
+    {
+        var labCount = new WingCount(Share: 0.7f, Min: 3, Max: 5);
+        var nookCount = new WingCount(IsRest: true, Max: 4);
+        var lab = new WingNode(RoomType.Lab, [[Box(1.0f, 1.2f, 0.9f, 1.05f, 6)], [Box(0.8f, 0.9f, 0.75f, 0.85f, 6)]])
+        {
+            IsPiece = true, Count = labCount, Hosts = [new(HostKind.Previous)], Via = [WingVia.Door, WingVia.PassageOrNeck], Sides = [WingSides.Down, WingSides.Across]
+        };
+
+        var nook = new WingNode(RoomType.Storage, [[Box(0.6f, 0.7f, 0.55f, 0.7f, 4)]]) { Count = nookCount, InSolve = 0, Hosts = [new(HostKind.Same, lab)] };
+        return new(LabWing.Echelon, 6, 12, new WingHall(new WingExtent(2.0f, 3.0f)), [lab, nook])
+        {
+            Counts = [labCount, nookCount],
+            End = new(HostKind.Last, lab),
+            Steps = WingStep.LinePods
+        };
+    }
+
+    private static WingTemplate CreateAirlock()
+    {
+        var podCount = new WingCount(IsRest: true, Min: 2, Max: 6);
+        var core = new WingNode(RoomType.Lab, [[Box(1.45f, 1.7f, 1.3f, 1.55f, 8)]]) { IsPiece = true };
+        var legA = new WingNode(RoomType.Passage, [AirlockLeg]);
+        var legB = new WingNode(RoomType.Passage, [AirlockLeg]);
+        var pod = new WingNode(RoomType.Lab, [[Box(0.75f, 0.95f, 0.65f, 0.85f, 5)]])
+        {
+            ShouldDrawBackType = true, Count = podCount, InSolve = 2, Hosts = [new(HostKind.First, legA), new(HostKind.First, legB)], Beside = [legA, legB, core]
+        };
+
+        return new(LabWing.Airlock, 8, 11, new WingHall(new WingExtent(2.2f, 3.0f)), [core, legA, legB, pod])
+        {
+            Counts = [podCount],
+            Joins =
+            [
+                new(new(HostKind.Hall), new(HostKind.First, legA), WingVia.Door), new(new(HostKind.First, legA), new(HostKind.First, core), WingVia.Passage),
+                new(new(HostKind.First, core), new(HostKind.First, legB), WingVia.Passage), new(new(HostKind.Hall), new(HostKind.First, legB), WingVia.Door)
+            ],
+            End = new(HostKind.Last, core),
+            Steps = WingStep.LinePods
+        };
+    }
+
+    private static WingTemplate CreateSuite()
+    {
+        var depotCount = new WingCount(Share: 1, Max: 1, MinRooms: 3);
+        var sideCount = new WingCount(IsRest: true, Min: 1);
+        var office = new WingNode(RoomType.Office, [[new WingShape(WingShapeKind.Notched, new WingExtent(1.8f, 2.3f, MinLength: 5), new WingExtent(1.6f, 2.0f, MinLength: 5))]])
+        {
+            Types = [(RoomType.Office, 0.6f), (RoomType.Lab, 0.4f)], IsPiece = true, Hosts = [new(HostKind.Hall)]
+        };
+
+        var side = new WingNode(RoomType.Storage, [[Box(1.0f, 1.15f, 0.85f, 1.4f, 5)]])
+        {
+            Types = [(RoomType.Storage, 0.45f), (RoomType.Office, 0.35f)], IsPiece = true, Count = sideCount, Hosts = [new(HostKind.First, office)], Via = [WingVia.NeckOrDoor]
+        };
+
+        var depot = new WingNode(RoomType.Depot, [[Box(0.7f, 0.85f, 0.6f, 1.05f, 5)], [new WingShape(WingShapeKind.Notched, new WingExtent(0.7f, 0.85f, MinLength: 5), new WingExtent(0.6f, 1.05f, MinLength: 5))]])
+        {
+            IsPiece = true, Count = depotCount, Hosts = [new(HostKind.Last, side)], Via = [WingVia.NeckOrDoor]
+        };
+
+        return new(LabWing.Suite, 3, 6, null, [office, side, depot])
+        {
+            Counts = [depotCount, sideCount],
+            Contacts = [(new(HostKind.First, side), new(HostKind.Last, side))],
+            Draws = 3,
+            End = new(HostKind.Last, side)
+        };
+    }
+
+    private static WingTemplate CreateBigRoomHalls()
+    {
+        var second = new WingCount(Share: 1, Max: 1, MinRooms: 5);
+        var third = new WingCount(Share: 1, Max: 1, MinRooms: 8);
+        var perHall = new WingCount(Share: 1.0f / 3, Min: 2);
+        var hallRun = new WingShape(WingShapeKind.Box, new WingExtent(8, 8, IsUnits: true), new WingExtent(8, 10, MinLength: 30, MaxLength: 60, IsUnits: true, Times: perHall));
+        var crossA = new WingNode(RoomType.Passage, [[Cross]]) { Count = second, Hosts = [new(HostKind.Hall)], Via = [WingVia.Neck], Sides = [WingSides.HostEnds] };
+        var roomA = new WingNode(RoomType.ComputerRoom, [[BigRoom]]) { IsPiece = true, Count = second, Hosts = [new(HostKind.First, crossA)], Sides = [WingSides.HostEnds] };
+        var hallB = new WingNode(RoomType.Passage, [[hallRun]]) { IsHall = true, Count = second, Hosts = [new(HostKind.First, crossA)], Via = [WingVia.Neck], Sides = [WingSides.RoomEnds] };
+        var crossB = new WingNode(RoomType.Passage, [[Cross]]) { Count = third, Hosts = [new(HostKind.First, hallB)], Via = [WingVia.Neck], Sides = [WingSides.HostEnds] };
+        var roomB = new WingNode(RoomType.ComputerRoom, [[BigRoom]]) { IsPiece = true, Count = third, Hosts = [new(HostKind.First, crossB)], Sides = [WingSides.HostEnds] };
+        var hallC = new WingNode(RoomType.Passage, [[hallRun]]) { IsHall = true, Count = third, Hosts = [new(HostKind.First, crossB)], Via = [WingVia.Neck], Sides = [WingSides.RoomEnds] };
+        return new(LabWing.BigRoomHalls, 8, 10, new WingHall(hallRun.Length, Width: 8), [crossA, roomA, hallB, crossB, roomB, hallC])
+        {
+            Counts = [second, third, perHall],
+            End = new(HostKind.Hall),
+            Steps = WingStep.LineBigRooms
+        };
+    }
 
     private List<int> LayWing(WingTemplate template, int joint, int rooms, int phase)
     {
@@ -230,11 +268,11 @@ internal abstract partial class BuildingGrammar
         var wing = new GraphWing(this, template.Hall?.IsBeyond ?? true);
         bool isRight = Random.Next() < 0.5f;
         int hall = template.Hall is null ? WingSolver.Anchor : AddTemplateHall(wing, template.Hall.Value, counts, phase);
-        var ids = new Dictionary<string, List<int>> { ["hall"] = [hall] };
+        var ids = new TemplateRooms<WingNode>(hall);
         var later = new List<(WingNode Node, int Index)>();
         foreach (var node in template.Nodes)
         {
-            ids[node.Name] = [];
+            ids.Open(node);
             int count = node.Count is null ? 1 : Math.Max(0, counts[node.Count] + node.CountShift);
             for (int i = 0; i < count; i++)
             {
@@ -252,34 +290,25 @@ internal abstract partial class BuildingGrammar
                     : wing.AddRoom(type, phase, NewGroup(), templates, node.IsPiece);
                 if (node.Hosts.Count > 0)
                 {
-                    int host = Resolve(node.Hosts[i % node.Hosts.Count], node.Name, i, ids);
+                    int host = ids.Resolve(node.Hosts[i % node.Hosts.Count], node, i);
                     wing.Join(host, room, DrawVia(node.Via[Math.Min(i, node.Via.Count - 1)]), node.Mark);
                     SetWingSides(wing, host, room, node.Sides[i % node.Sides.Count], isRight);
                 }
 
-                if (node.Packs.Count > 0)
-                {
-                    wing.MayTouch(Resolve(node.Packs[i % node.Packs.Count], node.Name, i, ids), room);
-                }
-
-                ids[node.Name].Add(room);
+                ids.Add(node, room);
             }
         }
 
         foreach (var join in template.Joins)
         {
-            wing.Join(ids[join.From][0], ids[join.To][0], DrawVia(join.Via), join.Mark);
-            SetWingSides(wing, ids[join.From][0], ids[join.To][0], WingSides.Any, isRight);
+            (int from, int to) = (ids.Resolve(join.From, join.From.Node!, 0), ids.Resolve(join.To, join.To.Node!, 0));
+            wing.Join(from, to, DrawVia(join.Via), join.Mark);
+            SetWingSides(wing, from, to, WingSides.Any, isRight);
         }
 
-        foreach ((string a, string b) in template.Touches)
+        foreach ((var a, var b) in template.Contacts)
         {
-            wing.MayTouch(ids[a][0], ids[b][0]);
-        }
-
-        foreach ((string a, string b) in template.Contacts)
-        {
-            (int one, int two) = (Resolve(a, a, 0, ids), Resolve(b, b, 0, ids));
+            (int one, int two) = (ids.Resolve(a, a.Node!, 0), ids.Resolve(b, b.Node!, 0));
             if (one != two)
             {
                 wing.Touch(one, two);
@@ -293,17 +322,17 @@ internal abstract partial class BuildingGrammar
             return [];
         }
 
-        var placed = ids.ToDictionary(pair => pair.Key, pair => pair.Value.Select(id => id == WingSolver.Anchor ? joint : map[id]).ToList());
+        var placed = ids.Map(id => id == WingSolver.Anchor ? joint : map[id]);
         var built = template.Nodes
             .Where(node => node.Type != RoomType.Passage && !node.IsHall)
-            .SelectMany(node => placed[node.Name])
+            .SelectMany(node => placed[node])
             .ToList();
 
         foreach ((var node, int index) in later)
         {
             int[] hosts = (node.Hosts.Count > 0 ? new[] { node.Hosts[index % node.Hosts.Count] } : [])
-                .Select(name => Resolve(name, node.Name, index, placed))
-                .Concat(node.Beside.SelectMany(name => placed[name]))
+                .Select(pick => placed.Resolve(pick, node, index))
+                .Concat(node.Beside.SelectMany(beside => placed[beside]))
                 .Distinct()
                 .ToArray();
 
@@ -312,20 +341,20 @@ internal abstract partial class BuildingGrammar
             AddBeside(built, hosts, phase, node.ShouldDrawBackType ? DrawType(BackTypes, node.Type) : node.Type, DrawExtent(shape.Width, counts), DrawExtent(shape.Length, counts));
             if (built.Count > count)
             {
-                placed[node.Name].Add(built[^1]);
+                placed.Add(node, built[^1]);
             }
         }
 
-        End = placed[template.End].DefaultIfEmpty(placed["hall"][0]).Last();
+        End = template.End.Node is null ? placed.Hall : placed[template.End.Node].DefaultIfEmpty(placed.Hall).Last();
         if (template.Steps.HasFlag(WingStep.LineBigRooms))
         {
-            LineHalls(template.Nodes.Where(node => node.IsHall).SelectMany(node => placed[node.Name]).Prepend(placed["hall"][0]).ToArray(), joint, rooms, built, phase);
+            LineHalls(template.Nodes.Where(node => node.IsHall).SelectMany(node => placed[node]).Prepend(placed.Hall).ToArray(), joint, rooms, built, phase);
         }
 
         int rest = rooms - built.Count;
         if (template.Steps.HasFlag(WingStep.LinePods) && rest > 0)
         {
-            int lined = placed["hall"][0];
+            int lined = placed.Hall;
             var sides = Grid[lined].AlongU ? new[] { DoorSides.MinY, DoorSides.MaxY } : [DoorSides.MinX, DoorSides.MaxX];
             var plan = PlanOffices(rest, false, true, sides) with { JammedAt = -1 };
             built.AddRange(LayOffices(lined, plan, IsPacked, phase, phase).Rooms);
@@ -334,9 +363,9 @@ internal abstract partial class BuildingGrammar
         return built;
     }
 
-    private Dictionary<string, int> DrawCounts(WingTemplate template, int rooms)
+    private Dictionary<WingCount, int> DrawCounts(WingTemplate template, int rooms)
     {
-        var counts = new Dictionary<string, int>();
+        var counts = new Dictionary<WingCount, int>(ReferenceEqualityComparer.Instance);
         int taken = template.Nodes.Count(node => node.Count is null && node.Type != RoomType.Passage);
         foreach (var rule in template.Counts)
         {
@@ -347,33 +376,39 @@ internal abstract partial class BuildingGrammar
                 value = 0;
             }
 
-            counts[rule.Name] = value;
+            counts[rule] = value;
             taken += value;
         }
 
         return counts;
     }
 
-    private int DrawExtent(WingExtent extent, IReadOnlyDictionary<string, int> counts)
+    private int DrawExtent(WingExtent extent, IReadOnlyDictionary<WingCount, int> counts)
     {
         int value = extent.IsUnits ? Random.Inclusive((int)extent.Min, (int)extent.Max) : GrammarRandom.Round(RoomSide * Random.Uniform(extent.Min, extent.Max));
         value = (Math.Max(extent.IsUnits ? 1 : 3, value) + extent.Add) * (extent.Times is null ? 1 : counts[extent.Times]);
         return Math.Clamp(value, extent.MinLength, extent.MaxLength);
     }
 
-    // Lines each hall of a chain with its share of the rooms, solves the remaining rooms one by one against the halls and ends the level in the room of the last hall nearest its entry
+    // Lines each hall of a chain with its share of the rooms, deepest first, solves the remaining rooms one by one against the halls and ends the level in the room of the lined hall farthest from the joint nearest its entry
     private void LineHalls(int[] halls, int joint, int rooms, List<int> built, int phase)
     {
         int left = rooms - built.Count;
-        var lined = new List<int>();
-        for (int i = 0; i < halls.Length && left > 0; i++)
+        var door = RectOf(joint);
+        int[] deepest = Enumerable.Range(0, halls.Length)
+            .OrderByDescending(i => RectOf(halls[i]).GetGap(door))
+            .ToArray();
+
+        var lined = new List<int>[halls.Length];
+        for (int rank = 0; rank < deepest.Length; rank++)
         {
+            int i = deepest[rank];
             var rect = RectOf(halls[i]);
             int capacity = Math.Max(2, (Math.Max(rect.W, rect.H) - 4) * 2 / 17);
-            int share = Math.Min(capacity, Math.Max(1, left / (halls.Length - i)));
-            lined = LineBigRooms(halls[i], share, i == 0, phase);
-            built.AddRange(lined);
-            Draft.WingPieces.UnionWith(lined);
+            int share = Math.Min(capacity, Math.Max(1, left / (deepest.Length - rank)));
+            lined[i] = left > 0 ? LineBigRooms(halls[i], share, i == 0, phase) : [];
+            built.AddRange(lined[i]);
+            Draft.WingPieces.UnionWith(lined[i]);
             left -= share;
         }
 
@@ -389,15 +424,17 @@ internal abstract partial class BuildingGrammar
             Draft.WingPieces.Add(built[^1]);
         }
 
-        var entry = RectOf(halls.Length > 1 ? halls[^2] : joint);
-        bool alongU = Grid[halls[^1]].AlongU;
-        if (lined.Count > 0)
+        int last = deepest.Where(i => lined[i].Count > 0).DefaultIfEmpty(-1).First();
+        if (last >= 0)
         {
-            End = lined.MinBy(room => Math.Abs(Center(RectOf(room), alongU) - Center(entry, alongU)));
+            int rank = Array.IndexOf(deepest, last);
+            var entry = RectOf(rank + 1 < deepest.Length ? halls[deepest[rank + 1]] : joint);
+            bool alongU = Grid[halls[last]].AlongU;
+            End = lined[last].MinBy(room => Math.Abs(Center(RectOf(room), alongU) - Center(entry, alongU)));
         }
     }
 
-    private RoomShape DrawShape(WingShape shape, IReadOnlyDictionary<string, int> counts)
+    private RoomShape DrawShape(WingShape shape, IReadOnlyDictionary<WingCount, int> counts)
     {
         if (shape.Kind == WingShapeKind.Cross)
         {
@@ -424,10 +461,10 @@ internal abstract partial class BuildingGrammar
             : WingSolver.Box(width, length);
     }
 
-    private int DrawHallLength(WingExtent extent, IReadOnlyDictionary<string, int> counts) =>
+    private int DrawHallLength(WingExtent extent, IReadOnlyDictionary<WingCount, int> counts) =>
         Math.Clamp(DrawExtent(extent, counts), MinHall, extent.MaxLength == int.MaxValue ? GateHallMax : extent.MaxLength);
 
-    private int AddTemplateHall(GraphWing wing, WingHall hall, IReadOnlyDictionary<string, int> counts, int phase)
+    private int AddTemplateHall(GraphWing wing, WingHall hall, IReadOnlyDictionary<WingCount, int> counts, int phase)
     {
         int length = DrawHallLength(hall.Length, counts);
         if (!hall.IsBeyond)
@@ -439,14 +476,6 @@ internal abstract partial class BuildingGrammar
         wing.Join(WingSolver.Anchor, id, JoinVia.Door);
         return id;
     }
-
-    private static int Resolve(string name, string node, int index, IReadOnlyDictionary<string, List<int>> ids) => name switch
-    {
-        "previous" => index == 0 ? ids["hall"][0] : ids[node][index - 1],
-        _ when name.EndsWith('#') => ids[name[..^1]][Math.Min(index, ids[name[..^1]].Count - 1)],
-        _ when name.EndsWith('^') => ids[name[..^1]].Count > 0 ? ids[name[..^1]][^1] : ids.Values.ElementAt(1)[0],
-        _ => ids[name][0]
-    };
 
     private JoinVia DrawVia(WingVia via) => via switch
     {

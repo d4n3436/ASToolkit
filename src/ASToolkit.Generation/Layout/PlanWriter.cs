@@ -22,7 +22,7 @@ internal sealed class PlanWriter
     public PlanWriter(WallSet wallSet, Random rng)
     {
         _rng = rng;
-        _plan = new PlanDraft(wallSet == WallSet.Basement ? WallSetSettings.Basement : WallSetSettings.Concrete);
+        _plan = new PlanDraft(WallSetSettings.For(wallSet));
     }
 
     public LayoutPlan Write(BuildingPlan building, BuildingMission built)
@@ -84,6 +84,11 @@ internal sealed class PlanWriter
         _plan.Gate = gate;
         MarkGated(regionOf[result.Start], lockedLinks);
         SetGateRooms(mission, regionOf, gate);
+        if (building.Arena is not null && regionOf.ContainsKey(building.Arena.Value))
+        {
+            _plan.ArenaRoom = _plan.Regions[regionOf[building.Arena.Value]];
+        }
+
         _plan.SecondWing.UnionWith(building.SecondWing.Where(regionOf.ContainsKey).Select(room => _plan.Regions[regionOf[room]]));
         _plan.LockedSiteRooms.UnionWith(building.LockedSiteRooms.Where(regionOf.ContainsKey).Select(room => _plan.Regions[regionOf[room]]));
         AddSideRooms(result, regionOf);
@@ -650,6 +655,8 @@ internal sealed class PlanWriter
 
         public RegionDraft? TriggerRoom { get; set; }
 
+        public RegionDraft? ArenaRoom { get; set; }
+
         public HashSet<RegionDraft> SecondWing { get; } = [];
 
         public HashSet<RegionDraft> LockedSiteRooms { get; } = [];
@@ -709,6 +716,7 @@ internal sealed class PlanWriter
                 GeneratorRooms = GeneratorRooms.Select(room => regions[room.Id]).ToArray(),
                 BlackoutLink = BlackoutLink is null ? null : links[Links.IndexOf(BlackoutLink)],
                 TriggerRoom = TriggerRoom is null ? null : regions[TriggerRoom.Id],
+                ArenaRoom = ArenaRoom is null ? null : regions[ArenaRoom.Id],
                 SecondWing = SecondWing.Select(region => regions[region.Id]).ToHashSet(),
                 LockedSiteRooms = LockedSiteRooms.Select(region => regions[region.Id]).ToHashSet()
             };

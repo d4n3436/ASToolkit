@@ -58,7 +58,9 @@ public class BuildingBuilderIntegrationTests
             IsIntro = level is "Level_02.map" or "ADDON/Level_02.map" or "ADDON2/Level_04.map",
             HasSites = false,
             SecretClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SecretCloset),
-            SpawnClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SpawnCloset)
+            SpawnClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SpawnCloset),
+            FloorPixels = original.Survey.Places.Sum(place => place.AreaPixels),
+            WarehouseKind = level is "Level_06.map" or "Level_07.map" ? WarehouseKind.Compact : WarehouseKind.Large
         };
 
         var buildings = BuildSeeds(request);

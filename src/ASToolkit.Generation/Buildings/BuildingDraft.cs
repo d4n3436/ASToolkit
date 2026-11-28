@@ -47,6 +47,8 @@ internal sealed class BuildingDraft
 
     public int? End { get; set; }
 
+    public int? Arena { get; set; }
+
     public List<int> Run { get; set; } = [];
 
     public HashSet<int> SecondWing { get; } = [];

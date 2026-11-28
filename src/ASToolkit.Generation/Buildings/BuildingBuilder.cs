@@ -139,6 +139,7 @@ public sealed class BuildingBuilder
             GateRoom = grammar.GateRoom is null ? null : Map(grammar.GateRoom.Value),
             Trigger = grammar.Trigger is null ? null : Map(grammar.Trigger.Value),
             End = grammar.End is null ? null : Map(grammar.End.Value),
+            Arena = grammar.Arena is null ? null : Map(grammar.Arena.Value),
             Locks = grammar.Locks.Select(pair => (Map(pair.From), Map(pair.To))).ToArray(),
             Shortcuts = shortcuts,
             ClosedWalls = closedWalls,

@@ -256,7 +256,7 @@ internal sealed class LayoutSolver<T>
         {
             foreach (var otherRect in _placedRects[other])
             {
-                int distance = GetGap(rect, otherRect);
+                int distance = rect.GetGap(otherRect);
                 if (distance < 0 || (distance < gap && !(mayTouch && distance == 0)))
                     return false;
             }
@@ -337,7 +337,7 @@ internal sealed class LayoutSolver<T>
         {
             foreach (var obstacle in obstacles)
             {
-                if (GetGap(rect, Offset(obstacle, anchorAt)) < gap)
+                if (rect.GetGap(Offset(obstacle, anchorAt)) < gap)
                     return false;
             }
         }
@@ -353,8 +353,6 @@ internal sealed class LayoutSolver<T>
         _placedRects[room] = Array.ConvertAll(variant.Rects, rect => Offset(rect, candidate.Position));
         _placedLines[room] = Array.ConvertAll(variant.Lines, line => line.Offset(candidate.Position));
     }
-
-    private static int GetGap(UnitRect a, UnitRect b) => Math.Max(Math.Max(b.U - a.EndU, a.U - b.EndU), Math.Max(b.V - a.EndV, a.V - b.EndV));
 
     private static UnitRect Offset(UnitRect rect, Point at) => rect with { U = rect.U + at.X, V = rect.V + at.Y };
 }

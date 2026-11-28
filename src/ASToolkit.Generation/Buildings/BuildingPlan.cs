@@ -36,6 +36,9 @@ public sealed record BuildingPlan
     /// <summary>Gets the room the program ends the level in, when the program sets it.</summary>
     public int? End { get; init; }
 
+    /// <summary>Gets the room of the level's climax, when the program sets it.</summary>
+    public int? Arena { get; init; }
+
     /// <summary>Gets the locked contacts into later phases, from the earlier room.</summary>
     public required IReadOnlyList<(int From, int To)> Locks { get; init; }
 

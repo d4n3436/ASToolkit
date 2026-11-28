@@ -54,6 +54,8 @@ internal abstract partial class BuildingGrammar
 
     public int? Trigger { get => Draft.Trigger; protected set => Draft.Trigger = value; }
 
+    public int? Arena { get => Draft.Arena; protected set => Draft.Arena = value; }
+
     public HashSet<int> SecondWing => Draft.SecondWing;
 
     public HashSet<int> LockedSiteRooms => Draft.LockedSiteRooms;
