@@ -43,6 +43,8 @@ internal sealed partial record FurnitureGrammar(
     public const int BareWallCells = 6;
     public const float HeapReach = 3;
 
+    public Dictionary<CompanionKey, CompanionSpot[]> Spots { get; init; } = [];
+
     public HashSet<KnownObject> GetPieces() => Families.Values
         .SelectMany(family => family.Pieces)
         .Concat(Types.Values.SelectMany(program => program.Companions.Values).Concat(SharedModules.Values).SelectMany(modules => modules.Values).SelectMany(companions => companions).Select(companion => companion.Id))
@@ -62,10 +64,11 @@ internal sealed partial record FurnitureGrammar(
 }
 
 internal sealed record RoomProgram(float[][] PiecesPerHundredCells, bool CoverFarWalls, float SignatureShare, Arrangement[] Arrangements,
-    Dictionary<KnownObject, Dictionary<Angle, Companion[]>> Companions);
+    Dictionary<KnownObject, Dictionary<Angle, Companion[]>> Companions, bool ByWall = false, int CoverBelowCells = int.MaxValue,
+    float[]? OpenSteps = null);
 
 internal sealed record Arrangement(ArrangementKind Kind, PieceFamily? Family, float Share, float BigShare, float[] PerHundredCells, float MaxPerHundredCells,
-    int[] Modules, Dictionary<PieceFamily, float> Members, int OpenFromCells = 0, float OpenShare = 0, float NearShare = 0, bool Signature = false, Lining? Lining = null);
+    int[] Modules, Dictionary<PieceFamily, float> Members, float OpenShare = 0, float NearShare = 0, bool Signature = false, Lining? Lining = null, int MaxPerRoom = int.MaxValue);
 
 internal sealed record Lining(KnownObject Id, float FarDistance, float NearDistance);
 
@@ -81,7 +84,7 @@ internal enum ArrangementKind
 
 internal sealed record FurnitureFamily(KnownObject[] Pieces, Dictionary<KnownObject, float> MainIds, Dictionary<KnownObject, float> CampaignIds,
     float MixShare, float MinorityShare, float WallDistance, float Step, float GridStep, float GridAcross, float Extent, float[] WallShare, float FarWallMin,
-    float NearWallMin, int MinCells, int CampaignMinCells);
+    float NearWallMin, int MinCells, int CampaignMinCells, bool IsSymmetricGroup = false, Dictionary<int, RunSequence[]>? Sequences = null, float[]? RunWeights = null, float RunGap = 0);
 
 internal sealed record Module(KnownObject Anchor, Angle Direction, Companion[] Pieces);
 
@@ -89,7 +92,7 @@ internal sealed record Companion(KnownObject Id, int Slot, float U, float V, flo
 
 internal sealed record DirectionRow(KnownObject Id, int Face, Dictionary<Angle, float> Weights);
 
-internal sealed record AttachedPiece(KnownObject Id, float U, float V, float Share);
+internal sealed record AttachedPiece(KnownObject Id, float U, float V, float Share, WallSet? WallSet = null, RoomType? ExceptIn = null);
 
 internal sealed record VictimRule(float PerHundredCells, float ScientistShare, PieceFamily[] Beside);
 
@@ -115,7 +118,7 @@ internal sealed record SeatOffsets(int[] Pictures, PointF[] Same, PointF[] Turne
 internal sealed record Fixture(Dictionary<KnownObject, float> Ids, Dictionary<RoomType, float> Shares, float WallDistance, float Z, Dictionary<int, byte> Dirs);
 
 internal sealed record HeapRule(Dictionary<PieceFamily, float> Core, Dictionary<PieceFamily, Dictionary<PieceFamily, float>> Mix, int[] Size,
-    Dictionary<FamilyPair, PointF[]> Touch, Dictionary<FamilyPair, float> Pairs);
+    Dictionary<FamilyPair, PointF[]> Touch, Dictionary<FamilyPair, float> Pairs, Dictionary<PieceFamily, StackRule> Stacks, float ParkedShare, PointF[] ParkedOffsets);
 
 internal readonly record struct FamilyPair
 {

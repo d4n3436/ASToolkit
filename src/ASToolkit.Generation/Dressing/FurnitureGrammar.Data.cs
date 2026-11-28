@@ -1,5 +1,6 @@
 using ASToolkit.Formats;
 using ASToolkit.Analysis.Levels;
+using ASToolkit.Analysis.Reference;
 using static ASToolkit.Formats.KnownObject;
 using A = ASToolkit.Generation.Dressing.ArrangementKind;
 using F = ASToolkit.Analysis.Levels.PieceFamily;
@@ -68,9 +69,9 @@ internal sealed partial record FurnitureGrammar
                 new(A.Near, F.Table, 0.25f, 0.35f, [0.27f, 1.11f], 2.08f, [1, 1], new() { [F.Table] = 0.95f, [F.Cabinet] = 0.05f }),
                 new(A.Far, F.Shelf, 0.22f, 0.29f, [0.45f, 0.76f], 1.04f, [1, 3], new() { [F.Shelf] = 0.68f, [F.Table] = 0.16f, [F.Cabinet] = 0.11f, [F.Barrel] = 0.05f }),
                 new(A.Near, F.Shelf, 0.22f, 0.29f, [0.56f, 0.83f], 1.79f, [1, 1], new() { [F.Shelf] = 1 }),
-                new(A.Grid, F.Table, 0.17f, 0.29f, [0.27f, 0.47f], 0.54f, [2, 2], [], OpenFromCells: 250, Signature: true),
+                new(A.Grid, F.Table, 0.17f, 0.29f, [0.27f, 0.47f], 0.54f, [2, 2], [], Signature: true),
                 new(A.Near, F.Cabinet, 0.25f, 0.24f, [0.69f, 0.94f], 2.08f, [1, 2], new() { [F.Cabinet] = 1 }),
-                new(A.Open, F.Table, 0.25f, 0.24f, [0.33f, 0.69f], 1.25f, [1, 1], [], OpenFromCells: 250)
+                new(A.Open, F.Table, 0.25f, 0.24f, [0.33f, 0.69f], 1.25f, [1, 1], [])
             ],
             GroupModules(
             [
@@ -126,15 +127,15 @@ internal sealed partial record FurnitureGrammar
             [[3.47f, 4.42f], [3.47f, 4.42f], [3.47f, 4.42f], [3.47f, 4.42f]], true, 0.89f,
             [
                 new(A.Far, F.Table, 0.78f, 0.67f, [0.42f, 1.19f], 1.56f, [1, 3], new() { [F.Table] = 0.81f, [F.Shelf] = 0.07f }, Signature: true),
-                new(A.Grid, F.Table, 0.44f, 0.67f, [0.19f, 0.25f], 0.25f, [2, 10], [], OpenFromCells: 250, Signature: true),
+                new(A.Grid, F.Table, 0.44f, 0.67f, [0.19f, 0.25f], 0.25f, [2, 10], [], Signature: true),
                 new(A.Heap, null, 0.33f, 0.5f, [0.08f, 0.2f], 0.2f, [5, 7], [], OpenShare: 0.33f, NearShare: 0.5f),
-                new(A.Grid, F.Crate, 0.22f, 0.33f, [0.04f, 0.2f], 0.2f, [2, 9], [], OpenFromCells: 62),
+                new(A.Grid, F.Crate, 0.22f, 0.33f, [0.04f, 0.2f], 0.2f, [2, 9], []),
                 new(A.Far, F.Crate, 0.22f, 0.33f, [0.08f, 0.2f], 0.2f, [1, 2], new() { [F.Crate] = 0.67f, [F.Console] = 0.33f }),
                 new(A.Far, F.Barrel, 0.22f, 0.33f, [0.08f, 0.2f], 0.2f, [1, 3], new() { [F.Barrel] = 0.75f, [F.WaterCylinder] = 0.25f }),
                 new(A.Far, F.Shelf, 0.22f, 0.17f, [0.25f, 0.61f], 0.61f, [1, 1], new() { [F.Shelf] = 1 }),
                 new(A.Near, F.Shelf, 0.22f, 0, [0.52f, 0.61f], 0.61f, [1, 1], new() { [F.Shelf] = 1 }),
-                new(A.Open, F.Crate, 0.22f, 0.33f, [0.13f, 0.41f], 0.41f, [1, 1], [], OpenFromCells: 62),
-                new(A.Open, F.Table, 0.22f, 0.33f, [0.17f, 0.3f], 0.3f, [1, 1], [], OpenFromCells: 250)
+                new(A.Open, F.Crate, 0.22f, 0.33f, [0.13f, 0.41f], 0.41f, [1, 1], []),
+                new(A.Open, F.Table, 0.22f, 0.33f, [0.17f, 0.3f], 0.3f, [1, 1], [])
             ],
             GroupModules(
             [
@@ -189,8 +190,8 @@ internal sealed partial record FurnitureGrammar
                 new(A.Far, F.Crate, 0.24f, 0.25f, [0.09f, 0.23f], 0.27f, [1, 2], new() { [F.Crate] = 0.86f, [F.Shelf] = 0.14f }),
                 new(A.Far, F.Container, 0.2f, 0.21f, [0.04f, 0.14f], 0.16f, [1, 2], new() { [F.Container] = 0.88f, [F.Crate] = 0.12f }),
                 new(A.Open, F.Container, 0.56f, 0.54f, [0.08f, 0.19f], 1.56f, [1, 1], []),
-                new(A.Open, F.Truck, 0.4f, 0.42f, [0.09f, 0.31f], 0.38f, [1, 1], [], OpenFromCells: 62),
-                new(A.Open, F.Crate, 0.16f, 0.17f, [0.14f, 0.16f], 0.46f, [1, 1], [], OpenFromCells: 62)
+                new(A.Open, F.Truck, 0.4f, 0.42f, [0.09f, 0.31f], 0.38f, [1, 1], []),
+                new(A.Open, F.Crate, 0.16f, 0.17f, [0.14f, 0.16f], 0.46f, [1, 1], [])
             ],
             GroupModules(
             [
@@ -222,11 +223,11 @@ internal sealed partial record FurnitureGrammar
                 new(A.Far, F.Cabinet, 0.55f, 0.67f, [0.45f, 0.78f], 2.34f, [2, 6], new() { [F.Cabinet] = 0.65f, [F.Shelf] = 0.31f }),
                 new(A.Heap, null, 0.4f, 0.5f, [0.5f, 0.96f], 1.67f, [4, 7], []),
                 new(A.Far, F.Crate, 0.3f, 0.5f, [0.37f, 0.78f], 1.67f, [1, 3], new() { [F.Crate] = 0.79f, [F.Shelf] = 0.14f, [F.Cylinder] = 0.07f }),
-                new(A.Grid, F.Crate, 0.25f, 0.5f, [0.61f, 1.04f], 1.56f, [2, 2], [], OpenFromCells: 62),
+                new(A.Grid, F.Crate, 0.25f, 0.5f, [0.61f, 1.04f], 1.56f, [2, 2], []),
                 new(A.Near, F.Cabinet, 0.15f, 0.33f, [0.3f, 0.78f], 0.78f, [1, 2], new() { [F.Cabinet] = 1 }),
-                new(A.Grid, F.Shelf, 0.15f, 0.33f, [0.3f, 0.52f], 0.52f, [2, 4], [], OpenFromCells: 1000000, Signature: true),
-                new(A.Open, F.Shelf, 0.1f, 0.33f, [0.45f, 0.5f], 0.5f, [1, 1], [], OpenFromCells: 1000000),
-                new(A.Open, F.Crate, 0.2f, 0.17f, [0.52f, 0.61f], 1.67f, [1, 1], [], OpenFromCells: 62)
+                new(A.Grid, F.Shelf, 0.15f, 0.33f, [0.3f, 0.52f], 0.52f, [2, 4], [], Signature: true),
+                new(A.Open, F.Shelf, 0.1f, 0.33f, [0.45f, 0.5f], 0.5f, [1, 1], []),
+                new(A.Open, F.Crate, 0.2f, 0.17f, [0.52f, 0.61f], 1.67f, [1, 1], [])
             ],
             GroupModules(
             [
@@ -257,18 +258,19 @@ internal sealed partial record FurnitureGrammar
         [R.ComputerRoom] = new(
             [[1.41f, 2.21f], [1.41f, 2.21f], [1.41f, 2.21f], [1.41f, 2.21f]], false, 0.88f,
             [
-                new(A.Grid, F.Bank, 0.88f, 0.88f, [0.11f, 0.21f], 0.3f, [2, 5], [], OpenFromCells: 62, Signature: true),
+                new(A.Grid, F.Bank, 0.88f, 0.88f, [0.11f, 0.21f], 0.3f, [2, 5], [], Signature: true),
                 new(A.Far, F.Console, 0.75f, 0.75f, [0.2f, 0.33f], 1.25f, [1, 3], new() { [F.Console] = 0.97f }),
                 new(A.Far, F.Bank, 0.25f, 0.25f, [0.1f, 0.23f], 0.23f, [1, 4], new() { [F.Bank] = 0.6f, [F.Console] = 0.4f }, Signature: true),
                 new(A.Far, F.Barrel, 0.25f, 0.25f, [0.09f, 0.11f], 0.11f, [1, 2], new() { [F.Barrel] = 1 }),
                 new(A.Near, F.Console, 0.25f, 0.25f, [0.1f, 0.42f], 0.42f, [1, 2], new() { [F.Console] = 1 }),
-                new(A.Heap, null, 0.25f, 0.25f, [0.04f, 0.1f], 0.1f, [4, 4], []),
-                new(A.Open, F.Bank, 0.38f, 0.38f, [0.22f, 0.35f], 0.35f, [1, 1], [], OpenFromCells: 62)
+                new(A.Heap, null, 0.25f, 0.25f, [0.04f, 0.1f], 0.1f, [4, 4], [])
             ],
             GroupModules(
             [
                 new(Crate, 0, [new(Crate, 0, 1.23f, -0.05f, 2, 0, 0.33f)]),
-                new(RadioactiveBarrel, 0, [new(RadioactiveFlask, 0, 0.65f, 0.09f, 0, 0, 0.67f)])
+                new(RadioactiveBarrel, 0, [new(RadioactiveFlask, 0, 0.65f, 0.09f, 0, 0, 0.67f)]),
+                new(BigComputer, 109, [new(Chair, 0, -1.34f, 0.19f, 0, 0, 0.52f)]),
+                new(BigComputer, 128, [new(Chair, 0, -0.02f, 1.27f, 0, 128, 0.75f)])
             ])),
         [R.MachineRoom] = new(
             [[1.39f, 2.5f], [1.39f, 2.5f], [1.39f, 2.5f], [1.39f, 2.5f]], false, 1,
@@ -417,12 +419,21 @@ internal sealed partial record FurnitureGrammar
             [BigComputer],
             new() { [BigComputer] = 17 },
             new() { [BigComputer] = 8 },
-            0, 0, 0.24f, 1.2f, 3.84f, 0.5f, 0.88f, [0.6f, 0.77f, 0.9f, 0.68f, 0.78f], 0.13f, 0.67f, 240, 240),
+            0, 0, 0.24f, 1.2f, 3.84f, 0.5f, 0.88f, [0.6f, 0.77f, 0.9f, 0.68f, 0.78f], 0.13f, 0.67f, 240, 240,
+            Sequences: new()
+            {
+                [PlusU] =
+                [
+                    new([0, 36, 0], 1, 3), new([36, 0, 36], 1, 1), new([36, 36, 0], 1, 1), new([109, 0, 36, 0], 1.07f, 1), new([0, 109, 109], 1.15f, 1),
+                    new([109, 109], 1.1f, 6), new([109, 109, 109], 1.2f, 1), new([73, 73], 1.1f, 1), new([73], 1, 7), new([109], 1, 5)
+                ],
+                [MinusV] = [new([128, 128], 1.1f, 2), new([128, 18], 1, 1), new([18, 128], 1, 1), new([91], 1, 2), new([128], 1, 2)]
+            }),
         [F.Bank] = new(
             [BioContainer],
             new() { [BioContainer] = 24 },
             new() { [BioContainer] = 24 },
-            0, 0, 0.92f, 1.5f, 2.91f, 0.5f, 2.2f, [0.26f, 0.67f, 0, 0.55f, 0.15f], 0.93f, 0.48f, 260, 904),
+            0, 0, 0.92f, 1.5f, 4, 5.5f, 2.2f, [0.26f, 0.67f, 0, 0.55f, 0.15f], 0.93f, 0.48f, 260, 904, IsSymmetricGroup: true),
         [F.Shelf] = new(
             [Shelves],
             new() { [Shelves] = 90 },
@@ -451,6 +462,56 @@ internal sealed partial record FurnitureGrammar
             new() { [ElectricPanel] = 13 },
             0, 0, 0.43f, 1.5f, 3.8f, 0.5f, 0, [1, 0.55f, 0.55f, 0.27f, 0.55f], 0.39f, 0.43f, 60, 60)
     };
+
+    private static readonly ScopedModule[] CampaignModules =
+    [
+        new(R.Lab, new(Table, 0, [new(Chair, 0, 0.09f, 0.62f, 0, 42, 0.46f), new(TestTubes, 0, 0.28f, 0.18f, 32, 160, 0.62f), new(TestTubes, 1, 0.39f, 0.29f, 32, 170, 0.54f), new(TestTubes, 2, 0.21f, -0.19f, 32, 213, 0.46f), new(TestTubes, 3, 0.14f, 0.04f, 32, 85, 0.46f), new(TestTubes, 4, -0.08f, 0.07f, 32, 128, 0.38f), new(TestTubes, 5, 0.02f, -0.23f, 32, 213, 0.31f), new(TestTubes, 6, -0.06f, 0.12f, 32, 213, 0.31f), new(TestTubes, 7, 0.12f, 0.24f, 32, 170, 0.31f), new(TestTubes, 8, -0.39f, 0.14f, 32, 42, 0.23f), new(TestTubes, 9, 0.3f, 0.15f, 32, 85, 0.15f), new(LabEquipment, 0, -0.28f, -0.09f, 32, 170, 0.38f), new(LabEquipment, 10, 0.18f, 0.17f, 32, 0, 0.15f)])),
+        new(R.Office, new(Cabinet, 64, [new(Boxes, 0, -0.21f, 0.14f, 29, 121, 0.2f), new(Boxes, 1, 0.17f, 0.13f, 28, 96, 0.2f)])),
+        new(R.Office, new(Shelves, 51, [])),
+        new(R.Office, new(Table, 0, [new(Chair, 0, -0.08f, 0.81f, 0, 128, 0.95f), new(Computer, 0, -0.22f, -0.05f, 32, 0, 0.32f), new(ComputerDead, 0, -0.2f, -0.08f, 32, 0, 0.5f)])),
+        new(R.Office, new(Table, 21, [new(Chair, 0, -0.77f, -0.02f, 0, 213, 0.92f), new(ComputerDead, 0, 0.08f, -0.21f, 32, 160, 0.68f)])),
+        new(R.Office, new(Table, 42, [new(Chair, 0, -0.16f, -0.95f, 0, 213, 0.89f), new(Computer, 0, 0.12f, 0.16f, 32, 192, 0.22f), new(ComputerDead, 0, 0.16f, 0.16f, 32, 192, 0.67f)])),
+        new(R.Office, new(Table, 85, [new(Chair, 0, -0.02f, 0.95f, 0, 128, 1), new(Computer, 0, -0.16f, -0.09f, 32, 0, 0.36f), new(ComputerDead, 0, -0.2f, -0.05f, 32, 0, 0.59f)])),
+        new(R.Office, new(Table, 106, [new(Chair, 0, -0.78f, 0.25f, 0, 85, 0.94f), new(Computer, 0, 0.08f, -0.09f, 32, 160, 0.18f), new(ComputerDead, 0, 0.07f, -0.17f, 32, 32, 0.76f)])),
+        new(R.Storage, new(Cabinet, 0, [new(Boxes, 0, -0.1f, 0.09f, 27, 160, 0.38f), new(Boxes, 1, -0.09f, -0.23f, 42, 224, 0.38f), new(Boxes, 2, -0.08f, -0.17f, 42, 112, 0.25f)])),
+        new(R.Storage, new(Shelves, 0, [])),
+        new(R.Storage, new(Shelves, 51, [new(Boxes, 0, 0.01f, -0.12f, 49, 160, 0.21f), new(Boxes, 1, 0.01f, 0.17f, 49, 240, 0.21f), new(Boxes, 2, 0.02f, -0.08f, 49, 48, 0.15f)])),
+        new(null, new(Cabinet, 0, [new(Boxes, 0, -0.08f, -0.15f, 28, 160, 0.16f), new(Boxes, 1, -0.09f, 0.17f, 28, 112, 0.16f)])),
+        new(null, new(Cabinet, 64, [new(Boxes, 0, -0.21f, 0.14f, 29, 121, 0.2f), new(Boxes, 1, 0.17f, 0.13f, 28, 96, 0.2f)])),
+        new(null, new(RadioactiveBarrel, 0, [new(RadioactiveFlask, 0, 0.65f, 0.09f, 0, 0, 0.22f)])),
+        new(null, new(Table, 0, [new(Chair, 0, -0.03f, 0.68f, 0, 42, 0.78f), new(Computer, 0, -0.22f, -0.05f, 32, 0, 0.19f), new(ComputerDead, 0, -0.2f, -0.05f, 32, 128, 0.33f), new(TestTubes, 0, 0.28f, 0.18f, 32, 160, 0.25f), new(TestTubes, 1, 0.48f, -0.17f, 32, 42, 0.22f), new(TestTubes, 2, 0.21f, -0.19f, 32, 213, 0.19f), new(TestTubes, 3, 0.14f, 0.04f, 32, 85, 0.17f), new(LabEquipment, 0, 0.04f, -0.14f, 32, 170, 0.19f)])),
+        new(null, new(Table, 21, [new(Chair, 0, -0.77f, -0.02f, 0, 213, 0.94f), new(ComputerDead, 0, 0.08f, -0.21f, 32, 160, 0.55f)])),
+        new(null, new(Table, 42, [new(Chair, 0, -0.16f, -0.95f, 0, 213, 0.81f), new(Computer, 0, 0.12f, 0.16f, 32, 192, 0.19f), new(ComputerDead, 0, 0.16f, 0.09f, 32, 64, 0.67f)])),
+        new(null, new(Table, 64, [new(Chair, 0, 0.92f, -0.22f, 0, 213, 0.92f), new(ComputerDead, 0, -0.03f, 0.28f, 32, 224, 0.92f)])),
+        new(null, new(Table, 85, [new(Chair, 0, -0.02f, 0.95f, 0, 128, 1), new(Computer, 0, -0.16f, -0.06f, 32, 0, 0.38f), new(ComputerDead, 0, -0.2f, -0.05f, 32, 0, 0.54f)])),
+        new(null, new(Table, 106, [new(Chair, 0, -0.78f, 0.25f, 0, 85, 0.94f), new(Computer, 0, 0.08f, -0.09f, 32, 160, 0.18f), new(ComputerDead, 0, 0.07f, -0.17f, 32, 32, 0.76f)]))
+    ];
+
+    private static readonly DirectionRow[] CampaignDirectionRows =
+    [
+        new(BigComputer, PlusU, new() { [109] = 22, [73] = 8, [0] = 4, [36] = 3 }),
+        new(BigComputer, MinusV, new() { [128] = 8, [18] = 2, [0] = 1 }),
+        new(Container, PlusU, new() { [0] = 9, [85] = 3, [42] = 2 }),
+        new(Container, MinusV, new() { [0] = 3, [85] = 2, [170] = 1 }),
+        new(Container, MinusU, new() { [0] = 4, [85] = 1, [170] = 1 }),
+        new(Container, PlusV, new() { [85] = 4, [0] = 2 }),
+        new(Cylinder, PlusU, new() { [0] = 7, [42] = 5, [128] = 4, [213] = 3, [85] = 1 }),
+        new(Cylinder, MinusV, new() { [85] = 6, [42] = 4, [170] = 4, [0] = 2, [51] = 1 }),
+        new(Barrel, PlusU, new() { [0] = 6, [153] = 6, [204] = 5, [51] = 3, [102] = 2 }),
+        new(Barrel, MinusV, new() { [0] = 7, [204] = 5, [51] = 3, [85] = 2, [153] = 2 }),
+        new(Shelves, PlusU, new() { [51] = 49, [42] = 6 }),
+        new(Shelves, MinusV, new() { [0] = 62, [21] = 5 }),
+        new(Shelves, MinusU, new() { [51] = 17, [204] = 1 }),
+        new(Shelves, PlusV, new() { [0] = 33 }),
+        new(Table, PlusU, new() { [21] = 29, [106] = 14, [192] = 4 }),
+        new(Table, MinusV, new() { [0] = 31, [85] = 24, [170] = 3 }),
+        new(Table, MinusU, new() { [64] = 4, [149] = 2, [42] = 1, [51] = 1, [192] = 1 }),
+        new(Table, PlusV, new() { [42] = 5, [128] = 3, [213] = 2, [51] = 1 }),
+        new(Cabinet, PlusU, new() { [170] = 42, [0] = 26, [42] = 4 }),
+        new(Cabinet, MinusV, new() { [192] = 47, [21] = 19, [64] = 7, [106] = 6 }),
+        new(Crate, PlusU, new() { [0] = 19, [128] = 18, [42] = 10, [85] = 6, [213] = 6 }),
+        new(Crate, MinusV, new() { [128] = 21, [0] = 18, [85] = 18, [170] = 7, [42] = 5 })
+    ];
 
     private static readonly DirectionRow[] DirectionRows =
     [
@@ -544,13 +605,20 @@ internal sealed partial record FurnitureGrammar
 
     private static readonly Dictionary<KnownObject, AttachedPiece[]> AttachedTable = new()
     {
-        [Chair] = [new(ScatteredPaper, 0.13f, -0.15f, 0.28f)],
+        [Chair] = [new(ScatteredPaper, 0.13f, -0.15f, 0.28f, ExceptIn: R.ComputerRoom)],
         [Table] = [new(EmbeddedShadow, 0.08f, -0.06f, 1), new(ScatteredPaper, -0.13f, 0.24f, 0.15f)],
         [Shelves] = [new(EmbeddedShadow, 0.02f, 0.01f, 0.79f)],
         [BigComputer] = [new(EmbeddedShadow, -0.36f, 0.16f, 1)],
         [Cabinet] = [new(EmbeddedShadow, 0.04f, -0.01f, 0.41f)],
         [Truck] = [new(ZDummy, 0, 0.07f, 0.96f), new(EmbeddedShadow, -0.29f, 0.29f, 1)],
-        [BioContainer] = [new(ZDummy, 0.02f, 0.01f, 1), new(EmbeddedShadow, -0.45f, 0.48f, 0.39f)],
+        [BioContainer] =
+        [
+            new(ZDummy, 0.02f, 0.01f, 1), new(EmbeddedShadow, 1.35f, -0.69f, 1, WallSet.Basement), new(EmbeddedShadow, 1.37f, -0.37f, 1, WallSet.Basement),
+            new(EmbeddedShadow, 1.36f, -0.15f, 1, WallSet.Basement), new(EmbeddedShadow, 1.29f, 0.11f, 1, WallSet.Basement), new(EmbeddedShadow, 1.11f, 0.34f, 1, WallSet.Basement),
+            new(EmbeddedShadow, 0.92f, 0.51f, 1, WallSet.Basement), new(EmbeddedShadow, 0.83f, 0.67f, 1, WallSet.Basement), new(EmbeddedShadow, 0.67f, 0.82f, 1, WallSet.Basement),
+            new(EmbeddedShadow, 0.48f, 0.9f, 1, WallSet.Basement), new(EmbeddedShadow, 0.32f, 0.91f, 1, WallSet.Basement), new(EmbeddedShadow, 0.09f, 0.94f, 1, WallSet.Basement),
+            new(EmbeddedShadow, -0.1f, 0.93f, 1, WallSet.Basement)
+        ],
         [WaterCylinder] = [new(EmbeddedShadow, 0.1f, -0.02f, 0.89f)],
         [Cylinder] = [new(EmbeddedShadow, -0.12f, -0.01f, 0.11f)],
         [Container] = [new(EmbeddedShadow, -0.2f, 0.28f, 0.09f)],
@@ -638,7 +706,10 @@ internal sealed partial record FurnitureGrammar
             [new(F.Crate, F.Truck)] = 6,
             [new(F.Cylinder, F.Cylinder)] = 48,
             [new(F.Missile, F.Missile)] = 27
-        });
+        },
+        new() { [F.Container] = new(0.13f, new() { [F.Container] = 0.97f, [F.Barrel] = 0.03f }, 59, [new(0, 0), new(-0.5f, 0.1f), new(0.9f, 0), new(-0.1f, -0.2f), new(-0.5f, -0.3f), new(-0.2f, -0.1f), new(0.2f, 0.2f), new(0, 0.3f)]) },
+        0.06f,
+        [new(-0.3f, -1.8f), new(-0.7f, -1.2f), new(0.5f, -1.9f), new(-1, -1.4f), new(1.2f, 0.7f), new(-0.1f, 1.5f), new(-1.2f, -0.7f), new(-0.7f, 1.7f)]);
 
     private static readonly Dictionary<FamilyPair, PairSpacing> SpacingTable = new()
     {
@@ -758,5 +829,57 @@ internal sealed partial record FurnitureGrammar
         {
             [SoldierCorpse] = new(new() { [0] = 4, [64] = 13, [128] = 25, [192] = 26 }, SeatRows, 0.35f, SeatPartners),
             [ScientistCorpse] = new(new() { [0] = 17, [64] = 34, [128] = 27, [192] = 18 }, [], 0, [])
-        });
+        })
+    {
+        Spots = AllSpots
+    };
+
+    public static FurnitureGrammar Campaign { get; } = Default with
+    {
+        Families = FamilyTable.ToDictionary(pair => pair.Key, pair => pair.Key == F.Cabinet ? pair.Value with { RunWeights = [95, 34, 8, 3, 2], Step = 0.4f, RunGap = 1.5f } : pair.Value),
+        Directions = GroupDirections(DirectionRows
+            .Where(row => !CampaignDirectionRows.Any(campaign => campaign.Id == row.Id && campaign.Face == row.Face))
+            .Concat(CampaignDirectionRows)
+            .Concat(SceneDirectionRows)),
+        Types = Default.Types.ToDictionary(pair => pair.Key, pair => pair.Value with { Companions = WithCampaignModules(pair.Value.Companions, pair.Key) }),
+        SharedModules = WithCampaignModules(Default.SharedModules, null),
+        Spots = AllSpots.Where(pair => !CampaignSpots.ContainsKey(pair.Key)).Concat(CampaignSpots).ToDictionary()
+    };
+
+    public static FurnitureGrammar CampaignBasement { get; } = WithWallSet(Campaign, BasementPrograms, BasementHeap, BasementIds);
+
+    public static FurnitureGrammar CampaignConcrete { get; } = WithWallSet(Campaign, ConcretePrograms, ConcreteHeap, ConcreteIds);
+
+    public static FurnitureGrammar For(GenerationStyle style, WallSet wallSet) => style != GenerationStyle.Campaign ? Default : wallSet switch
+    {
+        WallSet.Basement => CampaignBasement,
+        WallSet.Concrete => CampaignConcrete,
+        _ => Campaign
+    };
+
+    private static FurnitureGrammar WithWallSet(FurnitureGrammar grammar, Dictionary<R, RoomProgram> programs, HeapRule heap, Dictionary<F, FamilyIds> ids) => grammar with
+    {
+        Types = grammar.Types.ToDictionary(pair => pair.Key, pair => programs.TryGetValue(pair.Key, out var own) ? own with { Companions = pair.Value.Companions } : pair.Value),
+        Heap = heap,
+        Families = grammar.Families.ToDictionary(pair => pair.Key, pair => ids.TryGetValue(pair.Key, out var own)
+            ? pair.Value with { CampaignIds = own.Ids, MixShare = own.MixShare, MinorityShare = own.MinorityShare }
+            : pair.Value)
+    };
+
+    private static Dictionary<KnownObject, Dictionary<Angle, Companion[]>> WithCampaignModules(Dictionary<KnownObject, Dictionary<Angle, Companion[]>> modules, R? type)
+    {
+        var merged = modules.ToDictionary(pair => pair.Key, pair => new Dictionary<Angle, Companion[]>(pair.Value));
+        foreach (var row in CampaignModules.Where(row => row.Type == type))
+        {
+            if (!merged.TryGetValue(row.Module.Anchor, out var directions))
+            {
+                directions = new Dictionary<Angle, Companion[]>(Default.SharedModules.GetValueOrDefault(row.Module.Anchor) ?? []);
+                merged[row.Module.Anchor] = directions;
+            }
+
+            directions[row.Module.Direction] = row.Module.Pieces;
+        }
+
+        return merged;
+    }
 }

@@ -95,6 +95,9 @@ internal sealed class RoomGeometry
 
     public int HalfCells => Cells.Count * 4;
 
+    public int WallHalfCells => Faces.Values.Sum(faces => Enumerable.Range(0, 4).Count(half =>
+        (faces & MinusU) != 0 && half % 2 == 0 || (faces & PlusU) != 0 && half % 2 == 1 || (faces & MinusV) != 0 && half / 2 == 0 || (faces & PlusV) != 0 && half / 2 == 1));
+
     public Dictionary<Cell, int> Faces { get; }
 
     public Dictionary<Cell, int> WallSteps { get; } = [];

@@ -12,14 +12,25 @@ namespace ASToolkit.Generation.Geometry;
 /// </summary>
 public sealed class LevelOccupancy
 {
+    /// <summary>
+    /// Represents the shortest distance in pixels kept between two dynamite sites.
+    /// </summary>
+    public const float SiteGap = 500;
+
+    /// <summary>
+    /// Represents the shortest distance in pixels kept between two pickups.
+    /// </summary>
+    public const float PickupGap = 13;
+
+    private const int DetourCells = 3;
+    private const float DoorFrontDepth = 60;
     private const float FloorHeight = 5;
     private const float OverlapShare = 0.3f;
-    private const int DetourCells = 3;
-    internal const float UnitGap = 12;
     private const float StandingHeight = 20;
     private const float SpawnerGap = 13;
     private const float SiteFrontClearance = 57;
     private const float ObstacleBucket = 128;
+    internal const float UnitGap = 12;
 
     private readonly ObjectTable _objects;
     private readonly Lattice _lattice;
@@ -37,6 +48,9 @@ public sealed class LevelOccupancy
     private readonly List<StandingPiece> _raised = [];
     private readonly Dictionary<Point, List<PointF>> _units = [];
     private readonly Dictionary<Point, List<CollisionBox>> _obstacles = [];
+    private readonly Dictionary<Point, List<CollisionBox>> _pickupBlockers = [];
+    private readonly Dictionary<KnownObject, bool> _unitIds = [];
+    private readonly List<PointF> _pickups = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LevelOccupancy"/> class.
@@ -102,9 +116,25 @@ public sealed class LevelOccupancy
             return false;
         }
 
+        if (id == KnownObject.DynamiteSite && _sites.Any(site => site.DistanceTo(point) < SiteGap))
+        {
+            return false;
+        }
+
+        if (!id.IsDoor && !id.IsAttached && IsInDoorFront(id, point))
+        {
+            return false;
+        }
+
         if (id.PickupCategory is not null)
         {
-            return !_standing.Any(standing => CollisionBox.Create(standing.Size, standing.X, standing.Y, CollisionBox.ExtentShare, 0).Contains(x, y));
+            if (_pickups.Exists(other => other.DistanceTo(point) < PickupGap))
+            {
+                return false;
+            }
+
+            return !_pickupBlockers.TryGetValue(new Point((int)MathF.Floor(x / ObstacleBucket), (int)MathF.Floor(y / ObstacleBucket)), out var blockers)
+                   || !blockers.Exists(box => box.Contains(x, y));
         }
 
         var blocking = _objects.GetBlocking(id);
@@ -185,6 +215,11 @@ public sealed class LevelOccupancy
             return;
         }
 
+        if (id.PickupCategory is not null)
+        {
+            _pickups.Add(point);
+        }
+
         if (!_objects.TryFind(id, out var obj))
         {
             return;
@@ -201,6 +236,10 @@ public sealed class LevelOccupancy
         }
 
         (z < FloorHeight ? _standing : _raised).Add(new StandingPiece(id, obj.Size, obj.IsSolid, x, y));
+        if (z < FloorHeight)
+        {
+            AddToBuckets(_pickupBlockers, CollisionBox.Create(obj.Size, x, y, CollisionBox.ExtentShare, 0));
+        }
 
         if (obj.IsSolid)
         {
@@ -320,7 +359,43 @@ public sealed class LevelOccupancy
         return outside.Length();
     }
 
-    private bool IsUnit(KnownObject id) => !id.IsDecor && _objects.TryFind(id, out var obj) && obj.SpriteType.HasFlag(SpriteType.Unit);
+    private bool IsInDoorFront(KnownObject id, PointF point)
+    {
+        float half = _objects.TryFind(id, out var obj) ? 0.5f * MathF.Max(obj.Size.X, obj.Size.Y) : 0;
+        return _doorways.Any(doorway => IsInDoorFront(doorway, point, half));
+    }
+
+    /// <summary>
+    /// Determines whether a footprint covers part of a doorway's width within the depth kept clear in front of it, on either side.
+    /// </summary>
+    /// <param name="doorway">The span of the doorway.</param>
+    /// <param name="point">The center of the footprint.</param>
+    /// <param name="half">Half the larger side of the footprint.</param>
+    /// <returns><see langword="true"/> if the footprint stands in front of the doorway; otherwise, <see langword="false"/>.</returns>
+    public static bool IsInDoorFront(MapSegment doorway, PointF point, float half)
+    {
+        float dx = doorway.To.X - doorway.From.X, dy = doorway.To.Y - doorway.From.Y;
+        float length = MathF.Sqrt(dx * dx + dy * dy);
+        if (length <= 0)
+        {
+            return false;
+        }
+
+        float along = ((point.X - doorway.From.X) * dx + (point.Y - doorway.From.Y) * dy) / length;
+        float across = MathF.Abs((point.X - doorway.From.X) * dy - (point.Y - doorway.From.Y) * dx) / length;
+        return across - half <= DoorFrontDepth && along + half > 0 && along - half < length;
+    }
+
+    private bool IsUnit(KnownObject id)
+    {
+        ref bool isUnit = ref CollectionsMarshal.GetValueRefOrAddDefault(_unitIds, id, out bool exists);
+        if (!exists)
+        {
+            isUnit = !id.IsDecor && _objects.TryFind(id, out var obj) && obj.SpriteType.HasFlag(SpriteType.Unit);
+        }
+
+        return isUnit;
+    }
 
     private bool IsWall(EdgeKey edge) => _edges.TryGetValue(edge, out var kind) && kind.IsBlocking;
 
@@ -332,14 +407,16 @@ public sealed class LevelOccupancy
                                       || obj.SpriteClass == SpriteClass.Man))
         && (obj.IsSolid || obj.Properties.HasFlag(ObjectProperties.BuildSizeToGridZ) || obj.IsHittable && obj.MoveMask != 0);
 
-    private void AddObstacle(CollisionBox box)
+    private void AddObstacle(CollisionBox box) => AddToBuckets(_obstacles, box);
+
+    private static void AddToBuckets(Dictionary<Point, List<CollisionBox>> buckets, CollisionBox box)
     {
         for (int column = (int)MathF.Floor(box.MinX / ObstacleBucket); column <= (int)MathF.Floor(box.MaxX / ObstacleBucket); column++)
         {
             for (int row = (int)MathF.Floor(box.MinY / ObstacleBucket); row <= (int)MathF.Floor(box.MaxY / ObstacleBucket); row++)
             {
                 var key = new Point(column, row);
-                ref var bucket = ref CollectionsMarshal.GetValueRefOrAddDefault(_obstacles, key, out _);
+                ref var bucket = ref CollectionsMarshal.GetValueRefOrAddDefault(buckets, key, out _);
                 bucket ??= [];
 
                 bucket.Add(box);

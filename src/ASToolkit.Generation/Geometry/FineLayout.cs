@@ -50,6 +50,20 @@ public sealed class FineLayout
     }
 
     /// <summary>
+    /// Returns the map spans of the doorways of a plan's doors, arches and fences, one for each lattice edge.
+    /// </summary>
+    /// <param name="plan">The plan the layout was laid out from.</param>
+    /// <returns>The spans.</returns>
+    public MapSegment[] GetDoorwaySpans(LayoutPlan plan) => plan.Links
+        .Select((link, index) => (link.Kind, Edges: LinkEdges[index]))
+        .Where(link => link.Kind is LinkKind.Door or LinkKind.Arch or LinkKind.Fence)
+        .SelectMany(link => link.Edges)
+        .Select(edge => edge.Axis == 'v'
+            ? new MapSegment(Lattice.ToWorld(edge.A, edge.B), Lattice.ToWorld(edge.A + 1, edge.B))
+            : new MapSegment(Lattice.ToWorld(edge.A, edge.B), Lattice.ToWorld(edge.A, edge.B + 1)))
+        .ToArray();
+
+    /// <summary>
     /// Returns the cells of a region.
     /// </summary>
     /// <param name="region">The index of the region.</param>
