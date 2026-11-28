@@ -161,7 +161,7 @@ public sealed class LevelGenerator
 
         // Give the set pieces, furniture and gore their own random source
         bool rubble = wallSet == WallSet.Basement && rng.NextSingle() < SceneGrammar.Default.RubbleShare;
-        var placed = new SceneFurnisher(FurnitureGrammar.Default, _objects, _model.Style, new Random(rng.Next()), layout, occupancy, clear, wallSet, _model.GetWallClearance(wallSet), rubble)
+        var placed = new SceneFurnisher(FurnitureGrammar.For(_model.Style, wallSet), _objects, _model.Style, new Random(rng.Next()), layout, occupancy, clear, wallSet, _model.GetWallClearance(wallSet), rubble)
             .Furnish(plan, scenes)
             .ToArray();
 
@@ -181,13 +181,7 @@ public sealed class LevelGenerator
     private LevelOccupancy CreateOccupancy(WallSet wallSet, LayoutPlan plan, FineLayout layout, IReadOnlySet<Cell> floor, Cell start)
     {
         var lattice = layout.Lattice;
-        var doorways = plan.Links
-            .Select((link, index) => (link.Kind, Edges: layout.LinkEdges[index]))
-            .Where(link => link.Kind is LinkKind.Door or LinkKind.Arch or LinkKind.Fence)
-            .SelectMany(link => link.Edges)
-            .Select(edge => edge.Axis == 'v'
-                ? new MapSegment(lattice.ToWorld(edge.A, edge.B), lattice.ToWorld(edge.A + 1, edge.B))
-                : new MapSegment(lattice.ToWorld(edge.A, edge.B), lattice.ToWorld(edge.A, edge.B + 1)));
+        var doorways = layout.GetDoorwaySpans(plan);
 
         var clearances = new Dictionary<BlockingClass, float>();
         foreach (var blocking in new[] { BlockingClass.Solid, BlockingClass.Hittable })
@@ -242,7 +236,6 @@ public sealed class LevelGenerator
         var wallSet = brief.WallSet;
         var settings = wallSet == WallSet.Basement ? WallSetSettings.Basement : WallSetSettings.Concrete;
         int dynamiteSites = brief.DynamiteSites;
-        var budget = new BudgetPlanner(_model.Encounters).Plan(budgetRng, brief, dynamiteSites);
         var encounterModel = _model.Encounters;
         int spawnClosets = wallSet == WallSet.Basement && brief.SpawnedShare > 0 ? (int)MathF.Round(brief.Rooms * encounterModel.ClosetsPerRoom.Value) : 0;
         var builder = new BuildingBuilder(layoutRng, _model.Footprints);
@@ -253,6 +246,9 @@ public sealed class LevelGenerator
             SecondWing = brief.SecondWing,
             Gate = brief.GateStyle,
             Rooms = brief.Rooms,
+            FloorPixels = brief.FloorPixels,
+            WarehouseKind = brief.WarehouseKind,
+            MountedCannons = brief.MountedCannons,
             Style = _model.Style,
             IsIntro = brief.IsIntro,
             HasSites = dynamiteSites > 0,
@@ -264,6 +260,7 @@ public sealed class LevelGenerator
         building = building.DropNecksWithoutDoors(doors.Doors.Keys.ToArray());
         var mission = MissionWriter.Write(doors);
         var plan = new PlanWriter(wallSet, layoutRng).Write(building, mission);
+        var budget = new BudgetPlanner(_model.Encounters).Plan(budgetRng, brief, dynamiteSites, plan.Regions.Sum(region => region.Units.Count) * settings.UnitPixels);
         var fights = new FightPlanner(encounterModel, FightRule.For(_model.Style), _objects, plan, brief, fightRng).Plan(budget.TargetHitPoints);
         var layoutCounts = builder.Counts
             .Concat(doors.Faults.Select(pair => KeyValuePair.Create(pair.Key.ToString(), pair.Value)))

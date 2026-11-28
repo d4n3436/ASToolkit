@@ -14,6 +14,10 @@ internal sealed class EncounterPlacer
 {
     private const float StartGap = 681;
     private const float CannonGap = 600;
+    private const float KillZoneReach = 1100;
+    private const float MaxStagedRadius = 600;
+    private const float StagedRadiusStep = 50;
+    private const int StagedTries = 6;
     private const int AnchorTries = 12;
     private const int SpawnerTries = 8;
     private const float GoldenAngle = 2.39996f;
@@ -27,6 +31,10 @@ internal sealed class EncounterPlacer
     private readonly PointF _start;
     private readonly PointF[] _cannons;
     private readonly Dictionary<int, Cell[]> _floors = [];
+    private readonly Dictionary<int, float> _crowds = [];
+    private readonly Dictionary<int, int> _stood = [];
+    private readonly Dictionary<int, (PointF Center, int Radius)> _linkAreas = [];
+    private HashSet<Cell>? _end;
 
     public EncounterPlacer(PlacementContext ctx, EncounterModel model, IReadOnlyDictionary<EdgeKey, int> spawnWalls)
     {
@@ -44,7 +52,11 @@ internal sealed class EncounterPlacer
     {
         foreach (var fight in fights.Where(fight => fight.Trigger is null || !Release(fight)))
         {
-            Stand(fight.Monsters, fight.Trigger is null ? fight.Rooms : fight.Rooms.Concat(GetPhaseRooms(fight)).Distinct().ToArray());
+            var rooms = fight.Rooms.Concat(GetPhaseRooms(fight)).Distinct().ToArray();
+            foreach (var group in fight.Groups)
+            {
+                Stand(group, rooms);
+            }
         }
     }
 
@@ -60,27 +72,50 @@ internal sealed class EncounterPlacer
     private void Stand(IReadOnlyList<KnownObject> group, IReadOnlyList<int> rooms)
     {
         var left = group.ToList();
-        for (int i = 0; i < rooms.Count && left.Count > 0; i++)
+        foreach (bool densest in new[] { false, true })
         {
-            var free = GetFloor(rooms[i]);
-            var placed = free.Length == 0 ? [] : PlaceCluster(left, rooms[i], free);
-            while (placed.Count > 0)
+            foreach (int room in rooms)
             {
-                left = left.Where((_, member) => !placed.Contains(member)).ToList();
-                placed = left.Count == 0 ? [] : PlaceCluster(left, rooms[i], free);
+                var free = GetFloor(room);
+                while (left.Count > 0 && free.Length > 0 && GetRoomLeft(room, densest) > 0)
+                {
+                    var placed = PlaceCluster(left.Take(GetRoomLeft(room, densest)).ToList(), room, free);
+                    if (placed.Count == 0)
+                    {
+                        break;
+                    }
+
+                    left = left.Where((_, member) => !placed.Contains(member)).ToList();
+                    _stood[room] = _stood.GetValueOrDefault(room) + placed.Count;
+                }
             }
         }
 
-        int full = 0;
-        var floor = rooms.Count == 0 ? [] : _ctx.GetFreeCells(_ctx.Plan.Regions[rooms[0]]);
-        foreach (var id in left)
+        foreach (int room in rooms)
         {
-            while (full < rooms.Count && _ctx.Place(floor, id, dir: null, MapBuilder.MonsterPayload, army: Army.Monsters, take: false) is null)
+            var floor = _ctx.GetFreeCells(_ctx.Plan.Regions[room]);
+            while (left.Count > 0 && GetRoomLeft(room, densest: true) > 0
+                   && _ctx.Place(floor, left[^1], dir: null, MapBuilder.MonsterPayload, army: Army.Monsters, take: false) is not null)
             {
-                full++;
-                floor = full < rooms.Count ? _ctx.GetFreeCells(_ctx.Plan.Regions[rooms[full]]) : [];
+                left.RemoveAt(left.Count - 1);
+                _stood[room] = _stood.GetValueOrDefault(room) + 1;
             }
         }
+    }
+
+    private int GetRoomLeft(int room, bool densest) => GetCrowd(room, densest) - _stood.GetValueOrDefault(room);
+
+    private int GetCrowd(int room, bool densest)
+    {
+        var region = _ctx.Plan.Regions[room];
+        float area = region.Units.Count * _ctx.Plan.Settings.UnitPixels;
+        var densities = _model.GetStandingDensities(_ctx.Plan.Settings.WallSet, region.IsLong, area);
+        if (!_crowds.TryGetValue(room, out float density))
+        {
+            density = _crowds[room] = densities[_ctx.Rng.Next(densities.Count)];
+        }
+
+        return (int)(area * (densest ? densities[^1] : density));
     }
 
     private Cell[] GetFloor(int room)
@@ -151,23 +186,35 @@ internal sealed class EncounterPlacer
         var trigger = fight.Trigger!.Value;
         var center = _ctx.Layout.Lattice.GetCenter(_ctx.Layout.GetDoorwayCell(trigger.Link, trigger.Region));
         int radius = (int)MathF.Ceiling(_ctx.Layout.LinkEdges[trigger.Link].Max(edge => GetMiddle(edge).DistanceTo(center)) + _ctx.Step);
+
+        if (_linkAreas.TryGetValue(trigger.Link, out var previous))
+        {
+            var staged = FindStagedArea(trigger.Region, previous.Center, previous.Radius);
+            if (staged is not null)
+            {
+                (center, radius) = staged.Value;
+            }
+        }
+
+        _linkAreas[trigger.Link] = (center, radius);
         if (fight.Closet is not null)
         {
             return ReleaseFromCloset(fight, center, radius);
         }
 
-        var spots = fight.Rooms
-            .SelectMany(room => _ctx.GetFreeCells(_ctx.Plan.Regions[room], inner: true))
-            .Select(free => (Cell: free, Point: _ctx.Layout.Lattice.GetCenter(free)))
-            .Where(spot => MathF.Abs(spot.Point.X - center.X) >= EncounterModel.Screen.Width / 2 + radius + _ctx.Step || MathF.Abs(spot.Point.Y - center.Y) >= EncounterModel.Screen.Height / 2 + radius + _ctx.Step)
-            .OrderBy(spot => spot.Point.DistanceTo(center))
-            .ToArray();
+        var spots = GetOffScreenSpots(fight.Rooms, center, radius);
+        if (spots.Length == 0)
+        {
+            spots = GetOffScreenSpots(GetPhaseRooms(fight).ToArray(), center, radius);
+        }
 
         if (spots.Length == 0)
         {
             return false;
         }
 
+        var arena = spots.Where(spot => _cannons.All(cannon => !IsInRoomOf(spot.Cell, cannon) || spot.Point.DistanceTo(cannon) >= KillZoneReach)).ToArray();
+        spots = arena.Length > 0 ? arena : spots;
         var near = spots.Where(spot => spot.Point.DistanceTo(center) <= _model.SpawnerReach.Value).DefaultIfEmpty(spots[0]).ToArray();
         foreach (var group in fight.Groups)
         {
@@ -204,6 +251,61 @@ internal sealed class EncounterPlacer
 
         return true;
     }
+
+    private (PointF Center, int Radius)? FindStagedArea(int region, PointF after, int afterRadius)
+    {
+        _end ??= _ctx.GetRegionCells(_ctx.Plan.Stations[^1]).ToHashSet();
+        float reached = _ctx.Distance.GetValueOrDefault(_ctx.Layout.Lattice.GetCell(after), 0);
+        var cells = _ctx.GetRegionCells(_ctx.Plan.Regions[region])
+            .Where(cell => _ctx.Distance.TryGetValue(cell, out int walk) && walk > reached && !_end.Contains(cell))
+            .OrderBy(cell => _ctx.Distance[cell])
+            .ToArray();
+
+        int stride = Math.Max(1, cells.Length / StagedTries);
+        for (int i = 0; i < cells.Length; i += stride)
+        {
+            var center = _ctx.Layout.Lattice.GetCenter(cells[i]);
+            var near = _ctx.Layout.Cells.Keys
+                .Select(cell => (Cell: cell, Distance: _ctx.Layout.Lattice.GetCenter(cell).DistanceTo(center)))
+                .Where(pair => pair.Distance < MaxStagedRadius)
+                .OrderBy(pair => pair.Distance)
+                .ToArray();
+
+            if (near.Any(pair => pair.Cell == _ctx.Start || _end.Contains(pair.Cell)))
+                continue;
+
+            int low = 1, high = (int)(MaxStagedRadius / StagedRadiusStep);
+            if (!IsCrossed(near.Select(pair => pair.Cell).ToHashSet()))
+                continue;
+
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (IsCrossed(near.Where(pair => pair.Distance < middle * StagedRadiusStep).Select(pair => pair.Cell).ToHashSet()))
+                    high = middle;
+                else
+                    low = middle + 1;
+            }
+
+            int radius = (int)(low * StagedRadiusStep);
+            if (center.DistanceTo(after) >= radius + afterRadius)
+                return (center, radius);
+        }
+
+        return null;
+    }
+
+    private bool IsCrossed(HashSet<Cell> blocked) => !_ctx.Layout.MeasureWalk(_ctx.Start, blocked).Keys.Any(_end!.Contains);
+
+    private bool IsInRoomOf(Cell cell, PointF cannon) =>
+        _ctx.Layout.Cells.GetValueOrDefault(cell, -1) == _ctx.Layout.Cells.GetValueOrDefault(_ctx.Layout.Lattice.GetCell(cannon), -2);
+
+    private (Cell Cell, PointF Point)[] GetOffScreenSpots(IReadOnlyList<int> rooms, PointF center, int radius) => rooms
+        .SelectMany(room => _ctx.GetFreeCells(_ctx.Plan.Regions[room], inner: true))
+        .Select(free => (Cell: free, Point: _ctx.Layout.Lattice.GetCenter(free)))
+        .Where(spot => MathF.Abs(spot.Point.X - center.X) >= EncounterModel.Screen.Width / 2 + radius + _ctx.Step || MathF.Abs(spot.Point.Y - center.Y) >= EncounterModel.Screen.Height / 2 + radius + _ctx.Step)
+        .OrderBy(spot => spot.Point.DistanceTo(center))
+        .ToArray();
 
     private bool ReleaseFromCloset(PlannedFight fight, PointF center, int radius)
     {

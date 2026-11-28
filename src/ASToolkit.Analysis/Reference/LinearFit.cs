@@ -9,7 +9,8 @@ namespace ASToolkit.Analysis.Reference;
 /// <param name="Intercept">The value of the line at zero.</param>
 /// <param name="Slope">The change of the line per unit.</param>
 /// <param name="Spread">The standard deviation of the samples around the line.</param>
-public readonly record struct LinearFit(float Intercept, float Slope, float Spread)
+/// <param name="Max">The highest value of the samples.</param>
+public readonly record struct LinearFit(float Intercept, float Slope, float Spread, float Max = float.PositiveInfinity)
 {
     /// <summary>
     /// Represents the minimum number of samples a line is fitted to.
@@ -44,7 +45,7 @@ public readonly record struct LinearFit(float Intercept, float Slope, float Spre
         }
 
         float slope = products.Y / products.X;
-        var line = new LinearFit(mean.Y - slope * mean.X, slope, 0);
+        var line = new LinearFit(mean.Y - slope * mean.X, slope, 0, GetMax(samples));
         return new FittedValue<LinearFit>(line with { Spread = line.MeasureSpread(samples, 2) }, samples.Length, IsBackedOff: false);
     }
 
@@ -55,8 +56,22 @@ public readonly record struct LinearFit(float Intercept, float Slope, float Spre
     /// <returns>The flat line, at zero when there are no samples.</returns>
     public static LinearFit FitFlat(ReadOnlySpan<Vector2> samples)
     {
-        var line = new LinearFit(GetMean(samples).Y, 0, 0);
+        var line = new LinearFit(GetMean(samples).Y, 0, 0, GetMax(samples));
         return samples.Length < 2 ? line : line with { Spread = line.MeasureSpread(samples, 1) };
+    }
+
+    private static float GetMax(ReadOnlySpan<Vector2> samples)
+    {
+        if (samples.IsEmpty)
+            return float.PositiveInfinity;
+
+        float max = float.NegativeInfinity;
+        foreach (var sample in samples)
+        {
+            max = MathF.Max(max, sample.Y);
+        }
+
+        return max;
     }
 
     private static Vector2 GetMean(ReadOnlySpan<Vector2> samples)

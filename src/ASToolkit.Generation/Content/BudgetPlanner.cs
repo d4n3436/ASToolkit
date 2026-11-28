@@ -21,13 +21,14 @@ public sealed class BudgetPlanner
     }
 
     /// <summary>
-    /// Plans the budget of a level, with hit points within a tenth of those in the brief.
+    /// Plans the budget of a level, with hit points within a tenth of the brief's hit points per px² over the floor that was built.
     /// </summary>
     /// <param name="rng">The random source.</param>
     /// <param name="brief">The brief of the level.</param>
     /// <param name="dynamiteSites">The number of dynamite sites of the level.</param>
+    /// <param name="floorPixels">The floor of the built level in px².</param>
     /// <returns>The budget of the level.</returns>
-    public LevelBudget Plan(Random rng, LevelBrief brief, int dynamiteSites)
+    public LevelBudget Plan(Random rng, LevelBrief brief, int dynamiteSites, float floorPixels)
     {
         var items = brief.Pickups.ToDictionary();
         if (dynamiteSites > 0)
@@ -37,7 +38,7 @@ public sealed class BudgetPlanner
 
         return new LevelBudget
         {
-            TargetHitPoints = (int)(brief.HitPoints * (0.9f + 0.2f * rng.NextSingle())),
+            TargetHitPoints = (int)(brief.HitPoints * floorPixels / brief.FloorPixels * (0.9f + 0.2f * rng.NextSingle())),
             Items = items,
             Weapons = brief.Weapons,
             DynamiteSites = dynamiteSites,

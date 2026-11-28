@@ -104,7 +104,9 @@ public sealed class CampaignFitter
             Style = style,
             LevelCount = levelCount,
             CashValue = CampaignMeasurer.CashValue,
-            HitPoints = LinearFit.Fit(indoor.Select(level => new Vector2(MathF.Log(level.Level), MathF.Log(Math.Max(1, level.HitPoints)))).ToArray()),
+            HitPoints = LinearFit.Fit(indoor.Select(level => new Vector2(level.Level, GetHitPointDensity(level))).ToArray()),
+            HitPointDensities = new ValueRange<float>(indoor.Min(GetHitPointDensity), indoor.Max(GetHitPointDensity)),
+            LastHitPointDensity = new FittedValue<float>(indoor.Where(level => level.Level == levelCount).Average(GetHitPointDensity), indoor.Count(level => level.Level == levelCount), IsBackedOff: false),
             SpawnedShare = LinearFit.Fit(indoor.Select(level => new Vector2(level.Level, GetLogOdds(level.SpawnedShare))).ToArray()),
             FloorPixels = FitWallSetLine(indoor, indoor.Select(level => MathF.Log(level.FloorPixels)).ToArray()),
             Rooms = FitRooms(references, buildings),
@@ -130,13 +132,14 @@ public sealed class CampaignFitter
             Monsters = monsters,
             MonsterHitPoints = FitMonsterHitPoints(fights, bosses),
             Bosses = bosses,
-            BossShare = new FittedValue<float>(fights.Count(level => level.Encounters.Any(encounter => encounter.Kind == EncounterKind.Boss)) / (float)Math.Max(1, fights.Length),
-                fights.Length, IsBackedOff: false),
             DynamiteSites = indoor
                 .GroupBy(level => references.GetSurvey(level.Map).Style)
                 .ToDictionary(group => group.Key, group => LinearFit.Fit(group
                     .Select(level => new Vector2(level.Level, references.GetLevel(level.Map).Analysis.Elements.Count(element => element.Kind == ElementKind.DynamiteSite) * PixelsPerRate / level.FloorPixels))
                     .ToArray())),
+            MaxDynamiteSites = indoor
+                .GroupBy(level => references.GetSurvey(level.Map).Style)
+                .ToDictionary(group => group.Key, group => group.Max(level => references.GetLevel(level.Map).Analysis.Elements.Count(element => element.Kind == ElementKind.DynamiteSite))),
             SecretClosets = LinearFit.Fit(basements.Select(level => new Vector2(level.Level, references.GetLevel(level.Map).Measures.SecretClosets.Count * PixelsPerRate / level.FloorPixels)).ToArray()),
             Donors = Enumerable.Range(2, 9)
                 .Select(ReferenceLevelSet.GetCampaignName)
@@ -196,6 +199,8 @@ public sealed class CampaignFitter
         MathF.Log(CountRooms(references, level) / (float)level.FloorPixels * PixelsPerRate);
 
     private static int CountRooms(ReferenceLevelSet references, CampaignMeasurement level) => references.GetLevel(level.Map).Atlas.CountRegularRooms();
+
+    private static float GetHitPointDensity(CampaignMeasurement level) => MathF.Log(Math.Max(1, level.HitPoints) / (float)level.FloorPixels);
 
     private static FittedValue<WallSetLine> FitWallSetLine(IReadOnlyList<CampaignMeasurement> levels, ReadOnlySpan<float> ys)
     {

@@ -92,7 +92,7 @@ public sealed class StyleFitter
             _campaign.Fit(references, style, excluded))
         {
             Footprints = RoomFootprintFitter.Fit(layoutLevels),
-            Encounters = EncounterModel.Fit(layoutLevels),
+            Encounters = EncounterModel.Fit(layoutLevels, levels),
             Economy = EconomyModel.Fit(layoutLevels, GetLayoutLevels(GenerationStyle.AddOn).Where(name => !excluded.Contains(name)).Select(references.GetLevel).ToArray())
         };
     }

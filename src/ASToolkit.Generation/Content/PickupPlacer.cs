@@ -1,4 +1,5 @@
 using System.Drawing;
+using ASToolkit.Generation.Geometry;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Analysis.Levels;
@@ -17,7 +18,11 @@ internal sealed class PickupPlacer
     private const float PileSpotSpread = 0.9f;
     private const float PileClearance = 0.15f;
     private static readonly ItemCategory[] Categories = [ItemCategory.Weapon, ItemCategory.Ammo, ItemCategory.Armor, ItemCategory.Health, ItemCategory.Money, ItemCategory.Implant, ItemCategory.Bonus];
-    private static readonly PointF[] PileOffsets = [new(0, 0), new(14, 6), new(-12, 8), new(4, -10), new(-6, -4), new(16, -6), new(-16, 0), new(8, 12)];
+    private static readonly PointF[] PileOffsets =
+    [
+        new(0, 0), new(15, 0), new(-15, 0), new(-8, -13), new(8, -13), new(8, 13), new(-8, 13),
+        new(-22, -13), new(22, -13), new(22, 13), new(-22, 13), new(0, -26), new(0, 26), new(30, 0), new(-30, 0), new(-15, -26), new(15, -26), new(15, 26), new(-15, 26)
+    ];
 
     private readonly PlacementContext _ctx;
     private readonly EconomyModel _model;
@@ -211,7 +216,8 @@ internal sealed class PickupPlacer
             }
         }
 
-        return Enumerable.Range(0, rooms.Length).OrderByDescending(index => weights[index]).Any(index => PlacePile(rooms[index], heap, null));
+        var byWeight = Enumerable.Range(0, rooms.Length).OrderByDescending(index => weights[index]).ToArray();
+        return byWeight.Any(index => PlacePile(rooms[index], heap, spot)) || byWeight.Any(index => PlacePile(rooms[index], heap, null));
     }
 
     private bool PlacePile(PlanRegion room, KnownObject[] heap, PartSpot? spot)
@@ -222,31 +228,45 @@ internal sealed class PickupPlacer
             .Where(p => p.Point is not null && _ctx.IsVisible(p.Point.Value) && heap.All(id => _ctx.Occupancy.Fits(id, p.Point.Value, 0)))
             .ToArray();
 
-        if (cells.Length == 0)
+        _ctx.Rng.Shuffle(cells);
+        foreach (var (cell, point) in cells)
         {
-            return false;
+            var origin = point!.Value;
+            var laid = new List<PointF>();
+            foreach (var id in heap)
+            {
+                var at = PileOffsets
+                    .Select(offset => new PointF(origin.X + offset.X, origin.Y + offset.Y))
+                    .Where(at => IsClearOfWalls(at.X, at.Y) && _ctx.IsVisible(at) && _ctx.Occupancy.Fits(id, at, 0) && laid.All(other => other.DistanceTo(at) >= LevelOccupancy.PickupGap))
+                    .OrderBy(at => spot is null or PartSpot.Center || GetSpot(_ctx.Layout.Lattice.GetCell(at)) == spot ? 0 : 1)
+                    .Cast<PointF?>()
+                    .FirstOrDefault();
+
+                if (at is null)
+                {
+                    break;
+                }
+
+                laid.Add(at.Value);
+            }
+
+            if (laid.Count < heap.Length)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < heap.Length; i++)
+            {
+                _ctx.Map.Add(heap[i], laid[i].X, laid[i].Y, _ctx.GetRestingHeight(heap[i]), 0, unique: false);
+                _ctx.Occupancy.Add(heap[i], laid[i], _ctx.GetRestingHeight(heap[i]));
+                _ctx.ShadePickup(heap[i], laid[i].X, laid[i].Y);
+            }
+
+            _ctx.Taken.Add(cell);
+            return true;
         }
 
-        var (cell, point) = cells[_ctx.Rng.Next(cells.Length)];
-        var origin = point!.Value;
-        var offsets = PileOffsets
-            .Where(o => IsClearOfWalls(origin.X + o.X, origin.Y + o.Y) && _ctx.IsVisible(At(o)) && heap.All(id => _ctx.Occupancy.Fits(id, At(o), 0))
-                        && (spot is null or PartSpot.Center || _ctx.Layout.Lattice.GetCell(At(o)) == cell))
-            .DefaultIfEmpty(PointF.Empty)
-            .ToArray();
-
-        for (int i = 0; i < heap.Length; i++)
-        {
-            var offset = offsets[i % offsets.Length];
-            _ctx.Map.Add(heap[i], origin.X + offset.X, origin.Y + offset.Y, _ctx.GetRestingHeight(heap[i]), 0, unique: false);
-            _ctx.Occupancy.Add(heap[i], At(offset), _ctx.GetRestingHeight(heap[i]));
-            _ctx.ShadePickup(heap[i], origin.X + offset.X, origin.Y + offset.Y);
-        }
-
-        _ctx.Taken.Add(cell);
-        return true;
-
-        PointF At(PointF offset) => new(origin.X + offset.X, origin.Y + offset.Y);
+        return false;
     }
 
     private PointF? FindPileSpot(Cell cell)

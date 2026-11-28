@@ -53,22 +53,25 @@ public sealed class ObjectRelationTable
                 bucket.Add(i);
             }
 
-            var doorways = level.Survey.GetDoorways().Where(doorway => doorway.Kind.IsPassage).Select(doorway => doorway.Span).ToArray();
             for (int i = 0; i < pieces.Length; i++)
             {
                 AddSpacings(spacings, wallSet, pieces, buckets, i, objects);
-                var position = pieces[i].Position;
-                var blocking = objects.GetBlocking(pieces[i].Id);
-                if (position.Z < FloorHeight && blocking != BlockingClass.WalkThrough && doorways.Length > 0)
-                {
-                    if (!doorDistances.TryGetValue((wallSet, blocking), out var distances))
-                    {
-                        distances = [];
-                        doorDistances[(wallSet, blocking)] = distances;
-                    }
+            }
 
-                    distances.Add(doorways.Min(doorway => doorway.MeasureDistance(new PointF(position.X, position.Y))));
+            var doorways = level.Survey.GetDoorways().Where(doorway => doorway.Kind.IsPassage).Select(doorway => doorway.Span).ToArray();
+            var furniture = pieces
+                .Where(piece => piece.Position.Z < FloorHeight && piece.Id.IsDecor && piece.Id != KnownObject.Fence)
+                .ToLookup(piece => objects.GetBlocking(piece.Id), piece => new PointF(piece.Position.X, piece.Position.Y));
+
+            foreach (var blocking in furniture.Where(group => group.Key != BlockingClass.WalkThrough))
+            {
+                if (!doorDistances.TryGetValue((wallSet, blocking.Key), out var distances))
+                {
+                    distances = [];
+                    doorDistances[(wallSet, blocking.Key)] = distances;
                 }
+
+                distances.AddRange(doorways.Select(doorway => blocking.Min(doorway.MeasureDistance)));
             }
         }
 
@@ -83,11 +86,11 @@ public sealed class ObjectRelationTable
     }
 
     /// <summary>
-    /// Returns the distance from a doorway that all but the closest 5% of the floor pieces of a blocking class keep in the levels of a wall set.
+    /// Returns the distance that all but 5% of the doorways in the levels of a wall set keep clear of the floor furniture of a blocking class.
     /// </summary>
     /// <param name="wallSet">The wall set.</param>
     /// <param name="blocking">The blocking class.</param>
-    /// <returns>The distance, or null if too few pieces of the class stand in the levels.</returns>
+    /// <returns>The distance, or null if the levels have too few doorways with pieces of the class.</returns>
     public float? GetDoorClearance(WallSet wallSet, BlockingClass blocking) =>
         _doorClearances.TryGetValue((wallSet, blocking), out float distance) ? distance : null;
 

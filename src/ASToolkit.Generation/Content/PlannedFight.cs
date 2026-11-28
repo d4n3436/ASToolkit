@@ -12,8 +12,9 @@ namespace ASToolkit.Generation.Content;
 /// <param name="Rooms">The plan regions the fight's monsters or spawners may stand in, in order.</param>
 /// <param name="Trigger">The trigger of an ambush, or null for a standing fight.</param>
 /// <param name="Closet">The spawn closet that releases the ambush, or null.</param>
+/// <param name="IsSkirmish">Whether the group is too small to count as a fight.</param>
 public sealed record PlannedFight(int Order, int Region, int HitPoints, IReadOnlyList<IReadOnlyList<KnownObject>> Groups, IReadOnlyList<int> Rooms, FightTrigger? Trigger,
-    int? Closet)
+    int? Closet, bool IsSkirmish = false)
 {
     /// <summary>
     /// Gets the monsters of the fight.

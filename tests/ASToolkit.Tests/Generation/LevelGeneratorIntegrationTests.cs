@@ -2,11 +2,13 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using ASToolkit.Formats;
 using ASToolkit.Generation;
+using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Routes;
 using ASToolkit.Analysis.Reference;
+using ASToolkit.Core;
 using Xunit;
 
 namespace ASToolkit.Tests.Generation;
@@ -419,7 +421,7 @@ public class LevelGeneratorIntegrationTests
             if (number != firstLevels.Values.Min())
                 continue;
 
-            var fights = level.Fights.OrderBy(fight => fight.Order).ToArray();
+            var fights = level.Fights.Where(fight => !fight.IsSkirmish).OrderBy(fight => fight.Order).ToArray();
             float median = fights.Select(fight => (float)fight.HitPoints).Order().ElementAtOrDefault(fights.Length / 2);
             foreach (var kind in fights.SelectMany(fight => fight.Monsters).Distinct().Where(kind => firstLevels.GetValueOrDefault(kind) == number))
             {
@@ -458,6 +460,70 @@ public class LevelGeneratorIntegrationTests
             if (!inside || distance <= radius)
             {
                 broken.Add($"seed {seed} level {number}: trigger {(inside ? "reaching its door" : "outside the trigger room")}");
+            }
+        }
+
+        Assert.Empty(broken);
+    }
+
+    [Fact]
+    public void Generate_BothStyles_KeepEveryDoorwayFrontEmpty()
+    {
+        var broken = new List<string>();
+        foreach ((string style, int seed, int number, var level, _, var objects) in GetIndoorLevels())
+        {
+            var doorways = level.Layout!.GetDoorwaySpans(level.Plan!);
+
+            var blocked = level.Map.Sprites.Where(sprite => (sprite.Id.Family is not null || sprite.Id.IsPickup) && !sprite.Id.IsDoor && !sprite.Id.IsAttached && sprite.Id != KnownObject.ElectricPanel
+                && doorways.Any(doorway => LevelOccupancy.IsInDoorFront(doorway, new PointF(sprite.Position.X, sprite.Position.Y), objects.TryFind(sprite.Id, out var found) ? 0.5f * MathF.Max(found.Size.X, found.Size.Y) : 0))).ToArray();
+            if (blocked.Length > 0)
+            {
+                broken.Add($"{style} seed {seed} level {number}: {string.Join(", ", blocked.Select(sprite => $"{sprite.Id} at {sprite.Position.X:0},{sprite.Position.Y:0} z {sprite.Position.Z:0}"))} in front of a doorway");
+            }
+        }
+
+        Assert.Empty(broken);
+    }
+
+    [Fact]
+    public void Generate_BothStyles_KeepPickupsApart()
+    {
+        var broken = new List<string>();
+        foreach ((string style, int seed, int number, var level, _, _) in GetIndoorLevels())
+        {
+            var pickups = level.Map.Sprites.Where(sprite => sprite.Id.IsPickup).Select(sprite => new PointF(sprite.Position.X, sprite.Position.Y)).ToArray();
+            int close = pickups.Select((point, index) => pickups.Skip(index + 1).Count(other => other.DistanceTo(point) < LevelOccupancy.PickupGap)).Sum();
+            if (close > 0)
+            {
+                broken.Add($"{style} seed {seed} level {number}: {close} pickup pairs under {LevelOccupancy.PickupGap} px apart");
+            }
+        }
+
+        Assert.Empty(broken);
+    }
+
+    [Fact]
+    public void Generate_BothStyles_CrowdNoRoomPastTheDensestOriginalOfItsKind()
+    {
+        var broken = new List<string>();
+        foreach ((string style, int seed, int number, var level, var model, _) in GetIndoorLevels())
+        {
+            var plan = level.Plan!;
+            var standing = level.Map.Sprites
+                .Where(sprite => KnownObject.Monsters.Contains(sprite.Id))
+                .Select(sprite => level.Layout!.Cells.GetValueOrDefault(level.Layout.Lattice.GetCell(sprite.Position.X, sprite.Position.Y), -1))
+                .Where(region => region >= 0)
+                .CountBy(region => region);
+
+            foreach (var (region, count) in standing)
+            {
+                var room = plan.Regions[region];
+                float area = room.Units.Count * plan.Settings.UnitPixels;
+                int most = (int)(area * model.Encounters.GetStandingDensities(plan.Settings.WallSet, room.IsLong, area)[^1]) + 1;
+                if (count > most)
+                {
+                    broken.Add($"{style} seed {seed} level {number} region {region}: {count} standing monsters, at most {most}");
+                }
             }
         }
 

@@ -166,14 +166,14 @@ internal static class ContentPlacer
 
     private static Cell GetDoorwayCell(PlacementContext ctx, PlanLink link) => ctx.Layout.GetDoorwayCell(link.Id, link.To);
 
-    // Put bosses in the largest dead-end room outside a wing well along the walk, or else the last station
+    // Put bosses in the dead-end room on the route or one door off it that lies farthest along the walk from the start, or else the last station
     private static void PlaceBosses(PlacementContext ctx, DirectionTable directions, IReadOnlyDictionary<EdgeKey, EdgeKind> builtEdges)
     {
         var final = ctx.Plan.Regions
-            .Where(r => r.Kind is RegionKind.Station or RegionKind.SideRoom && r.Id != ctx.Plan.KeyRoom?.Id && ctx.Plan.HoldsFights(r) && (ctx.Plan.Settings.WallSet != WallSet.Basement || IsNearBody(ctx, r)))
+            .Where(r => r.Kind is RegionKind.Station or RegionKind.SideRoom && r.Id != ctx.Plan.KeyRoom?.Id && ctx.Plan.HoldsFights(r) && IsNearBody(ctx, r))
             .Where(r => ctx.GetProgress(r) >= LatestBossStart && ctx.Plan.Links.Count(l => l.From == r.Id || l.To == r.Id) == 1)
             .Where(r => ctx.Plan.Links.Any(l => l.To == r.Id))
-            .OrderByDescending(r => ctx.GetRegionCells(r).Count)
+            .OrderByDescending(r => ctx.GetRegionCells(r).Max(cell => ctx.Distance.GetValueOrDefault(cell)))
             .FirstOrDefault() ?? ctx.Plan.Stations[^1];
         
         var entry = ctx.Plan.Links.FirstOrDefault(l => l.To == final.Id) ?? ctx.Plan.Links.First(l => l.From == final.Id);
@@ -288,14 +288,16 @@ internal static class ContentPlacer
             return;
         }
 
-        var cells = ctx.GetRegionCells(ctx.Plan.Regions[climax.Region]).Where(ctx.Distance.ContainsKey).ToArray();
+        int[] entered = new[] { climax.Region, climax.Trigger?.Region ?? climax.Region }.Distinct().ToArray();
+        var cells = entered.SelectMany(region => ctx.GetRegionCells(ctx.Plan.Regions[region])).Where(ctx.Distance.ContainsKey).ToArray();
         if (cells.Length == 0)
         {
             return;
         }
 
-        var spot = ctx.TraceWalk(cells.MinBy(c => ctx.Distance[c]))
-            .Where(c => ctx.Layout.Cells.TryGetValue(c, out int region) && region != climax.Region && ctx.IsFree(c) && ctx.IsClearAround(c) && !ctx.IsInWall(GetCenter(ctx, c), 24))
+        var open = ctx.Layout.MeasureWalk(ctx.Start, new HashSet<Cell>());
+        var spot = ctx.TraceWalk(cells.MinBy(c => open.GetValueOrDefault(c, int.MaxValue)))
+            .Where(c => ctx.Layout.Cells.TryGetValue(c, out int region) && !entered.Contains(region) && ctx.IsFree(c) && ctx.IsClearAround(c) && !ctx.IsInWall(GetCenter(ctx, c), 24))
             .Cast<Cell?>()
             .FirstOrDefault();
 

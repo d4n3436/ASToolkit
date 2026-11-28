@@ -26,9 +26,19 @@ public sealed class CampaignModel
     public required int CashValue { get; init; }
 
     /// <summary>
-    /// Gets the natural logarithm of the hit points of a level's monsters by the natural logarithm of the level.
+    /// Gets the natural logarithm of the hit points of a level's monsters per px² of its floor by the level.
     /// </summary>
     public required FittedValue<LinearFit> HitPoints { get; init; }
+
+    /// <summary>
+    /// Gets the range of the natural logarithm of the hit points per px² of floor over the original levels.
+    /// </summary>
+    public required ValueRange<float> HitPointDensities { get; init; }
+
+    /// <summary>
+    /// Gets the mean natural logarithm of the hit points per px² of floor on the style's last levels.
+    /// </summary>
+    public required FittedValue<float> LastHitPointDensity { get; init; }
 
     /// <summary>
     /// Gets the log-odds of the share of a level's hit points in spawned monsters by level.
@@ -121,6 +131,11 @@ public sealed class CampaignModel
     public required IReadOnlyDictionary<LevelStyle, FittedValue<LinearFit>> DynamiteSites { get; init; }
 
     /// <summary>
+    /// Gets the most dynamite sites an original indoor level holds, by gate style.
+    /// </summary>
+    public required IReadOnlyDictionary<LevelStyle, int> MaxDynamiteSites { get; init; }
+
+    /// <summary>
     /// Gets the monster kinds of the style's standing groups and ambushes, excluding the bosses, with the level each first appears on.
     /// </summary>
     public required IReadOnlyList<MonsterKind> Monsters { get; init; }
@@ -134,11 +149,6 @@ public sealed class CampaignModel
     /// Gets the boss kinds of the style with the level each first appears on.
     /// </summary>
     public required IReadOnlyList<MonsterKind> Bosses { get; init; }
-
-    /// <summary>
-    /// Gets the share of the style's levels past the first that hold a boss.
-    /// </summary>
-    public required FittedValue<float> BossShare { get; init; }
 
     /// <summary>
     /// Gets the original levels after the first level that generated levels borrow from for whatever no model covers yet.

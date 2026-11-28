@@ -26,6 +26,7 @@ internal sealed class ScenePlanner
     private const int SiteCells = 96;
     private const int CellsPerSite = 120;
     private const int HoleGap = 3;
+    private const int MinHoleRoomWidth = 4;
     private const int MaxDeathDepth = 3;
     private static readonly float[] RingSteps = [-1, -0.5f, 0, 0.5f, 1];
 
@@ -62,9 +63,11 @@ internal sealed class ScenePlanner
         _walk = _layout.MeasureWalk(start, new HashSet<Cell>());
         _walkLength = Math.Max(1, _walk.Values.DefaultIfEmpty(0).Max());
         bool basement = _plan.Settings.WallSet == WallSet.Basement;
+        var doorways = _layout.GetDoorwaySpans(_plan);
+        float siteHalf = _objects.TryFind(KnownObject.DynamiteSite, out var site) ? 0.5f * MathF.Max(site.Size.X, site.Size.Y) : 0;
         var rooms = _plan.Regions
             .Where(region => region.Kind is RegionKind.Station or RegionKind.SideRoom && region != _plan.KeyRoom && region != _plan.TriggerRoom
-                && _plan.HoldsFights(region) && (basement || _layout.GetRegionCells(region.Id).Count >= SiteCells))
+                && _plan.HoldsFights(region) && (basement ? GetWidth(region) >= MinHoleRoomWidth : _layout.GetRegionCells(region.Id).Count >= SiteCells))
             .ToArray();
 
         var lockedRooms = rooms.Where(_plan.LockedSiteRooms.Contains).ToArray();
@@ -79,10 +82,13 @@ internal sealed class ScenePlanner
                 .ThenBy(room => room.Id)
                 .ToArray();
 
-            var hole = basement ? candidates.Select(room => new { Room = room, Wall = FindHoleWall(room) }).FirstOrDefault(pair => pair.Wall is not null) : null;
-            if (hole is not null)
+            if (basement)
             {
-                plan.Holes[hole.Wall!.Value] = hole.Room;
+                var hole = candidates.Select(room => new { Room = room, Wall = FindHoleWall(room) }).FirstOrDefault(pair => pair.Wall is not null);
+                if (hole is not null)
+                {
+                    plan.Holes[hole.Wall!.Value] = hole.Room;
+                }
             }
             else
             {
@@ -101,7 +107,9 @@ internal sealed class ScenePlanner
             var cells = _layout.GetRegionCells(room.Id).ToHashSet();
             var walls = visibleEdges.Keys
                 .Where(edge => IsHoleWall(edge) && IsHoleWall(StructureBuilder.GetPreviousEdge(edge)) && IsHoleWall(edge.Axis == 'v' ? new EdgeKey('v', edge.A + 1, edge.B) : new EdgeKey('u', edge.A, edge.B + 1)))
-                .Where(edge => plan.Holes.Keys.All(other => other.Axis != edge.Axis || Math.Abs(other.A - edge.A) + Math.Abs(other.B - edge.B) > HoleGap) && KeepsDrop(GetHoleSite(edge))
+                .Where(edge => plan.Holes.Keys.All(other => other.Axis != edge.Axis || Math.Abs(other.A - edge.A) + Math.Abs(other.B - edge.B) > HoleGap)
+                               && KeepsDrop(GetHoleSite(edge))
+                               && !doorways.Any(doorway => LevelOccupancy.IsInDoorFront(doorway, GetHoleSite(edge), siteHalf))
                                && HasRoomForAlcove(edge))
                 .OrderBy(edge => edge.Axis)
                 .ThenBy(edge => edge.A)
@@ -133,8 +141,10 @@ internal sealed class ScenePlanner
         }
 
         var halls = _plan.Stations
-            .Where(station => ctx.GetProgress(station) is >= 0.15f and <= 0.8f)
-            .OrderByDescending(station => ctx.GetRegionCells(station).Any(cell => ctx.Distance.GetValueOrDefault(cell) * ctx.Step >= CannonWalk))
+            .Union(_plan.ArenaRoom is null ? [] : [_plan.ArenaRoom])
+            .Where(station => station == _plan.ArenaRoom || ctx.GetProgress(station) is >= 0.15f and <= 0.8f)
+            .OrderByDescending(station => station == _plan.ArenaRoom)
+            .ThenByDescending(station => ctx.GetRegionCells(station).Any(cell => ctx.Distance.GetValueOrDefault(cell) * ctx.Step >= CannonWalk))
             .ThenByDescending(station => ctx.GetRegionCells(station).Count)
             .ToArray();
 
@@ -146,11 +156,11 @@ internal sealed class ScenePlanner
                 var axis = HallAxis.Measure(ctx, hall);
                 var far = axis.GetFarPoint(FarEnd);
                 var cells = ctx.GetFreeCells(hall, inner: true)
-                    .Where(cell => ctx.Distance.GetValueOrDefault(cell) * ctx.Step >= CannonWalk && ctx.GetProgress(cell) <= CannonLatest && (!strict || axis.GetEntryShare(cell) >= CannonNearEnd))
+                    .Where(cell => ctx.Distance.GetValueOrDefault(cell) * ctx.Step >= CannonWalk && (hall == _plan.ArenaRoom || ctx.GetProgress(cell) <= CannonLatest) && (!strict || axis.GetEntryShare(cell) >= CannonNearEnd))
                     .ToArray();
 
                 _rng.Shuffle(cells);
-                foreach (var cell in cells.OrderBy(cell => MathF.Abs(axis.GetEntryShare(cell) - CannonEnd)))
+                foreach (var cell in cells.OrderBy(cell => _layout.Edges.MeasureClearance(cell.U + 0.5f, cell.V + 0.5f)).ThenBy(cell => MathF.Abs(axis.GetEntryShare(cell) - CannonEnd)))
                 {
                     var point = _layout.Lattice.GetCenter(cell);
                     var ring = RingSteps.SelectMany(dx => RingSteps.Select(dy => new PointF(point.X + dx * clear, point.Y + dy * clear * 0.7f))).ToArray();
@@ -211,18 +221,20 @@ internal sealed class ScenePlanner
     {
         if (_plan.Settings.WallSet == WallSet.Basement)
         {
+            var stood = GetHoleSites(sites).ToList();
             foreach (var site in sites.Sites)
             {
                 var spot = site.Fallbacks
                     .Prepend(site.Room.Id)
                     .Select(room => _layout.GetRegionCells(room))
-                    .Select(cells => cells.Select(_layout.Lattice.GetCenter).Where(point => KeepsDrop(point) && HasClearFront(map, point))
+                    .Select(cells => cells.Select(_layout.Lattice.GetCenter).Where(point => KeepsDrop(point) && HasClearFront(map, point) && stood.All(other => other.DistanceTo(point) >= LevelOccupancy.SiteGap))
                         .OrderBy(point => point.DistanceTo(_layout.Lattice.GetCenter(cells[cells.Count / 2]))).FirstOrDefault())
                     .FirstOrDefault(point => !point.IsEmpty);
 
                 if (!spot.IsEmpty)
                 {
                     map.Add(KnownObject.DynamiteSite, spot.X, spot.Y, unique: false);
+                    stood.Add(spot);
                 }
             }
         }
@@ -310,6 +322,12 @@ internal sealed class ScenePlanner
 
         var target = key ?? room;
         return _layout.Lattice.GetCenter(_layout.GetDoorwayCell(_plan.Links.FirstOrDefault(link => link.To == target.Id)?.Id ?? -1, target.Id));
+    }
+
+    private int GetWidth(PlanRegion room)
+    {
+        var cells = _layout.GetRegionCells(room.Id);
+        return Math.Min(cells.Max(cell => cell.U) - cells.Min(cell => cell.U), cells.Max(cell => cell.V) - cells.Min(cell => cell.V)) + 1;
     }
 
     private float GetProgress(PlanRegion room) =>
