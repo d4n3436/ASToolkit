@@ -1,7 +1,8 @@
+using ASToolkit.Formats;
 using ASToolkit.Generation;
 using Spectre.Console;
 using ASToolkit.Generation.Patching;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Cli.Commands;
 
@@ -9,7 +10,7 @@ internal sealed class GenerateCommand : Command<GenerateSettings>
 {
     public override int Execute(GenerateSettings settings, CancellationToken cancellationToken)
     {
-        var (generator, _, _) = GeneratorFactory.Create(settings.Game, settings.Style);
+        var generator = new LevelGenerator(settings.Game, ObjectTable.Load(Path.Combine(settings.Game, "objects.res")), settings.Style);
         var table = new Table().AddColumns("Level", "Gate", "Tour", "Walked back", "Unreached");
         int broken = 0;
         int[] levels = settings.AddOnStyle
@@ -43,7 +44,7 @@ internal sealed class GenerateCommand : Command<GenerateSettings>
         }
 
         RandomAddOnInstaller.Install(settings.Game, settings.Style, settings.Seed,
-            levels.Select((n, i) => new RandomAddOnLevel(n, generatedLevels[i], generator.GetTemplatePath(generatedLevels[i]))).ToArray(),
+            levels.Select((n, i) => new RandomAddOnLevel(n, generatedLevels[i])).ToArray(),
             generator.Plan(settings.Seed).Levels.Select(brief => brief.EndMoney).ToArray());
         AnsiConsole.Write(table);
         if (broken > 0)

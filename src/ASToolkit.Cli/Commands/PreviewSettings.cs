@@ -1,5 +1,5 @@
 using System.CommandLine;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Cli.Commands;
 

@@ -1,4 +1,3 @@
-using ASToolkit.Analysis.Reference;
 
 namespace ASToolkit.Cli.Commands;
 
@@ -23,7 +22,7 @@ internal abstract class LevelCommand<TSettings> : Command<TSettings>
             return maps;
         }
 
-        var campaign = ReferenceLevelSet.CampaignLevels.Select(ReferenceLevelSet.GetCampaignName);
+        var campaign = Enumerable.Range(2, 9).Select(level => $"Level_{level:00}.map");
         return levels is null
             ? campaign.Concat(AddOnLevels).ToArray()
             : campaign.Where(map => File.Exists(Path.Combine(levels, map))).ToArray();

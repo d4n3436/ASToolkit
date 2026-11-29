@@ -1,9 +1,8 @@
 using ASToolkit.Cli.Analysis;
 using ASToolkit.Analysis.Survey;
-using ASToolkit.Engine;
 using ASToolkit.Formats;
 using ASToolkit.Bot;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Analysis;
 using ASToolkit.Bot.Rendering;
 using SixLabors.ImageSharp;
 using Spectre.Console;

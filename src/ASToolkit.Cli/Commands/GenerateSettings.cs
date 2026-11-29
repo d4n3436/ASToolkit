@@ -1,5 +1,5 @@
 using System.CommandLine;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Cli.Commands;
 
@@ -18,7 +18,7 @@ internal sealed class GenerateSettings : GameSettings, ICommandSettings<Generate
 
     private static readonly Option<bool> AddOnStyleOption = new("--addon-style")
     {
-        Description = "Generate the five levels of an add-on instead of the ten of the campaign; --first and --last are ignored. Either way the levels become the RANDOM add-on on the play menu."
+        Description = "Generate the five levels of an add-on instead of the ten of the campaign: a compound or a city, then two labs and two warehouses; --first and --last are ignored. Either way the levels become the RANDOM add-on on the play menu."
     };
 
     public GenerateSettings(ParseResult result) : base(result)

@@ -3,10 +3,8 @@ using System.Text.Json;
 using ASToolkit.Formats;
 using ASToolkit.Bot.Rendering;
 using ASToolkit.Analysis.Routes;
-using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Bot;
-using ASToolkit.Engine;
 using ASToolkit.Cli.Analysis;
 using SixLabors.ImageSharp;
 using Spectre.Console;
@@ -144,7 +142,9 @@ internal sealed class AnalyzeCommand : LevelCommand<AnalyzeSettings>
         
         int[][] tour = a.Tour.Select(lattice.GetCenter).Select(p => new[] { (int)MathF.Round(p.X), (int)MathF.Round(p.Y) }).ToArray();
         return new RouteReport(map, generated, image, a.WallSet, a.RoutePixels, a.SpinePixels, MathF.Round(a.SpinePixels / (float)Math.Max(1, a.RoutePixels), 4),
-            MathF.Round(ReferenceLevelSet.GetElongation(a), 4), MathF.Round(a.RevisitShare, 4), a.ReachableCells, a.Legs, a.Objectives, a.Checkpoints, elements,
+            MathF.Round(GetElongation(a), 4), MathF.Round(a.RevisitShare, 4), a.ReachableCells, a.Legs, a.Objectives, a.Checkpoints, elements,
             a.Gating, a.FallbackUsage, tour);
     }
+
+    private static float GetElongation(RouteAnalysis a) => a.SpinePixels / (a.Step * MathF.Sqrt(Math.Max(1, a.ReachableCells)));
 }

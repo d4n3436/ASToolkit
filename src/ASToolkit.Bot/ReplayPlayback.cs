@@ -1,6 +1,6 @@
 using System.Drawing;
 using System.Numerics;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Analysis;
 using ASToolkit.Analysis.Routes;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Bot.Rendering;

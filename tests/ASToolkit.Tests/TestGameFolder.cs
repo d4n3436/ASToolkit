@@ -1,5 +1,4 @@
 using ASToolkit.Formats;
-using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Scripting;
 using Xunit;
 
@@ -11,7 +10,7 @@ internal static class TestGameFolder
 
     private static readonly Lazy<ObjectTable> LoadedObjects = new(() => ObjectTable.Load(Path.Combine(RequireFolder(), "objects.res")));
     private static readonly Lazy<GameTable> LoadedTable = new(() => GameTable.LoadCommon(RequireFolder()));
-    private static readonly Lazy<ReferenceLevelSet> LoadedReferences = new(() => ReferenceLevelSet.Load(RequireFolder(), LoadedObjects.Value));
+    private static readonly Lazy<OriginalLevels> LoadedOriginals = new(() => OriginalLevels.Load(RequireFolder(), LoadedObjects.Value));
 
     public static ObjectTable Objects
     {
@@ -24,12 +23,12 @@ internal static class TestGameFolder
 
     public static GameTable Table => LoadedTable.Value;
 
-    public static ReferenceLevelSet References
+    public static OriginalLevels Originals
     {
         get
         {
             RequireFolder();
-            return LoadedReferences.Value;
+            return LoadedOriginals.Value;
         }
     }
 

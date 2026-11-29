@@ -80,5 +80,5 @@ public class LevelSurveyorIntegrationTests
         Assert.Equal(8, survey.Places.Count);
     }
 
-    private static LevelSurvey SurveyLevel(string level) => TestGameFolder.References.GetSurvey(level);
+    private static LevelSurvey SurveyLevel(string level) => TestGameFolder.Originals.GetSurvey(level);
 }
