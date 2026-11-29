@@ -15,6 +15,7 @@ internal sealed class SceneFurnisher
 {
     private const float MinStep = 0.5f;
     private const int Tries = 12;
+    private const int GridTries = 60;
     private const int HeapTries = 3;
     private const int LongRow = 5;
     private const float TierGap = 3;
@@ -136,7 +137,8 @@ internal sealed class SceneFurnisher
         bool big = room.HalfCells >= BigRoomCells;
         var fitting = program.Arrangements.Where(IsRoomLargeEnough).ToArray();
         var lead = fitting.FirstOrDefault(arrangement => arrangement.Signature);
-        var held = fitting.Where(arrangement => _rng.NextSingle() < (arrangement == lead ? program.SignatureShare : big ? arrangement.BigShare : arrangement.Share)).ToArray();
+        var held = fitting.Where(arrangement => _rng.NextSingle() < (arrangement == lead ? program.SignatureShare : big ? arrangement.BigShare : arrangement.Share)).ToList();
+        var extra = type == RoomType.Hall ? [] : fitting.Except(held).ToList();
 
         // Stand the signature first with its full module
         for (int attempt = 0; lead is not null && held.Contains(lead) && attempt < Tries; attempt++)
@@ -160,11 +162,21 @@ internal sealed class SceneFurnisher
             }
         }
 
-        float[] rates = held.Select(arrangement => arrangement.Share * arrangement.PerHundredCells.Sum()).ToArray();
-        int[] misses = new int[held.Length];
-        while (_anchors < target && rates.Any(rate => rate > 0))
+        var rates = held.Select(GetRate).ToList();
+        var misses = new List<int>(new int[held.Count]);
+        while (_anchors < target && (rates.Any(rate => rate > 0) || extra.Count > 0))
         {
-            int i = _rng.NextWeighted(rates);
+            if (rates.All(rate => rate <= 0))
+            {
+                var added = extra[_rng.NextWeighted(extra.Select(GetRate).ToArray())];
+                extra.Remove(added);
+                held.Add(added);
+                rates.Add(GetRate(added));
+                misses.Add(0);
+                continue;
+            }
+
+            int i = _rng.NextWeighted(rates.ToArray());
             var arrangement = held[i];
             bool landed = Place(arrangement, false);
             _placedCounts[arrangement] = _placedCounts.GetValueOrDefault(arrangement) + (landed ? 1 : 0);
@@ -250,6 +262,8 @@ internal sealed class SceneFurnisher
         }
     }
 
+    private static float GetRate(Arrangement arrangement) => arrangement.Share * arrangement.PerHundredCells.Sum();
+
     private int DrawModules(Arrangement arrangement)
     {
         var weights = arrangement.Family is null ? null : _grammar.Families.GetValueOrDefault(arrangement.Family.Value)?.RunWeights;
@@ -267,7 +281,7 @@ internal sealed class SceneFurnisher
     private bool Place(Arrangement arrangement, bool force)
     {
         if (arrangement.Family is not null && _grammar.Families.GetValueOrDefault(arrangement.Family.Value)?.IsSymmetricGroup == true
-            && _floor.Any(piece => piece.Id.Family == arrangement.Family))
+            && _placedCounts.GetValueOrDefault(arrangement) > 0)
         {
             return false;
         }
@@ -505,18 +519,38 @@ internal sealed class SceneFurnisher
         float step = rule.IsSymmetricGroup && rows == 1 && modules >= LongRow ? extent : MathF.Max(extent, rule.GridStep), across = MathF.Max(extent, rule.GridAcross);
         bool alongU = cells.Max(cell => cell.U) - cells.Min(cell => cell.U) >= cells.Max(cell => cell.V) - cells.Min(cell => cell.V);
         var seeds = modules == 1 ? GetOpenCells() : _room.Interior;
+        var order = seeds.ToArray();
+        _rng.Shuffle(order);
+        foreach (var seed in order.Take(GridTries))
+        {
+            var points = GetGridPoints(seed);
+            if (points.All(point => _room.Interior.Contains(_room.GetCell(point)) && CanPlaceModule(id.Value, point, GetDirection(id.Value, point))))
+            {
+                foreach (var point in points)
+                {
+                    PlaceModule(id.Value, point, GetDirection(id.Value, point));
+                }
+
+                return;
+            }
+        }
+
         for (int attempt = 0, placed = 0; attempt < Tries && placed == 0; attempt++)
         {
-            var seed = seeds[_rng.Next(seeds.Length)];
-            for (int i = 0; i < modules; i++)
+            foreach (var point in GetGridPoints(seeds[_rng.Next(seeds.Length)]))
             {
-                int row = i / rows;
-                float a = row * step, b = i % rows * across;
-                var point = alongU ? new PointF(seed.U + 0.5f + a, seed.V + 0.5f + b) : new PointF(seed.U + 0.5f + b, seed.V + 0.5f + a);
                 placed += _room.Interior.Contains(_room.GetCell(point)) && PlaceModule(id.Value, point, GetDirection(id.Value, point)) ? 1 : 0;
             }
         }
+
+        PointF[] GetGridPoints(Cell seed) => Enumerable.Range(0, modules)
+            .Select(i => (Along: i / rows * step, Across: i % rows * across))
+            .Select(offset => alongU ? new PointF(seed.U + 0.5f + offset.Along, seed.V + 0.5f + offset.Across) : new PointF(seed.U + 0.5f + offset.Across, seed.V + 0.5f + offset.Along))
+            .ToArray();
     }
+
+    private bool CanPlaceModule(KnownObject id, PointF point, Angle dir) =>
+        IsInside(id, point, dir, 0) && IsFree(GetBox(id, point)) && IsWhole(id, point, dir) && CanCommit(id, point, 0, dir, 0, out _);
 
     private Cell[] GetOpenCells()
     {
