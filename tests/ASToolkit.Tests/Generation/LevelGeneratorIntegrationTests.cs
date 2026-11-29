@@ -4,10 +4,9 @@ using ASToolkit.Formats;
 using ASToolkit.Generation;
 using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
-using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Routes;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Core;
 using Xunit;
 
@@ -63,7 +62,7 @@ public class LevelGeneratorIntegrationTests
     [Fact]
     public void GenerateAddOn_Seeds_PlaceDecorAsTheOriginals()
     {
-        var (_, objects, _, model) = GeneratedLevels.AddOnSources;
+        var (_, objects, _, model) = GeneratedLevels.CampaignSources;
         var broken = new ConcurrentBag<string>();
         Parallel.ForEach(GeneratedLevels.AddOnLevels.Where(pair => pair.Value.WallSet != WallSet.Outdoor), pair => FindDecorFaults(pair.Value, $"seed {pair.Key.Seed} add-on level {pair.Key.Level}", objects, model.Relations, broken));
 
@@ -254,17 +253,6 @@ public class LevelGeneratorIntegrationTests
         }
 
         Assert.True(broken.Count == 0, string.Join(Environment.NewLine, broken));
-    }
-
-    [Fact]
-    public void Generate_BothStyles_CopyNoScenesIntoIndoorLevels()
-    {
-        string[] copied = GetIndoorLevels()
-            .Where(entry => entry.Level.Provenance.GetValueOrDefault(SpriteSource.CopiedScene) > 0)
-            .Select(entry => $"{entry.Style} seed {entry.Seed} level {entry.Number}")
-            .ToArray();
-
-        Assert.Empty(copied);
     }
 
     [Fact]
@@ -647,8 +635,8 @@ public class LevelGeneratorIntegrationTests
         string first = Path.Combine(folder, "a.map");
         string second = Path.Combine(folder, "b.map");
         var level = generator.Generate(3, 6);
-        level.Write(first, generator.GetTemplatePath(level));
-        generator.Generate(3, 6).Write(second, generator.GetTemplatePath(level));
+        level.Write(first);
+        generator.Generate(3, 6).Write(second);
         Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
         Assert.Equal(File.ReadAllBytes(Path.ChangeExtension(first, ".lgc")), File.ReadAllBytes(Path.ChangeExtension(second, ".lgc")));
     }
@@ -661,11 +649,6 @@ public class LevelGeneratorIntegrationTests
 
     private static void FindFaults(GeneratedLevel level, string name, ConcurrentBag<string> faults)
     {
-        if (level.Provenance.Values.Sum() != level.Map.Sprites.Count)
-        {
-            faults.Add($"{name}: provenance of {level.Provenance.Values.Sum()} sprites for {level.Map.Sprites.Count}");
-        }
-
         var analysis = level.Analysis;
         if (analysis is null)
         {
@@ -811,7 +794,7 @@ public class LevelGeneratorIntegrationTests
             .SelectMany(style => style.Item3
                 .Where(pair => pair.Value.Plan is not null)
                 .OrderBy(pair => pair.Key)
-                .Select(pair => (style.Item1, pair.Key.Seed, pair.Key.Level, pair.Value, style.Item2.Model, style.Item2.Objects)));
+                .Select(pair => (style.Item1, pair.Key.Seed, pair.Key.Level, pair.Value, GeneratedLevels.CampaignSources.Model, style.Item2.Objects)));
 
     private static bool WalksAround(ASToolkit.Generation.Geometry.FineLayout layout, IEnumerable<Cell> start, HashSet<Cell> end, Func<Cell, bool> avoided)
     {

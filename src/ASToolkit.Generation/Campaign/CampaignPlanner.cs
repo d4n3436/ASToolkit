@@ -1,7 +1,7 @@
 using ASToolkit.Formats;
 using ASToolkit.Generation.Buildings;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Survey;
 using ASToolkit.Core;
 
@@ -31,6 +31,8 @@ public sealed class CampaignPlanner
     private const int LabMinRooms = 19;
     private const int IntroLabMinRooms = 9;
     private const int IntroLabMaxRooms = 14;
+    private const int FirstWarehouseLevel = 6;
+    private const int CompactWarehouseLevels = 2;
 
     private static readonly float[] LabOpenCash = [5.58f, 1.34f, 1.08f, 2.14f];
     private static readonly float[] CashPerCloset = [2, 3, 2.75f, 3.27f];
@@ -48,9 +50,6 @@ public sealed class CampaignPlanner
         [LabWing.ServiceCorridor] = 266_000
     };
 
-    private const int FirstWarehouseLevel = 6;
-    private const int CompactWarehouseLevels = 2;
-
     private static readonly LevelStyle[] OpeningGates = [LevelStyle.LockedDoors, LevelStyle.LockedDoors, LevelStyle.Blackout];
 
     private static readonly ItemCategory[] SharedCategories = [ItemCategory.Health, ItemCategory.Armor, ItemCategory.Implant, ItemCategory.Bonus];
@@ -66,6 +65,43 @@ public sealed class CampaignPlanner
     private static ReadOnlySpan<int> WarehouseCash => [10, 0, 0, 0, 0];
 
     /// <summary>
+    /// Draws the brief of a level 1 alone from its candidates.
+    /// </summary>
+    /// <param name="rng">The random source.</param>
+    /// <param name="candidates">The level 1s to draw from.</param>
+    /// <returns>The brief of level 1.</returns>
+    public static LevelBrief PlanFirstLevel(Random rng, IReadOnlyList<DonorCandidate> candidates) => CreateFirstBrief(candidates[rng.Next(candidates.Count)], 0);
+
+    /// <summary>
+    /// Draws the briefs of an add-on that opens with a given level 1 and plays every second level of this campaign from level 3 on, each with the new
+    /// weapons of the level it skips, and paying at its end the end money and cash of the level skipped after it.
+    /// </summary>
+    /// <param name="rng">The random source of the campaign.</param>
+    /// <param name="first">The brief of the add-on's level 1.</param>
+    /// <param name="count">The number of levels of the add-on.</param>
+    /// <returns>The plan of the add-on.</returns>
+    public CampaignPlan PlanAddOn(Random rng, LevelBrief first, int count)
+    {
+        var campaign = Plan(rng).Levels;
+        var briefs = new List<LevelBrief> { first with { EndMoney = campaign[0].EndMoney + GetPay(campaign[1]) } };
+        for (int number = FirstIndoorLevel; number <= count; number++)
+        {
+            var skipped = campaign[2 * number - 3];
+            var brief = campaign[2 * number - 2];
+            briefs.Add(brief with
+            {
+                Number = number,
+                NewWeapons = skipped.NewWeapons.Concat(brief.NewWeapons).ToArray(),
+                EndMoney = number == count ? 0 : brief.EndMoney + GetPay(campaign[2 * number - 1])
+            });
+        }
+
+        return new CampaignPlan { Levels = briefs };
+
+        int GetPay(LevelBrief skipped) => skipped.EndMoney + skipped.Pickups.GetValueOrDefault(KnownObject.Money) * _model.CashValue;
+    }
+
+    /// <summary>
     /// Draws the briefs of a campaign, with threat and end money that never fall from one level to the next and weapons that come in price order.
     /// </summary>
     /// <param name="rng">The random source.</param>
@@ -74,18 +110,13 @@ public sealed class CampaignPlanner
     {
         int count = _model.LevelCount;
         var first = _model.FirstLevels[rng.Next(_model.FirstLevels.Count)];
-        var buildings = DrawBuildings(rng);
+        var buildings = DrawBuildings();
 
         var wallSets = buildings
-            .Select(ReferenceLevelSet.GetFloorSet)
+            .Select(building => building.FloorSet)
             .ToArray();
 
         var gates = DrawGates(rng, wallSets);
-        foreach (int level in Enumerable.Range(0, buildings.Length).Where(level => buildings[level] == Building.OfficeBlock))
-        {
-            gates[level] = LevelStyle.Blackout;
-        }
-
         var wings = DrawLabWings(rng, buildings, gates);
         float[] logHitPoints = DrawRising(rng, _model.HitPoints.Value, Enumerable.Range(FirstIndoorLevel, count - 1).ToDictionary(level => level, level => (float)level));
         float[] logEndMoney = DrawRising(rng, _model.EndMoney.Value, Enumerable.Range(1, count - 1).ToDictionary(level => level, level => MathF.Log(level)));
@@ -100,7 +131,7 @@ public sealed class CampaignPlanner
         {
             floors[level] = (int)MathF.Exp(DrawOnLine(rng, _model.FloorPixels.Value, level, wallSets[level]));
             rooms[level] = DrawRooms(rng, level, wallSets[level], floors[level]);
-            if (level == FirstIndoorLevel && _model.Style == GenerationStyle.Campaign)
+            if (level == FirstIndoorLevel)
             {
                 rooms[level] = Math.Min(rooms[level], FirstLevelMaxRooms);
             }
@@ -115,12 +146,9 @@ public sealed class CampaignPlanner
             float rates = floors[level] / PixelsPerRate;
             counts[level] = _model.PickupRates.ToDictionary(pair => pair.Key, pair => (int)MathF.Round(DrawRate(rng, pair.Value.Value, level) * rates));
             closets[level] = wallSets[level] == WallSet.Basement ? (int)MathF.Round(DrawRate(rng, _model.SecretClosets.Value, level) * rates) : 0;
-            if (_model.Style == GenerationStyle.Campaign)
-            {
-                counts[level][ItemCategory.Money] = wallSets[level] == WallSet.Basement
-                    ? (int)MathF.Round(closets[level] * CashPerCloset[rng.Next(CashPerCloset.Length)] + LabOpenCash[rng.Next(LabOpenCash.Length)] * rates)
-                    : WarehouseCash[rng.Next(WarehouseCash.Length)];
-            }
+            counts[level][ItemCategory.Money] = wallSets[level] == WallSet.Basement
+                ? (int)MathF.Round(closets[level] * CashPerCloset[rng.Next(CashPerCloset.Length)] + LabOpenCash[rng.Next(LabOpenCash.Length)] * rates)
+                : WarehouseCash[rng.Next(WarehouseCash.Length)];
 
             sites[level] = _model.DynamiteSites.TryGetValue(gates[level], out var siteRate)
                 ? Math.Min((int)MathF.Round(DrawRate(rng, siteRate.Value, level) * rates), _model.MaxDynamiteSites[gates[level]])
@@ -136,34 +164,10 @@ public sealed class CampaignPlanner
             .ToArray();
 
         var weaponLevels = DrawWeaponLevels(rng, endMoney, cash);
-        int lastWarehouse = Enumerable.Range(FirstIndoorLevel, count - 1).LastOrDefault(level => buildings[level] == Building.Warehouse);
         int firstMonsters = _model.Monsters.Select(kind => kind.FirstLevel).DefaultIfEmpty(0).Min();
         var briefs = new List<LevelBrief>
         {
-            new()
-            {
-                Level = 1,
-                Building = Building.Grounds,
-                WallSet = first.WallSet,
-                GateStyle = first.GateStyle,
-                IsIntro = false,
-                HitPoints = first.HitPoints,
-                SpawnedShare = 0,
-                FloorPixels = 0,
-                Rooms = 0,
-                SecretClosets = 0,
-                DynamiteSites = 0,
-                Arsenal = [],
-                NewWeapons = [],
-                Weapons = [],
-                Pickups = new Dictionary<KnownObject, int>(),
-                Monsters = new Dictionary<KnownObject, float>(),
-                NewMonsters = [],
-                Bosses = [],
-                EndMoney = endMoney[1],
-                MountedCannons = 0,
-                DonorLevel = first.Name
-            }
+            CreateFirstBrief(first, endMoney[1])
         };
 
         for (int level = FirstIndoorLevel; level <= count; level++)
@@ -192,12 +196,13 @@ public sealed class CampaignPlanner
             briefs.Add(new LevelBrief
             {
                 Level = level,
+                Number = level,
                 Building = buildings[level],
                 WallSet = wallSets[level],
                 GateStyle = gates[level],
                 IsIntro = IsIntro(level, gates[level]),
                 HitPoints = hitPoints,
-                SpawnedShare = _model.Style == GenerationStyle.Campaign && level == firstMonsters ? 0 : spawnedShares[level],
+                SpawnedShare = level == firstMonsters ? 0 : spawnedShares[level],
                 FloorPixels = floors[level],
                 Rooms = rooms[level],
                 SecretClosets = closets[level],
@@ -212,7 +217,7 @@ public sealed class CampaignPlanner
                 EndMoney = endMoney[level],
                 SecondWing = wings[level],
                 WarehouseKind = level < FirstWarehouseLevel + CompactWarehouseLevels ? WarehouseKind.Compact : WarehouseKind.Large,
-                MountedCannons = buildings[level] == Building.Warehouse && (_model.Style == GenerationStyle.Campaign ? level is CannonLevelMin or CannonLevelMax : level == lastWarehouse) ? 1 : 0,
+                MountedCannons = buildings[level] == Building.Warehouse && level is CannonLevelMin or CannonLevelMax ? 1 : 0,
                 DonorLevel = ChooseDonor(wallSets[level], gates[level], hitPoints).Name
             });
         }
@@ -220,58 +225,32 @@ public sealed class CampaignPlanner
         return new CampaignPlan { Levels = briefs };
     }
 
-    private Dictionary<KnownObject, float> GetMonsters(int level)
-    {
-        var line = _model.MonsterHitPoints.Value;
-        var kinds = _model.Monsters
-            .Where(kind => kind.FirstLevel <= level)
-            .ToArray();
-
-        float target = MathF.Exp(line.Evaluate(level));
-        float low = kinds.Select(kind => MathF.Log(Math.Max(1, kind.HitPoints))).DefaultIfEmpty(0).Min() - 3 * line.Spread;
-        float high = kinds.Select(kind => MathF.Log(Math.Max(1, kind.HitPoints))).DefaultIfEmpty(0).Max() + 3 * line.Spread;
-        for (int step = 0; step < CenterSteps; step++)
+    private static LevelBrief CreateFirstBrief(DonorCandidate first, int endMoney) =>
+        new LevelBrief
         {
-            float center = (low + high) / 2;
-            var weighed = Weigh(center);
-            if (weighed.Sum(pair => pair.Value * pair.Key.HitPoints) / Math.Max(1e-9f, weighed.Sum(pair => pair.Value)) < target)
-            {
-                low = center;
-            }
-            else
-            {
-                high = center;
-            }
-        }
-
-        var weights = Weigh((low + high) / 2).ToDictionary(pair => pair.Key.Id, pair => pair.Value);
-
-        float heaviest = weights.Values.DefaultIfEmpty(0).Max();
-        return weights
-            .Where(pair => pair.Value >= heaviest * MinMonsterWeight)
-            .ToDictionary(pair => pair.Key, pair => pair.Value / heaviest);
-
-        Dictionary<MonsterKind, float> Weigh(float center) => kinds.ToDictionary(kind => kind,
-            kind => MathF.Exp(-MathF.Pow(MathF.Log(Math.Max(1, kind.HitPoints)) - center, 2) / (2 * line.Spread * line.Spread)));
-    }
-
-    private KnownObject[] GetBosses(int level) => _model.Bosses
-        .Where(kind => kind.FirstLevel == level)
-        .Select(kind => kind.Id)
-        .ToArray();
-
-    private int DrawRooms(Random rng, int level, WallSet wallSet, int floorPixels)
-    {
-        float rate = DrawOnLine(rng, _model.Rooms.Value, level, wallSet);
-        if (_model.RoomRates.TryGetValue(wallSet, out var range))
-        {
-            rate = Math.Clamp(rate, range.Min, range.Max);
-        }
-
-        int rooms = (int)MathF.Round(floorPixels * MathF.Exp(rate) / PixelsPerRate);
-        int max = wallSet == WallSet.Basement ? LabMaxRooms : _model.MaxRooms.GetValueOrDefault(wallSet, rooms);
-        return Math.Clamp(rooms, MinRooms, Math.Max(MinRooms, max));
-    }
+            Level = 1,
+            Number = 1,
+            Building = Building.Grounds,
+            WallSet = first.WallSet,
+            GateStyle = first.GateStyle,
+            IsIntro = false,
+            HitPoints = first.HitPoints,
+            SpawnedShare = 0,
+            FloorPixels = 0,
+            Rooms = 0,
+            SecretClosets = 0,
+            DynamiteSites = 0,
+            Arsenal = [],
+            NewWeapons = [],
+            Weapons = [],
+            Pickups = new Dictionary<KnownObject, int>(),
+            Monsters = new Dictionary<KnownObject, float>(),
+            NewMonsters = [],
+            Bosses = [],
+            EndMoney = endMoney,
+            MountedCannons = 0,
+            DonorLevel = first.Name
+        };
 
     private static int SizeLab(int rooms, WallSet wallSet, bool isIntro, LevelStyle gate) => wallSet != WallSet.Basement ? rooms
         : isIntro ? Math.Clamp(rooms, IntroLabMinRooms, IntroLabMaxRooms)
@@ -332,61 +311,66 @@ public sealed class CampaignPlanner
             : [];
     }
 
-    // Builds the labs and warehouses of the campaign style at their fixed levels and, in add-on style, draws the share of each building around the fitted ones, hands the levels out along those shares and moves a level to a required building that drew none
-    private Building[] DrawBuildings(Random rng)
+    private Dictionary<KnownObject, float> GetMonsters(int level)
+    {
+        var line = _model.MonsterHitPoints.Value;
+        var kinds = _model.Monsters
+            .Where(kind => kind.FirstLevel <= level)
+            .ToArray();
+
+        float target = MathF.Exp(line.Evaluate(level));
+        float low = kinds.Select(kind => MathF.Log(Math.Max(1, kind.HitPoints))).DefaultIfEmpty(0).Min() - 3 * line.Spread;
+        float high = kinds.Select(kind => MathF.Log(Math.Max(1, kind.HitPoints))).DefaultIfEmpty(0).Max() + 3 * line.Spread;
+        for (int step = 0; step < CenterSteps; step++)
+        {
+            float center = (low + high) / 2;
+            var weighed = Weigh(center);
+            if (weighed.Sum(pair => pair.Value * pair.Key.HitPoints) / Math.Max(1e-9f, weighed.Sum(pair => pair.Value)) < target)
+            {
+                low = center;
+            }
+            else
+            {
+                high = center;
+            }
+        }
+
+        var weights = Weigh((low + high) / 2).ToDictionary(pair => pair.Key.Id, pair => pair.Value);
+
+        float heaviest = weights.Values.DefaultIfEmpty(0).Max();
+        return weights
+            .Where(pair => pair.Value >= heaviest * MinMonsterWeight)
+            .ToDictionary(pair => pair.Key, pair => pair.Value / heaviest);
+
+        Dictionary<MonsterKind, float> Weigh(float center) => kinds.ToDictionary(kind => kind,
+            kind => MathF.Exp(-MathF.Pow(MathF.Log(Math.Max(1, kind.HitPoints)) - center, 2) / (2 * line.Spread * line.Spread)));
+    }
+
+    private KnownObject[] GetBosses(int level) => _model.Bosses
+        .Where(kind => kind.FirstLevel == level)
+        .Select(kind => kind.Id)
+        .ToArray();
+
+    private int DrawRooms(Random rng, int level, WallSet wallSet, int floorPixels)
+    {
+        float rate = DrawOnLine(rng, _model.Rooms.Value, level, wallSet);
+        if (_model.RoomRates.TryGetValue(wallSet, out var range))
+        {
+            rate = Math.Clamp(rate, range.Min, range.Max);
+        }
+
+        int rooms = (int)MathF.Round(floorPixels * MathF.Exp(rate) / PixelsPerRate);
+        int max = wallSet == WallSet.Basement ? LabMaxRooms : _model.MaxRooms.GetValueOrDefault(wallSet, rooms);
+        return Math.Clamp(rooms, MinRooms, Math.Max(MinRooms, max));
+    }
+
+    private Building[] DrawBuildings()
     {
         var buildings = new Building[_model.LevelCount + 1];
         buildings[1] = Building.Grounds;
-        if (_model.Style == GenerationStyle.Campaign)
+        for (int number = FirstIndoorLevel; number <= _model.LevelCount; number++)
         {
-            for (int number = FirstIndoorLevel; number <= _model.LevelCount; number++)
-            {
-                buildings[number] = number < FirstWarehouseLevel ? Building.UndergroundLab : Building.Warehouse;
-            }
-
-            return buildings;
-        }
-
-        var shares = _model.Buildings.Value;
-
-        float[] drawn = shares
-            .Select(share => rng.NextGamma(share.Samples))
-            .ToArray();
-
-        float total = drawn.Sum();
-        float offset = rng.NextSingle();
-        int indoor = _model.LevelCount - 1;
-        int[] counts = new int[shares.Count];
-        int i = 0;
-        float reach = drawn[0] / total;
-        for (int step = 0; step < indoor; step++)
-        {
-            float point = (step + offset) / indoor;
-            while (point >= reach && i < shares.Count - 1)
-            {
-                i++;
-                reach += drawn[i] / total;
-            }
-
-            counts[i]++;
-        }
-
-        for (int required = 0; required < shares.Count; required++)
-        {
-            if (shares[required].IsRequired && counts[required] == 0)
-            {
-                counts[Array.IndexOf(counts, counts.Max())]--;
-                counts[required]++;
-            }
-        }
-
-        int level = FirstIndoorLevel;
-        for (int share = 0; share < shares.Count; share++)
-        {
-            for (int count = 0; count < counts[share]; count++)
-            {
-                buildings[level++] = shares[share].Building;
-            }
+            buildings[number] = number < FirstWarehouseLevel ? Building.UndergroundLab : Building.Warehouse;
         }
 
         return buildings;
@@ -396,7 +380,7 @@ public sealed class CampaignPlanner
     private LevelStyle[] DrawGates(Random rng, WallSet[] wallSets)
     {
         var gates = new LevelStyle[wallSets.Length];
-        bool isOpening = _model.Style == GenerationStyle.Campaign && wallSets.Skip(FirstIndoorLevel).Take(OpeningGates.Length).All(wallSet => wallSet == WallSet.Basement);
+        bool isOpening = wallSets.Length >= FirstIndoorLevel + OpeningGates.Length && wallSets.Skip(FirstIndoorLevel).Take(OpeningGates.Length).All(wallSet => wallSet == WallSet.Basement);
         int past = isOpening ? FirstIndoorLevel + OpeningGates.Length : FirstIndoorLevel;
         if (isOpening)
         {

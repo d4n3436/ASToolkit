@@ -8,6 +8,7 @@ internal sealed partial class CityBuilder
     {
         Size = new(4000, 3000),
         MaxSize = new(4000, 3000),
+        Ambient = default,
         ShortSide = (6, 8),
         NotchCountShares = [7, 7, 4],
         Finishes = [new(BasementWallSlash, BasementWallBack, BasementBeam, SmallDoorWall, DoubleDoorWall, MilitaryBaseFloor, 2, BreakableWall, Windows, WoodenDoor)],

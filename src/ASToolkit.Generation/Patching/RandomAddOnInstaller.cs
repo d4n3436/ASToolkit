@@ -1,6 +1,6 @@
 using System.Text;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Formats;
 
@@ -73,7 +73,7 @@ public static class RandomAddOnInstaller
             var generated = levels.FirstOrDefault(l => l.Number == number);
             if (generated is not null)
             {
-                generated.Level.Write(target, generated.TemplatePath);
+                generated.Level.Write(target);
                 File.WriteAllText(GetBriefingPath(gameFolder, number), FormatBriefing(number, seed, generated.Level.Building), GameTextEncoding.Cyrillic);
             }
             else
@@ -200,11 +200,6 @@ public static class RandomAddOnInstaller
     {
         Building.UndergroundLab => "underground lab",
         Building.Warehouse => "warehouse",
-        Building.Prison => "prison",
-        Building.OfficeBlock => "office block",
-        Building.ConferenceBuilding => "conference building",
-        Building.School => "school",
-        Building.TrainingComplex => "training complex",
         _ => "outskirts"
     };
 

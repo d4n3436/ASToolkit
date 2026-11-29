@@ -2,7 +2,7 @@ using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Survey;
 using Xunit;
 
@@ -89,7 +89,7 @@ public class CampaignPlannerTests
             Assert.Equal(buildings.Order(), buildings);
             Assert.Contains(Building.UndergroundLab, levels.Select(brief => brief.Building));
             Assert.Contains(Building.Warehouse, levels.Select(brief => brief.Building));
-            Assert.All(levels, brief => Assert.Equal(ReferenceLevelSet.GetFloorSet(brief.Building), brief.WallSet));
+            Assert.All(levels, brief => Assert.Equal(brief.Building.FloorSet, brief.WallSet));
 
             Assert.Equal([LevelStyle.LockedDoors, LevelStyle.LockedDoors, LevelStyle.Blackout], levels.Skip(1).Take(3).Select(brief => brief.GateStyle));
             Assert.All(levels.Skip(1).Take(3), brief => Assert.Equal(Building.UndergroundLab, brief.Building));
@@ -161,17 +161,6 @@ public class CampaignPlannerTests
     }
 
     [Fact]
-    public void PlanAddOn_Seeds_StandAMountedCannonOnTheLastWarehouseLevelOnly()
-    {
-        var planner = new CampaignPlanner(CreateModel(GenerationStyle.AddOn));
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
-        {
-            int last = levels.Where(brief => brief.Building == Building.Warehouse).Select(brief => brief.Level).DefaultIfEmpty(0).Max();
-            Assert.All(levels, brief => Assert.Equal(brief.Level == last ? 1 : 0, brief.MountedCannons));
-        }
-    }
-
-    [Fact]
     public void Plan_Seeds_StandMountedCannonsOnWarehouseLevelsSevenAndEightOnly()
     {
         var planner = new CampaignPlanner(CreateModel());
@@ -204,12 +193,9 @@ public class CampaignPlannerTests
 
     private static FittedValue<LinearFit> Line(float intercept, float slope, float spread) => new(new LinearFit(intercept, slope, spread), 9, IsBackedOff: false);
 
-    private static CampaignModel CreateModel() => CreateModel(GenerationStyle.Campaign);
-
-    private static CampaignModel CreateModel(GenerationStyle style) => new()
+    private static CampaignModel CreateModel() => new()
     {
-        Style = style,
-        LevelCount = style.LevelCount,
+        LevelCount = GenerationStyle.Campaign.LevelCount,
         CashValue = 50,
         HitPoints = Line(-9.91f, 0.8f, 0.39f),
         HitPointDensities = new ValueRange<float>(-8.48f, -2.22f),

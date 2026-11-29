@@ -25,9 +25,9 @@ public sealed class GeneratedLevel
     public required MapResourceBuilder Map { get; init; }
 
     /// <summary>
-    /// Gets or sets the original map, relative to the Maps folder, that the level is written over.
+    /// Gets or sets the original map, relative to the Maps folder, whose measures the level's brief takes and whose name the level's analysis carries.
     /// </summary>
-    public required string Template { get; set; }
+    public required string DonorLevel { get; set; }
 
     /// <summary>
     /// Gets the kind of building the generated level is.
@@ -80,23 +80,12 @@ public sealed class GeneratedLevel
     public LevelScriptSummary? ScriptSummary { get; set; }
 
     /// <summary>
-    /// Gets the number of sprites of the level from each source.
-    /// </summary>
-    public required IReadOnlyDictionary<SpriteSource, int> Provenance { get; init; }
-
-    /// <summary>
-    /// Gets the counts of the fallbacks and built parts of the building and doors stages.
-    /// </summary>
-    public required IReadOnlyDictionary<string, int> LayoutCounts { get; init; }
-
-    /// <summary>
-    /// Writes the map and its script next to it, and takes the other map chunks from the template map.
+    /// Writes the map and its script next to it.
     /// </summary>
     /// <param name="mapPath">The path of the map file to write.</param>
-    /// <param name="templatePath">The path of the template map.</param>
-    public void Write(string mapPath, string templatePath)
+    public void Write(string mapPath)
     {
-        Map.Write(mapPath, templatePath);
+        File.WriteAllBytes(mapPath, Map.ToBytes());
         LevelScriptWriter.Write(Path.ChangeExtension(mapPath, ".lgc"), Script);
     }
 }

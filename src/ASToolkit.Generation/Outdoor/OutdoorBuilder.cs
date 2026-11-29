@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Numerics;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Core;
 using ASToolkit.Formats;
@@ -422,10 +422,10 @@ internal abstract class OutdoorBuilder : LevelBuilder
     protected BuiltLevel FinishLevel(PointF start, KnownObject legs, LevelScript script)
     {
         var world = _lattice.ToWorld(start.X, start.Y);
-        _map.Add(legs, world.X, world.Y, 0, _template.StartDirection, source: SpriteSource.Model);
-        var map = _map.ToMap(new Vector2(Math.Clamp(world.X - ScreenSize.Width / 2, 0, _size.Width - ScreenSize.Width), Math.Clamp(world.Y - ScreenSize.Height / 2, 0, _size.Height - ScreenSize.Height)));
+        _map.Add(legs, world.X, world.Y, 0, _template.StartDirection);
+        var map = _map.ToMap(new Vector2(Math.Clamp(world.X - ScreenSize.Width / 2, 0, _size.Width - ScreenSize.Width), Math.Clamp(world.Y - ScreenSize.Height / 2, 0, _size.Height - ScreenSize.Height)), _template.Ambient);
         map.Size = _size;
-        return new BuiltLevel(map, script, _map.GetProvenance());
+        return new BuiltLevel(map, script);
     }
 
     private static IEnumerable<PointF> GetRoofSpots(UnitRect rect, float step, float inset, float back)

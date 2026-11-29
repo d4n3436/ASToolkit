@@ -1,5 +1,5 @@
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
 using ASToolkit.Generation.Content;
@@ -11,9 +11,9 @@ namespace ASToolkit.Generation.Indoor;
 
 internal sealed class WarehouseLevelBuilder : IndoorLevelBuilder
 {
-    public WarehouseLevelBuilder(ArmyTable armies, StyleModel model, ObjectTable objects, LevelBrief brief, string template, IReadOnlyList<string> musicLines, Random layoutRng,
+    public WarehouseLevelBuilder(ArmyTable armies, StyleModel model, ObjectTable objects, LevelBrief brief, Random layoutRng,
         Random budgetRng, Random contentRng, Random roofRng, Random fightRng)
-        : base(armies, model, objects, brief, template, musicLines, layoutRng, budgetRng, contentRng, roofRng, fightRng)
+        : base(armies, model, objects, brief, layoutRng, budgetRng, contentRng, roofRng, fightRng)
     {
     }
 

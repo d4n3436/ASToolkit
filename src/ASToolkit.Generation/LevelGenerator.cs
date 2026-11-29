@@ -1,11 +1,10 @@
-using System.Collections.Concurrent;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
 using ASToolkit.Generation.Indoor;
 using ASToolkit.Generation.Outdoor;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Routes;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Analysis.Survey;
@@ -13,7 +12,7 @@ using ASToolkit.Analysis.Survey;
 namespace ASToolkit.Generation;
 
 /// <summary>
-/// Provides the generation of campaign levels 2 to 10.
+/// Provides the generation of campaign and add-on levels.
 /// </summary>
 public sealed class LevelGenerator
 {
@@ -26,35 +25,35 @@ public sealed class LevelGenerator
     private const int FightSalt = 401;
     private const int MaxBreakerRetries = 20;
 
-    private static readonly string[] AddOnLevels =
-    [
-        "ADDON/Level_01.map", "ADDON/Level_02.map", "ADDON/Level_03.map", "ADDON/Level_04.map", "ADDON/Level_05.map",
-        "ADDON2/Level_01.map", "ADDON2/Level_02.map", "ADDON2/Level_03.map", "ADDON2/Level_04.map", "ADDON2/Level_05.map"
-    ];
-
     private readonly StyleModel _model;
     private readonly CampaignPlanner _planner;
     private readonly string _gameFolder;
     private readonly ObjectTable _objects;
-    private readonly ReferenceLevelSet _references;
-    private readonly ArmyTable _armies;
-    private readonly ConcurrentDictionary<string, Lazy<OriginalLevel>> _originals = new();
+    private readonly ArmyTable _armies = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LevelGenerator"/> class.
     /// </summary>
     /// <param name="gameFolder">The game folder.</param>
     /// <param name="objects">The game objects.</param>
-    /// <param name="references">The original levels the generator takes its reference data from.</param>
+    /// <param name="style">The generation style.</param>
+    public LevelGenerator(string gameFolder, ObjectTable objects, GenerationStyle style)
+        : this(gameFolder, objects, StyleModel.Create(style, objects))
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LevelGenerator"/> class that follows a given style model.
+    /// </summary>
+    /// <param name="gameFolder">The game folder.</param>
+    /// <param name="objects">The game objects.</param>
     /// <param name="model">The style model the generator follows.</param>
-    public LevelGenerator(string gameFolder, ObjectTable objects, ReferenceLevelSet references, StyleModel model)
+    public LevelGenerator(string gameFolder, ObjectTable objects, StyleModel model)
     {
         _model = model;
         _planner = new CampaignPlanner(model.Campaign);
         _gameFolder = gameFolder;
         _objects = objects;
-        _references = references;
-        _armies = ArmyTable.Load(references, ReferenceLevelSet.CampaignLevels.Select(ReferenceLevelSet.GetCampaignName).Concat(AddOnLevels));
     }
 
     /// <summary>
@@ -66,7 +65,7 @@ public sealed class LevelGenerator
     public GeneratedLevel Generate(int seed, int level)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, _model.Campaign.LevelCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, _model.Style.LevelCount);
         var generated = Generate(seed, Plan(seed).Levels[level - 1]);
         generated.AddOnNumber = _model.Style == GenerationStyle.AddOn ? level : null;
         return generated;
@@ -77,14 +76,13 @@ public sealed class LevelGenerator
     /// </summary>
     /// <param name="seed">The seed of the campaign.</param>
     /// <returns>The plan of the campaign.</returns>
-    public CampaignPlan Plan(int seed) => _planner.Plan(new Random(unchecked(seed * SeedPrime + CampaignSalt)));
-
-    /// <summary>
-    /// Returns the original map a generated level takes its other chunks from.
-    /// </summary>
-    /// <param name="level">The generated level.</param>
-    /// <returns>The path of the template map.</returns>
-    public string GetTemplatePath(GeneratedLevel level) => Path.Combine(_gameFolder, "Maps", level.Template);
+    public CampaignPlan Plan(int seed)
+    {
+        int planSeed = unchecked(seed * SeedPrime + CampaignSalt);
+        return _model.Style == GenerationStyle.Campaign
+            ? _planner.Plan(new Random(planSeed))
+            : _planner.PlanAddOn(new Random(planSeed), CampaignPlanner.PlanFirstLevel(new Random(planSeed), _model.FirstLevels), _model.Style.LevelCount);
+    }
 
     /// <summary>
     /// Surveys a generated level as it is written.
@@ -108,6 +106,8 @@ public sealed class LevelGenerator
 
     private static int GetLayoutSeed(int seed, int level, int layoutIndex) => seed * 100_000 + level * 100 + layoutIndex;
 
+    private static MapResourceBuilder ReadMap(GeneratedLevel level) => MapResourceBuilder.Parse(level.Map.ToBytes());
+
     // Builds the level on the first layout whose objectives the tour reaches without secret walls or forced gates, and otherwise on the layout that misses the fewest
     private GeneratedLevel Generate(int seed, LevelBrief brief)
     {
@@ -129,26 +129,13 @@ public sealed class LevelGenerator
         return best!;
     }
 
-    // Write a level over its donor, or in add-on style over add-on 1's level of its number
-    private string GetTemplateName(LevelBrief brief) => _model.Style == GenerationStyle.AddOn ? $"ADDON/{ReferenceLevelSet.GetCampaignName(brief.Level)}" : brief.DonorLevel;
-
-    private OriginalLevel GetOriginal(string name) => _originals.GetOrAdd(name, key => new Lazy<OriginalLevel>(() => LoadOriginal(key))).Value;
-
-    private OriginalLevel LoadOriginal(string name)
-    {
-        return new OriginalLevel(File.ReadAllBytes(Path.Combine(_gameFolder, "Maps", name)),
-            LevelScriptWriter.ReadMusicLines(Path.Combine(_gameFolder, "Maps", Path.ChangeExtension(name, ".lgc"))));
-    }
-
     private GeneratedLevel Analyze(GeneratedLevel level)
     {
         var map = ReadMap(level);
         level.ScriptSummary = LevelScriptReader.Parse(LevelScriptWriter.Format(level.Script), _gameFolder, _objects.ScriptVersion);
-        level.Analysis = RouteAnalyzer.Analyze(level.Template, map, level.ScriptSummary, _objects);
+        level.Analysis = RouteAnalyzer.Analyze(level.DonorLevel, map, level.ScriptSummary, _objects);
         return level;
     }
-
-    private MapResourceBuilder ReadMap(GeneratedLevel level) => MapResourceBuilder.Parse(level.Map.ToBytes(GetOriginal(level.Template).Template));
 
     // Draw the layout and structure from the layout seed, and the budget, the decor and content and the roof from streams of their own
     private GeneratedLevel Build(int layoutSeed, LevelBrief brief) =>
@@ -162,13 +149,11 @@ public sealed class LevelGenerator
             return BuildOutdoor(layoutRng, brief);
         }
 
-        string template = GetTemplateName(brief);
-        var musicLines = GetOriginal(template).MusicLines;
         for (int retries = 0; ; retries++)
         {
             IndoorLevelBuilder builder = brief.WallSet == WallSet.Basement
-                ? new LabLevelBuilder(_armies, _model, _objects, brief, template, musicLines, layoutRng, budgetRng, contentRng, roofRng, fightRng)
-                : new WarehouseLevelBuilder(_armies, _model, _objects, brief, template, musicLines, layoutRng, budgetRng, contentRng, roofRng, fightRng);
+                ? new LabLevelBuilder(_armies, _model, _objects, brief, layoutRng, budgetRng, contentRng, roofRng, fightRng)
+                : new WarehouseLevelBuilder(_armies, _model, _objects, brief, layoutRng, budgetRng, contentRng, roofRng, fightRng);
             var level = builder.Build(retries < MaxBreakerRetries);
             if (level is not null)
             {
@@ -181,11 +166,9 @@ public sealed class LevelGenerator
                     Layout = level.Layout,
                     Budget = level.Budget,
                     Fights = level.Fights,
-                    Template = template,
+                    DonorLevel = brief.DonorLevel,
                     Building = brief.Building,
-                    WallSet = brief.WallSet,
-                    Provenance = level.Provenance,
-                    LayoutCounts = level.LayoutCounts
+                    WallSet = brief.WallSet
                 };
             }
         }
@@ -194,23 +177,18 @@ public sealed class LevelGenerator
     private GeneratedLevel BuildOutdoor(Random rng, LevelBrief brief)
     {
         string name = brief.DonorLevel;
-        var music = LevelScriptWriter.ReadMusicLines(Path.Combine(_gameFolder, "Maps", Path.ChangeExtension(name, ".lgc")));
         var level = name.StartsWith("ADDON2/", StringComparison.Ordinal)
-            ? new CityBuilder(rng, CityBuilder.CityTemplate, _armies, _objects, _model).Build(music)
+            ? new CityBuilder(rng, CityBuilder.CityTemplate, _armies, _objects, _model).Build()
             : new OutdoorTemplateBuilder(rng, name.StartsWith("ADDON/", StringComparison.Ordinal) ? OutdoorTemplateBuilder.CompoundTemplate : OutdoorTemplateBuilder.CampaignTemplate, _armies, _objects, _model)
-                .Build(music);
+                .Build();
         return new GeneratedLevel
         {
             Level = 1,
             Map = level.Map,
-            Template = name,
+            DonorLevel = name,
             Building = Building.Grounds,
             WallSet = WallSet.Outdoor,
-            Script = level.Script,
-            Provenance = level.Provenance,
-            LayoutCounts = new Dictionary<string, int>()
+            Script = level.Script
         };
     }
-
-    private sealed record OriginalLevel(byte[] Template, IReadOnlyList<string> MusicLines);
 }

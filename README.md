@@ -38,8 +38,8 @@ Run a command with `--help` to see its options.
 
 The generator draws a whole campaign at random, builds each level as a building laid out phase by phase, and fills it along the route the player takes. A phase is the part of the building the player can reach before the next gate opens.
 
-1. **Campaign:** It draws the whole campaign first, from curves fitted to the original campaigns, giving each level its wall set (basement or concrete walls), gate, monster hit points, weapons, pickups and end-of-level money.
-2. **Building:** It lays out the level's building with the grammar for its building type. Labs are a hub of office pods with a second wing behind the gate, campaign warehouses follow the layout of the original level with the same number, and office blocks are one packed floor. The doors and locks follow the building's phases.
+1. **Campaign:** It draws the whole campaign first, giving each level its wall set (basement or concrete walls), gate, monster hit points, weapons, pickups and end-of-level money.
+2. **Building:** It lays out the level's building with the grammar for its building type. Labs are a hub of office pods with a second wing behind the gate, and warehouses follow the layout of the original level with the same number. The doors and locks follow the building's phases.
 3. **Structure:** Walls, doors and floors are built around the layout in the look of the original basement and concrete levels, and a roof hides everything outside the walkable floor.
 4. **Content:** Monsters, bosses, items, ammo and dynamite are placed along the route to the hit points and pickups the campaign gives the level, with difficulty rising as the level goes on. Fights, furniture, pickups and gore are spread and arranged the way the originals spread and arrange them.
 5. **Read back:** Each finished level is read back with the route analysis that measures the original levels. When its route can't reach every objective, the generator lays the level out again, up to 8 times.
@@ -49,7 +49,7 @@ The generator draws a whole campaign at random, builds each level as a building 
 `generate` writes the levels into the game as a new add-on and adds a button for it to the play menu. Both styles install as the RANDOM add-on.
 
 - **Campaign style** has ten levels, like the main campaign.
-- **Add-on style** (`--addon-style`) has five levels, shorter and harder like the official add-ons.
+- **Add-on style** (`--addon-style`) has five levels; a fenced compound or a city, then two labs and two warehouses.
 
 `--seed` picks the campaign, with the hit points of its monsters, its weapons, pickups and end-of-level money, and the same seed always gives the same campaign. In campaign style, `--first` and `--last` choose which of the ten levels are generated, and the others are copies of the campaign's levels. `restore` returns the game to its original state.
 
@@ -74,15 +74,14 @@ src/ASToolkit.Engine     Port of the Alien Shooter engine
   Resources/             The sprite catalog and the geometry read from sprite files
   State/                 Screen effect states and the 16-bit color layout
 src/ASToolkit.Audio      Sound and music playback for the engine, mixed in software and played through SDL3
-src/ASToolkit.Analysis   Route analysis and the models of the original levels
+src/ASToolkit.Analysis   Route analysis and the level loader
   Scripting/             Level scripts and the common table
   Levels/                Cells, walls and objects of a level, shared by analysis and generation
   Routes/                Route analysis
   Survey/                Surveys of levels into places, connections and gates
-  Design/                Design measures of furniture, pickups, walls and pacing
-  Reference/             Models fitted to the original levels and campaigns
   Rooms/                 The room atlas built from the original levels
 src/ASToolkit.Generation The level generator and patchers
+  Style/                 The style models and their data
   Patching/              The RANDOM add-on installer and the play menu patch
   Widescreen/            The widescreen patch
 src/ASToolkit.Bot        The bot player, navigation, campaign play, replay capture and results

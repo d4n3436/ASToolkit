@@ -8,27 +8,15 @@ namespace ASToolkit.Generation.Output;
 public static class LevelScriptWriter
 {
     /// <summary>
-    /// Returns the music definitions of an original script, or the first campaign tracks if the script doesn't define any.
+    /// Returns the music definitions of a level, the tracks its fight music alternates between.
     /// </summary>
-    /// <param name="originalScriptPath">The path of the original script.</param>
+    /// <param name="level">The number the level is played as, from 1.</param>
+    /// <param name="city">Whether the level is a city.</param>
     /// <returns>The music definition lines.</returns>
-    public static IReadOnlyList<string> ReadMusicLines(string originalScriptPath)
+    public static IReadOnlyList<string> GetMusicLines(int level, bool city)
     {
-        if (File.Exists(originalScriptPath))
-        {
-            string[] lines = GameTextEncoding.Cyrillic.GetString(File.ReadAllBytes(originalScriptPath))
-                .Split('\n')
-                .Select(l => l.TrimEnd('\r'))
-                .Where(l => l.StartsWith("#define MUSIC", StringComparison.Ordinal))
-                .ToArray();
-            
-            if (lines.Length > 0)
-            {
-                return lines;
-            }
-        }
-
-        return ["#define MUSIC0 \"music\\\\mus01.ogg\"", "#define MUSIC1 \"music\\\\mus02.ogg\""];
+        string[] tracks = city ? ["mus03", "mus02"] : level > 1 && level % 2 == 1 ? ["mus02", "mus01"] : ["mus01", "mus02"];
+        return tracks.Select((track, index) => $"#define MUSIC{index} \"music\\\\{track}.ogg\"").ToArray();
     }
 
     /// <summary>

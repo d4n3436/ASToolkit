@@ -9,6 +9,7 @@ internal sealed partial class OutdoorTemplateBuilder
     {
         Size = new(2000, 2000),
         MaxSize = new(2000, 2000),
+        Ambient = new(0x00495967, 0),
         BuildingCount = (2, 3),
         LongSide = (7, 12),
         ShortSide = (6, 8),

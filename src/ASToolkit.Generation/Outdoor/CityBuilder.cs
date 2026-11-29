@@ -1,6 +1,6 @@
 using System.Drawing;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Core;
 using ASToolkit.Formats;
@@ -55,18 +55,16 @@ internal sealed partial class CityBuilder : OutdoorBuilder
 
     private PointF Middle => _lattice.ToLattice(_size.Width / 2, _size.Height / 2) is var (u, v) ? new PointF(u, v) : default;
 
-    public BuiltLevel Build(IReadOnlyList<string> musicLines)
+    public BuiltLevel Build()
     {
         _streets.UnionWith(GetMapCells());
         DrawBlocks().ForEach(FillBlock);
         _streets.ExceptWith(_interiors);
         _streets.ExceptWith(_yards.SelectMany(yard => GetCells(yard.Rect)));
-        _map.Source = SpriteSource.Layout;
         _buildings.ForEach(LayBuilding);
         _curbs.ForEach(LayBuilding);
         LayFence();
         LayStreetSide();
-        _map.Source = SpriteSource.Model;
         var corner = new PointF(_rng.Next(2) * _size.Width, _rng.Next(2) * _size.Height);
         var start = _uStreets
             .SelectMany(u => _vStreets.Select(v => new PointF((u.Min + u.Max) / 2f, (v.Min + v.Max) / 2f)))
@@ -76,11 +74,10 @@ internal sealed partial class CityBuilder : OutdoorBuilder
 
         _reserved.UnionWith(GetSquare(ToCell(start), StartClearance));
         LayScenes(start);
-        _map.Source = SpriteSource.Layout;
         LayTiles(KnownObject.Earth, 2 * StepX, StepY, 0);
         LayTiles(KnownObject.Grass, GrassStep, GrassRowStep, 1, (x, y) => IsGrass(x, y) && IsGrass(x - GrassStep / 2, y) && IsGrass(x + GrassStep / 2, y));
         LayGrassClumps(IsGrass);
-        return FinishLevel(start, KnownObject.FemalePlayerLegs, new LevelScript { MusicLines = musicLines, DoorsOpen = false });
+        return FinishLevel(start, KnownObject.FemalePlayerLegs, new LevelScript { MusicLines = LevelScriptWriter.GetMusicLines(1, city: true), DoorsOpen = false });
         bool IsGrass(float x, float y) => _grass.Contains(_lattice.GetCell(x, y));
     }
 

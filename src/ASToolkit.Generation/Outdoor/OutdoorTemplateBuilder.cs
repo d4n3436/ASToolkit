@@ -1,6 +1,6 @@
 using System.Drawing;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Core;
 using ASToolkit.Formats;
@@ -50,22 +50,19 @@ internal sealed partial class OutdoorTemplateBuilder : OutdoorBuilder
 
     private int TightCells => (int)MathF.Ceiling(_template.TightGap);
 
-    public BuiltLevel Build(IReadOnlyList<string> musicLines)
+    public BuiltLevel Build()
     {
         DrawYard();
         PlaceBuildings();
-        _map.Source = SpriteSource.Layout;
         LayFence();
         _buildings.ForEach(LayBuilding);
-        _map.Source = SpriteSource.Model;
         LayScenes();
-        _map.Source = SpriteSource.Layout;
         DrawGrassBands();
         LayTiles(KnownObject.Grass, GrassTileStep, GrassRowStep, 0);
         LayGrassClumps((x, y) => _lattice.GetCell(x, y) is var cell && !_interiors.Contains(cell) && (_yard.Contains(cell) ? _grass.Contains(cell) : !IsOnRoad(new PointF(x, y))));
         var exit = _buildings[^1];
         var trigger = _lattice.ToWorld(exit.Breach!.Value.A + exit.Shift, exit.Breach.Value.B - 0.75f);
-        return FinishLevel(_start, KnownObject.PlayerLegs, new LevelScript { MusicLines = musicLines, DoorsOpen = false, Exit = new TriggerArea(Point.Truncate(trigger), _template.ExitRadius) });
+        return FinishLevel(_start, KnownObject.PlayerLegs, new LevelScript { MusicLines = LevelScriptWriter.GetMusicLines(1, city: false), DoorsOpen = false, Exit = new TriggerArea(Point.Truncate(trigger), _template.ExitRadius) });
     }
 
     protected override bool CanPieceStand(Cell cell, KnownObject id, bool isRemains) =>

@@ -11,6 +11,8 @@ internal sealed record OutdoorTemplate
 
     public required SizeF MaxSize { get; init; }
 
+    public required Gamma Ambient { get; init; }
+
     public required ValueRange<int> BuildingCount { get; init; }
 
     public required ValueRange<int> LongSide { get; init; }

@@ -11,9 +11,14 @@ namespace ASToolkit.Generation.Campaign;
 public sealed record LevelBrief
 {
     /// <summary>
-    /// Gets the number of the level in its campaign, from 1.
+    /// Gets the number of the campaign level the brief is drawn for, from 1.
     /// </summary>
     public required int Level { get; init; }
+
+    /// <summary>
+    /// Gets the number the level is played as in its campaign or add-on, from 1.
+    /// </summary>
+    public required int Number { get; init; }
 
     /// <summary>
     /// Gets the kind of building the level is.

@@ -11,7 +11,7 @@ using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Mission;
 using ASToolkit.Generation.Output;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Survey;
 
 namespace ASToolkit.Generation.Indoor;
@@ -28,19 +28,15 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
     private const float LaneStep = 40;
     private static readonly Gamma DarkAmbient = new(0x00C0C0C0, 0);
     private readonly LevelBrief _brief;
-    private readonly string _template;
-    private readonly IReadOnlyList<string> _musicLines;
     private readonly Random _budgetRng;
     private readonly Random _roofRng;
     private readonly Random _fightRng;
 
-    protected IndoorLevelBuilder(ArmyTable armies, StyleModel model, ObjectTable objects, LevelBrief brief, string template, IReadOnlyList<string> musicLines, Random layoutRng,
+    protected IndoorLevelBuilder(ArmyTable armies, StyleModel model, ObjectTable objects, LevelBrief brief, Random layoutRng,
         Random budgetRng, Random contentRng, Random roofRng, Random fightRng)
         : base(armies, objects, model)
     {
         _brief = brief;
-        _template = template;
-        _musicLines = musicLines;
         _layoutRng = layoutRng;
         _budgetRng = budgetRng;
         _contentRng = contentRng;
@@ -55,7 +51,7 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
         int dynamiteSites = _brief.DynamiteSites;
         var encounterModel = _model.Encounters;
         int spawnClosets = wallSet == WallSet.Basement && _brief.SpawnedShare > 0 ? (int)MathF.Round(_brief.Rooms * encounterModel.ClosetsPerRoom.Value) : 0;
-        var builder = new BuildingBuilder(_layoutRng, _model.Footprints);
+        var builder = new BuildingBuilder(_layoutRng);
         var building = builder.Build(new BuildingRequest
         {
             Building = _brief.Building,
@@ -66,7 +62,6 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
             FloorPixels = _brief.FloorPixels,
             WarehouseKind = _brief.WarehouseKind,
             MountedCannons = _brief.MountedCannons,
-            Style = _model.Style,
             IsIntro = _brief.IsIntro,
             HasSites = dynamiteSites > 0,
             SecretClosets = wallSet == WallSet.Basement ? _brief.SecretClosets : 0,
@@ -78,11 +73,7 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
         var mission = MissionWriter.Write(doors);
         var plan = new PlanWriter(wallSet, _layoutRng).Write(building, mission);
         var budget = new BudgetPlanner(_model.Encounters).Plan(_budgetRng, _brief, dynamiteSites, plan.Regions.Sum(region => region.Units.Count) * settings.UnitPixels);
-        var fights = new FightPlanner(encounterModel, FightRule.For(_model.Style), _objects, plan, _brief, _fightRng).Plan(budget.TargetHitPoints);
-        var layoutCounts = builder.Counts
-            .Concat(doors.Faults.Select(pair => KeyValuePair.Create(pair.Key.ToString(), pair.Value)))
-            .ToDictionary();
-
+        var fights = new FightPlanner(encounterModel, FightRule.Campaign, _objects, plan, _brief, _fightRng).Plan(budget.TargetHitPoints);
         var layout = FineLayout.Build(plan);
         PlaceLattice(layout, wallSet);
         AddFakeDoors(_layoutRng, layout, plan);
@@ -129,7 +120,6 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
         }
 
         BuildRoof(_roofRng, wallSet, layout, floor, _map);
-        _map.Source = SpriteSource.Model;
 
         var breaker = plan.Gate is GateKind.LockedDoors or GateKind.Blackout
             ? ContentPlacer.ChooseBreakerSpot(_layoutRng, plan, layout, placedEdges)
@@ -162,7 +152,7 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
         foreach (var piece in decor)
         {
             (float x, float y) = layout.Lattice.ToWorld(piece.U, piece.V);
-            _map.Add(piece.Id, x, y, piece.Z, piece.Direction, piece.Payload, unique: false, source: SpriteSource.Model);
+            _map.Add(piece.Id, x, y, piece.Z, piece.Direction, piece.Payload, unique: false);
         }
 
         StackGenerators(scenes, budget);
@@ -182,14 +172,13 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
 
         var script = new LevelScript
         {
-            MusicLines = _musicLines
+            MusicLines = LevelScriptWriter.GetMusicLines(_brief.Number, city: false)
         };
 
         ContentPlacer.Place(context, budget, _contentRng.NextSingle() < _model.Economy.CheckpointShare.Value, _brief.GateStyle == LevelStyle.Blackout, script, breaker,
             placedEdges, spawnWalls, directions, _model, fights);
 
-        return new IndoorLevel(_map.ToMap(new Vector2(Math.Max(0, px - 400), Math.Max(0, py - 300)), _brief.GateStyle == LevelStyle.LockedDoors ? DarkAmbient : default), script, _map.GetProvenance(),
-            plan, layout, budget, fights, layoutCounts);
+        return new IndoorLevel(_map.ToMap(new Vector2(Math.Max(0, px - 400), Math.Max(0, py - 300)), _brief.GateStyle == LevelStyle.LockedDoors ? DarkAmbient : default(Gamma)), script, plan, layout, budget, fights);
     }
 
     protected abstract (IReadOnlyDictionary<EdgeKey, int> SpawnWalls, IReadOnlyDictionary<EdgeKey, EdgeKind> PlacedEdges) BuildWalls(FineLayout layout, LayoutPlan plan,
@@ -283,7 +272,7 @@ internal abstract class IndoorLevelBuilder : LevelBuilder
 
         // Give the set pieces, furniture and gore their own random source
         bool rubble = wallSet == WallSet.Basement && rng.NextSingle() < SceneGrammar.Default.RubbleShare;
-        var placed = new SceneFurnisher(FurnitureGrammar.For(_model.Style, wallSet), _objects, _model.Style, new Random(rng.Next()), layout, occupancy, clear, wallSet, _model.GetWallClearance(wallSet), rubble)
+        var placed = new SceneFurnisher(FurnitureGrammar.For(wallSet), _objects, new Random(rng.Next()), layout, occupancy, clear, wallSet, _model.GetWallClearance(wallSet), rubble)
             .Furnish(plan, scenes)
             .ToArray();
 

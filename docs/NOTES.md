@@ -198,11 +198,11 @@ Places are parts of the floor enclosed by doors and walls. Floor means the walka
 
 ## Original levels
 
-This section describes the layout, fights, loot and pacing of the original levels, read through the level survey (`LevelSurveyor`), the design measures (`DesignMeasurer`) and route images (`ascli analyze`). Places (`P`), encounters and landmarks are the ones the survey lists. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
+This section describes the layout, fights, loot and pacing of the original levels, read through the level survey (`LevelSurveyor`), the design measures and route images (`ascli analyze`). Places (`P`), encounters and landmarks are the ones the survey lists. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
 
 ### Measures
 
-`DesignMeasurer` measures the decor, pickups, architecture, progression and fights of a level. `DesignRow` names each measure and its range over the campaign originals taken one at a time.
+The design measures cover the decor, pickups, architecture, progression and fights of a level, each with its range over the campaign originals taken one at a time.
 
 ### Level 1
 

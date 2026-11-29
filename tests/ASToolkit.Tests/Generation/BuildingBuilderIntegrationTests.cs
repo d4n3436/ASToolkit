@@ -1,7 +1,7 @@
 using ASToolkit.Generation.Buildings;
 using ASToolkit.Generation.Mission;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Analysis;
 using ASToolkit.Analysis.Survey;
 using Xunit;
 
@@ -12,20 +12,17 @@ public class BuildingBuilderIntegrationTests
 {
     private const int Seeds = 20;
 
-    private static readonly Lazy<ReferenceLevelSet> References = new(() => TestGameFolder.References);
-
-    private static readonly Lazy<IReadOnlyList<RoomFootprint>> Footprints = new(() =>
-        RoomFootprintFitter.Fit(StyleFitter.GetLayoutLevels(GenerationStyle.AddOn).Select(References.Value.GetLevel).ToArray()));
+    private static readonly Lazy<OriginalLevels> References = new(() => TestGameFolder.Originals);
 
     private static BuildingPlan[] BuildSeeds(BuildingRequest request)
     {
         var buildings = new BuildingPlan[Seeds];
-        Parallel.For(1, Seeds + 1, seed => buildings[seed - 1] = new BuildingBuilder(new Random(seed), Footprints.Value).Build(request));
+        Parallel.For(1, Seeds + 1, seed => buildings[seed - 1] = new BuildingBuilder(new Random(seed)).Build(request));
         return buildings;
     }
 
     // Counts the closets more than twice the level's median closet, which are the walled rooms entered through a jammed door beside a breakable wall
-    private static int CountWalledRooms(ReferenceLevel level)
+    private static int CountWalledRooms(LoadedLevel level)
     {
         int[] closets = level.Atlas.Rooms
             .Where(room => room.Type == Analysis.Rooms.RoomType.Closet)
@@ -36,14 +33,14 @@ public class BuildingBuilderIntegrationTests
         return closets.Length == 0 ? 0 : closets.Count(cells => cells > 2 * closets[closets.Length / 2]);
     }
 
-    public static TheoryData<string> Originals { get; } = new(StyleFitter.GetLayoutLevels(GenerationStyle.AddOn).Where(name => ReferenceLevelSet.GetBuilding(name) != Building.Grounds));
+    public static TheoryData<string> Originals { get; } = new(OriginalLevels.CampaignLevels.Where(level => level != 10).Select(OriginalLevels.GetCampaignName).Where(name => OriginalLevels.GetBuilding(name) != Building.Grounds));
 
     [Theory]
     [MemberData(nameof(Originals))]
     public void Build_OriginalsProgram_KeepsTheBuildingsGuarantees(string level)
     {
         var original = References.Value.GetLevel(level);
-        var kind = ReferenceLevelSet.GetBuilding(level);
+        var kind = OriginalLevels.GetBuilding(level);
         var keys = new ProgressionMeasurer(original.Survey).Measure().Keys.Select(key => key.Kind).ToHashSet();
         var request = new BuildingRequest
         {
@@ -54,8 +51,7 @@ public class BuildingBuilderIntegrationTests
                 : keys.Contains(LandmarkKind.Breaker) ? LevelStyle.LockedDoors
                 : LevelStyle.Ungated,
             Rooms = original.Atlas.Rooms.Count(room => room.Type is not (Analysis.Rooms.RoomType.Hall or Analysis.Rooms.RoomType.Passage or Analysis.Rooms.RoomType.Closet)) + CountWalledRooms(original),
-            Style = level.StartsWith("ADDON", StringComparison.Ordinal) ? GenerationStyle.AddOn : GenerationStyle.Campaign,
-            IsIntro = level is "Level_02.map" or "ADDON/Level_02.map" or "ADDON2/Level_04.map",
+            IsIntro = level is "Level_02.map",
             HasSites = false,
             SecretClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SecretCloset),
             SpawnClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SpawnCloset),
@@ -78,62 +74,16 @@ public class BuildingBuilderIntegrationTests
     }
 
     [Fact]
-    public void Build_OfficeBlock_RunsTheDarkToTheBreakerAndOpensTheRest()
-    {
-        var request = new BuildingRequest
-        {
-            Building = Building.OfficeBlock, Gate = LevelStyle.Blackout, Rooms = 26, Style = GenerationStyle.AddOn, IsIntro = false, HasSites = true,
-            SecretClosets = 2, SpawnClosets = 4
-        };
-
-        var buildings = BuildSeeds(request);
-        for (int seed = 1; seed <= Seeds; seed++)
-        {
-            var building = buildings[seed - 1];
-            var phaseOf = building.Rooms.ToDictionary(room => room.Id, room => room.Phase);
-            int[] run = building.Rooms.Where(room => room is { Kind: BuildingRoomKind.Room, Phase: 1 }).Select(room => room.Id).ToArray();
-            Assert.InRange(run.Length, 6, 8);
-            Assert.Equal(1, phaseOf[building.Keys.Single()]);
-            Assert.Equal(1, phaseOf[building.Trigger!.Value]);
-            Assert.Equal(2, phaseOf[building.End!.Value]);
-            var doors = new DoorStage().Choose(building);
-            Assert.Equal(LevelStyle.Blackout, doors.Gate);
-            Assert.Empty(DoorGuarantees.Check(building, doors));
-            Assert.Empty(BuildingChecks.Find(building));
-            Assert.DoesNotContain(BuildingFault.DarkRoomPastBreaker, doors.Faults.Keys);
-        }
-    }
-
-    [Theory]
-    [InlineData(Building.ConferenceBuilding, LevelStyle.Blackout)]
-    [InlineData(Building.School, LevelStyle.LockedDoors)]
-    [InlineData(Building.OfficeBlock, LevelStyle.Ungated)]
-    public void Build_AddOnBuildingWithAnotherGate_CarriesTheGate(Building kind, LevelStyle gate)
-    {
-        var request = new BuildingRequest
-        {
-            Building = kind, Gate = gate, Rooms = 16, Style = GenerationStyle.AddOn, IsIntro = false, HasSites = false, SecretClosets = 2, SpawnClosets = 1
-        };
-
-        var buildings = BuildSeeds(request);
-        for (int seed = 1; seed <= Seeds; seed++)
-        {
-            AssertGuarantees(buildings[seed - 1], request, $"{kind} {gate} seed {seed}");
-            Assert.Equal(gate == LevelStyle.Ungated, buildings[seed - 1].Keys.Count == 0);
-        }
-    }
-
-    [Fact]
     public void Build_SameSeed_BuildsTheSameBuilding()
     {
         var request = new BuildingRequest
         {
-            Building = Building.UndergroundLab, Gate = LevelStyle.LockedDoors, Rooms = 20, Style = GenerationStyle.AddOn, IsIntro = false, HasSites = false, SecretClosets = 3,
+            Building = Building.UndergroundLab, Gate = LevelStyle.LockedDoors, Rooms = 20, IsIntro = false, HasSites = false, SecretClosets = 3,
             SpawnClosets = 2
         };
 
-        var first = new BuildingBuilder(new Random(7), Footprints.Value).Build(request);
-        var second = new BuildingBuilder(new Random(7), Footprints.Value).Build(request);
+        var first = new BuildingBuilder(new Random(7)).Build(request);
+        var second = new BuildingBuilder(new Random(7)).Build(request);
 
         Assert.Equal(first.Rooms.SelectMany(room => room.Rects), second.Rooms.SelectMany(room => room.Rects));
         Assert.Equal(first.Contacts, second.Contacts);

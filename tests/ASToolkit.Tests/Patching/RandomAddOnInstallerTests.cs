@@ -1,5 +1,5 @@
 using System.Text;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Generation.Patching;
 using Xunit;
