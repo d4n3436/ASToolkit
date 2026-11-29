@@ -10,9 +10,9 @@ namespace ASToolkit.Analysis.Levels;
 public sealed class LevelModel
 {
     /// <summary>
-    /// Gets the level name.
+    /// Gets the level of the game the map belongs to.
     /// </summary>
-    public required string Name { get; init; }
+    public required GameLevel? Level { get; init; }
 
     /// <summary>
     /// Gets the wall set of the level.

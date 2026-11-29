@@ -14,9 +14,9 @@ public sealed record CampaignMeasurement
     public required int Level { get; init; }
 
     /// <summary>
-    /// Gets the map name of the level.
+    /// Gets the level of the game the measured map belongs to.
     /// </summary>
-    public required string Map { get; init; }
+    public required GameLevel? Map { get; init; }
 
     /// <summary>
     /// Gets the wall set the floor of the measured level belongs to.

@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using ASToolkit.Analysis.Scripting;
 using System.Numerics;
 using ASToolkit.Analysis.Levels;
@@ -9,8 +10,6 @@ namespace ASToolkit.Analysis.Routes;
 /// </summary>
 public sealed class RouteAnalysis
 {
-    internal IReadOnlyList<TriggerArea> RespawnTriggers { get; init; } = [];
-
     /// <summary>
     /// Gets a value indicating whether the level ends once its monsters are cleared.
     /// </summary>
@@ -26,12 +25,10 @@ public sealed class RouteAnalysis
     /// </summary>
     public bool? DoorsInitiallyLocked { get; init; }
 
-    internal LevelScriptSummary Script { get; init; } = new();
-
     /// <summary>
-    /// Gets the level name.
+    /// Gets the level of the game the map belongs to.
     /// </summary>
-    public required string Name { get; init; }
+    public required GameLevel? Level { get; init; }
 
     /// <summary>
     /// Gets the wall set of the analyzed level.
@@ -107,6 +104,10 @@ public sealed class RouteAnalysis
     /// Gets the routing grid.
     /// </summary>
     public required RouteGrid Grid { get; init; }
+
+    internal IReadOnlyList<TriggerArea> RespawnTriggers { get; init; } = [];
+
+    internal LevelScriptSummary Script { get; init; } = new();
 
     /// <summary>
     /// Splits the tour into stretches by gate state, dividing it in proportion to the lengths of the legs.

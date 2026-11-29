@@ -1237,19 +1237,7 @@ public sealed partial class StyleModel
             [
                 new MonsterKind(KnownObject.Boss1, 3, 150), new MonsterKind(KnownObject.Boss4, 5, 1000), new MonsterKind(KnownObject.PowerfulBoss3, 8, 15000)
             ],
-            Donors =
-            [
-                new DonorCandidate("Level_02.map", WallSet.Basement, LevelStyle.LockedDoors, 336, 950),
-                new DonorCandidate("Level_03.map", WallSet.Basement, LevelStyle.LockedDoors, 1682, 1500),
-                new DonorCandidate("Level_04.map", WallSet.Basement, LevelStyle.Blackout, 6526, 1300),
-                new DonorCandidate("Level_05.map", WallSet.Basement, LevelStyle.Ungated, 21261, 2550),
-                new DonorCandidate("Level_06.map", WallSet.Concrete, LevelStyle.Fenced, 27894, 650),
-                new DonorCandidate("Level_07.map", WallSet.Concrete, LevelStyle.Fenced, 52923, 400),
-                new DonorCandidate("Level_08.map", WallSet.Concrete, LevelStyle.Fenced, 197861, 0),
-                new DonorCandidate("Level_09.map", WallSet.Concrete, LevelStyle.Fenced, 1036618, 0),
-                new DonorCandidate("Level_10.map", WallSet.Concrete, LevelStyle.Fenced, 745142, 0)
-            ],
-            FirstLevels = [new DonorCandidate("Level_01.map", WallSet.Outdoor, LevelStyle.Ungated, 0, 300)]
+            FirstLevels = [new FirstLevel(OutdoorKind.Campaign, 0, 300)]
         })
     {
         Encounters = new EncounterModel()

@@ -48,7 +48,7 @@ internal sealed class PartFinder
         _objects = objects;
     }
 
-    public (IReadOnlyList<RoomPart> Parts, IReadOnlyDictionary<KnownObject, int> Scatter) Find((string Map, int Place) room, IReadOnlyList<Cell> cells, IReadOnlyList<MergedMapSprite> pieces)
+    public (IReadOnlyList<RoomPart> Parts, IReadOnlyDictionary<KnownObject, int> Scatter) Find((GameLevel? Level, int Place) room, IReadOnlyList<Cell> cells, IReadOnlyList<MergedMapSprite> pieces)
     {
         var scatter = pieces.Where(piece => Scattered.Contains(piece.Id)).GroupBy(piece => piece.Id).OrderBy(group => group.Key).ToDictionary(group => group.Key, group => group.Count());
         var furniture = pieces.Select(piece => (Piece: piece, piece.Id.Family)).Where(entry => entry.Family is not null).ToArray();

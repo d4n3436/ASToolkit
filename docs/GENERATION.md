@@ -162,7 +162,6 @@ The campaign model has a fitted line over the level number for hit points (by th
 - **Weapons and pickups.** Weapons come in price order, and each weapon appears once the end money and cash earned from level 2 on reach its affordability share.
 - **Sites and cannons.** The number of dynamite sites on an indoor level comes from its gate style's rate per floor area. Warehouse levels 7 and 8 have a mounted cannon.
 - **Monsters and bosses.** Each level picks from the monster kinds unlocked by then, weighted by log hit points so that their mean matches the level's target. Kinds that first appear on a level are its new kinds, except on the style's first level with monsters. Some levels get a boss, the newest boss kind unlocked, at the fitted share.
-- **Donor.** Each level records the campaign original with the same wall set and the closest hit points, and its analysis uses that name.
 
 ### Budget
 
@@ -170,7 +169,7 @@ The campaign model has a fitted line over the level number for hit points (by th
 
 ## Building
 
-`BuildingBuilder.Build` lays out the building phase by phase with the building's grammar. The doors stage then gets the rooms and their phases, the start, keys, gate room, trigger, locks, shortcuts, closed and jammed walls, and the end when the program names one. One grid unit is one wall step. Rooms either share a wall or are two units apart. After the program's rooms are placed, closets go behind host walls, and one lab in four gets a secret room.
+`BuildingBuilder.Build` lays out the building phase by phase with the building's grammar. The doors stage then gets the rooms and their phases, the start, keys, gate room, trigger, locks, shortcuts, closed and jammed walls, and the end when the program has one. One grid unit is one wall step. Rooms either share a wall or are two units apart. After the program's rooms are placed, closets go behind host walls, and one lab in four gets a secret room.
 
 Layouts come from `LayoutSolver`, a seeded backtracking search. Each room gets a position, one of its shapes and a rotation, and rooms don't overlap. Rooms are placed one at a time against a joined room already placed, with a door segment lined up on both, and the next room is the one with the fewest placements that fit. Touch lengths, door sides, rooms kept past an anchor and rooms kept off an anchor's obstacles are optional constraints. The search gives up after 400,000 placement checks.
 
@@ -337,13 +336,13 @@ The generator's other thresholds are game facts, search budgets or measured valu
 
 ## Read back
 
-`LevelGenerator.Generate` builds each layout in one pass, writes it, parses it back and runs `RouteAnalyzer.Analyze`. Steps that can't meet their guarantee retry with a new draw. When the tour still misses an objective, forces a gate (opens a locked door or a fence without its key) or needs a secret wall (goes through a breakable wall, a spawn wall or a monster hole) outside level 1, `Generate` tries the next layout, up to 8. Otherwise it keeps the one with the fewest unreached objectives, then forced gates, then secret walls. Layout `k`'s seed is `seed × 100000 + level × 100 + k`.
+`LevelGenerator.Generate` builds each layout in one pass, writes it, parses it back and runs `RouteAnalyzer.Analyze` on it as the random add-on level it's played as (`GeneratedLevel.GameLevel`). Steps that can't meet their guarantee retry with a new draw. When the tour still misses an objective, forces a gate (opens a locked door or a fence without its key) or needs a secret wall (goes through a breakable wall, a spawn wall or a monster hole) outside level 1, `Generate` tries the next layout, up to 8. Otherwise it keeps the one with the fewest unreached objectives, then forced gates, then secret walls. Layout `k`'s seed is `seed × 100000 + level × 100 + k`.
 
 `LevelGeneratorIntegrationTests` checks the guarantees over seeds 1 to 10 of the campaign and the add-ons.
 
 ## Level 1
 
-Every level 1 derives from `OutdoorBuilder` and shares the walls, fences, doors and roofs of `LevelBuilder` with the indoor levels. Its scenes, monster packs and spawners get their footprints and spacing from the same `LevelOccupancy` the indoor placers use. Each kind is built from a template (`OutdoorTemplate`):
+Every level 1 derives from `OutdoorBuilder` and shares the walls, fences, doors and roofs of `LevelBuilder` with the indoor levels. Its scenes, monster packs and spawners get their footprints and spacing from the same `LevelOccupancy` the indoor placers use. The brief's kind of outdoor level (`OutdoorKind`) is drawn from the style's level 1s, and each kind is built from a template (`OutdoorTemplate`):
 
 - **Campaign.** `OutdoorTemplateBuilder` lays out a fenced yard with a shut gate by the start, two or three small buildings, the exit behind a breakable wall, storage clusters, lamps and money. It doesn't have monsters.
 - **Compound (add-on 1).** The same builder lays out a bigger yard with six to nine buildings in two or three rows, a dynamite site at the exit, a charge outside, a shotgun in a crate, three or four packs of monsters and one or two spawners.

@@ -15,14 +15,14 @@ public static class RouteAnalyzer
     /// <summary>
     /// Analyzes a level.
     /// </summary>
-    /// <param name="name">The name of the level.</param>
+    /// <param name="level">The level of the game the map belongs to, or null if it belongs to none.</param>
     /// <param name="map">The map of the level.</param>
     /// <param name="script">The summary of the level script.</param>
     /// <param name="objects">The game objects.</param>
     /// <returns>The analysis of the level, or null if the map has no floor, no player start or nothing to do.</returns>
-    public static RouteAnalysis? Analyze(string name, MapResourceBuilder map, LevelScriptSummary script, ObjectTable objects)
+    public static RouteAnalysis? Analyze(GameLevel? level, MapResourceBuilder map, LevelScriptSummary script, ObjectTable objects)
     {
-        var model = LevelExtractor.Extract(name, map, objects);
+        var model = LevelExtractor.Extract(level, map, objects);
         if (model is null)
         {
             return null;
@@ -459,7 +459,7 @@ public static class RouteAnalyzer
                 ShouldClearMonsters = _script.ShouldClearMonsters,
                 RespawnTriggers = _script.Checkpoints,
                 Exit = _script.Exit,
-                Name = _model.Name,
+                Level = _model.Level,
                 WallSet = _model.WallSet,
                 Model = _model,
                 Step = _step,
@@ -482,6 +482,23 @@ public static class RouteAnalyzer
             bool IsOpened(Objective o) => o.Need is null || !todo.Contains(o.Need);
 
             float Progress(Cell c) => MathF.Round(projection.GetValueOrDefault(c) / (float)Math.Max(1, walked), 3);
+        }
+
+        private static int? FindHit(List<(int Index, float X, float Y)> probes, Objective o)
+        {
+            float r = o.Reach;
+            foreach ((int index, float x, float y) in probes)
+            {
+                foreach ((float px, float py) in o.Points)
+                {
+                    if (Math.Abs(x - px) <= r && Math.Abs(y - py) <= r && MathF.Sqrt((x - px) * (x - px) + (y - py) * (y - py)) <= r)
+                    {
+                        return index;
+                    }
+                }
+            }
+
+            return null;
         }
 
         // Collect the cells within the exit's radius that the player reaches without crossing a wall
@@ -598,23 +615,6 @@ public static class RouteAnalyzer
             }
 
             return projection;
-        }
-
-        private static int? FindHit(List<(int Index, float X, float Y)> probes, Objective o)
-        {
-            float r = o.Reach;
-            foreach ((int index, float x, float y) in probes)
-            {
-                foreach ((float px, float py) in o.Points)
-                {
-                    if (Math.Abs(x - px) <= r && Math.Abs(y - py) <= r && MathF.Sqrt((x - px) * (x - px) + (y - py) * (y - py)) <= r)
-                    {
-                        return index;
-                    }
-                }
-            }
-
-            return null;
         }
 
         private (Cell? Cell, float Offset) FindNearestReachableCell(float x, float y)

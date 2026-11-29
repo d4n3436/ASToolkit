@@ -20,9 +20,9 @@ public sealed class RoomPart
     public required IReadOnlyList<PieceFamily> Families { get; init; }
 
     /// <summary>
-    /// Gets the map and place of the room the part stands in.
+    /// Gets the level and place of the room the part is in.
     /// </summary>
-    public required (string Map, int Place) Room { get; init; }
+    public required (GameLevel? Level, int Place) Room { get; init; }
 
     /// <summary>
     /// Gets the map position of the part's first piece.

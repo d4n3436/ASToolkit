@@ -1,15 +1,11 @@
+using ASToolkit.Formats;
+
 
 namespace ASToolkit.Cli.Commands;
 
 internal abstract class LevelCommand<TSettings> : Command<TSettings>
     where TSettings : GameSettings
 {
-    protected static readonly string[] AddOnLevels =
-    [
-        "ADDON/Level_02.map", "ADDON/Level_03.map", "ADDON/Level_04.map", "ADDON/Level_05.map",
-        "ADDON2/Level_02.map", "ADDON2/Level_03.map", "ADDON2/Level_04.map", "ADDON2/Level_05.map"
-    ];
-
     private const int MaxLevelsAtOnce = 3;
 
     protected static ParallelOptions CreateParallelOptions(CancellationToken cancellationToken, int maxLevelsAtOnce = MaxLevelsAtOnce) =>
@@ -22,9 +18,12 @@ internal abstract class LevelCommand<TSettings> : Command<TSettings>
             return maps;
         }
 
-        var campaign = Enumerable.Range(2, 9).Select(level => $"Level_{level:00}.map");
         return levels is null
-            ? campaign.Concat(AddOnLevels).ToArray()
-            : campaign.Where(map => File.Exists(Path.Combine(levels, map))).ToArray();
+            ? GameType.Originals.SelectMany(type => type.Levels.Skip(1)).Select(GetMapsPath).ToArray()
+            : GameType.Campaign.Levels.Skip(1).Select(GetMapsPath).Where(map => File.Exists(Path.Combine(levels, map))).ToArray();
     }
+
+    protected static GameLevel? IdentifyLevel(string map, string? levels) => levels is null && GameLevel.TryParse(map, out var level) ? level : null;
+
+    private static string GetMapsPath(GameLevel level) => Path.GetRelativePath("Maps", level.MapPath);
 }

@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using ASToolkit.Analysis.Levels;
 
 namespace ASToolkit.Analysis.Survey;
@@ -20,9 +21,9 @@ public sealed class LevelSurvey
     }
 
     /// <summary>
-    /// Gets the map name.
+    /// Gets the level of the game the map belongs to.
     /// </summary>
-    public required string Name { get; init; }
+    public required GameLevel? Level { get; init; }
 
     /// <summary>
     /// Gets the wall set the walls of the level belong to.

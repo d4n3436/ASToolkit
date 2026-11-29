@@ -19,8 +19,7 @@ public class CampaignModelIntegrationTests
 
         Assert.Equal(10, model.LevelCount);
         Assert.Equal(9, model.HitPoints.Samples);
-        Assert.Equal(["Level_01.map"], model.FirstLevels.Select(level => level.Name));
-        Assert.All(model.Donors, donor => Assert.StartsWith("Level_", donor.Name));
+        Assert.Equal([OutdoorKind.Campaign], model.FirstLevels.Select(level => level.Kind));
         Assert.Equal([LevelStyle.Fenced], model.Gates[WallSet.Concrete].Value.Select(gate => gate.GateStyle));
         Assert.Equal([LevelStyle.LockedDoors, LevelStyle.Blackout, LevelStyle.Ungated], model.Gates[WallSet.Basement].Value.Select(gate => gate.GateStyle));
     }
@@ -40,7 +39,7 @@ public class CampaignModelIntegrationTests
     {
         var originals = TestGameFolder.Originals;
 
-        Assert.All(originals.LevelNames, name => Assert.Equal(originals.GetSurvey(name).FloorSet, OriginalLevels.GetBuilding(name).FloorSet));
+        Assert.All(originals.Levels, level => Assert.Equal(originals.GetSurvey(level).FloorSet, OriginalLevels.GetBuilding(level).FloorSet));
     }
 
     [Fact]
@@ -63,7 +62,7 @@ public class CampaignModelIntegrationTests
             var played = campaign.Plan(new Random(seed)).Levels;
 
             Assert.Equal(5, levels.Count);
-            Assert.StartsWith("ADDON", levels[0].DonorLevel, StringComparison.Ordinal);
+            Assert.NotEqual(OutdoorKind.Campaign, levels[0].OutdoorKind);
             Assert.Equal([3, 5, 7, 9], levels.Skip(1).Select(brief => brief.Level));
             Assert.Equal([Building.UndergroundLab, Building.UndergroundLab, Building.Warehouse, Building.Warehouse], levels.Skip(1).Select(brief => brief.Building));
             int skippedCash = played.Where(brief => brief.Level is 2 or 4 or 6 or 8).Sum(brief => brief.Pickups.GetValueOrDefault(KnownObject.Money)) * 50;

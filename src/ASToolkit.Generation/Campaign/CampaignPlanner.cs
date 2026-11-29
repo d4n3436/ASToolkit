@@ -70,7 +70,7 @@ public sealed class CampaignPlanner
     /// <param name="rng">The random source.</param>
     /// <param name="candidates">The level 1s to draw from.</param>
     /// <returns>The brief of level 1.</returns>
-    public static LevelBrief PlanFirstLevel(Random rng, IReadOnlyList<DonorCandidate> candidates) => CreateFirstBrief(candidates[rng.Next(candidates.Count)], 0);
+    public static LevelBrief PlanFirstLevel(Random rng, IReadOnlyList<FirstLevel> candidates) => CreateFirstBrief(candidates[rng.Next(candidates.Count)], 0);
 
     /// <summary>
     /// Draws the briefs of an add-on that opens with a given level 1 and plays every second level of this campaign from level 3 on, each with the new
@@ -217,22 +217,21 @@ public sealed class CampaignPlanner
                 EndMoney = endMoney[level],
                 SecondWing = wings[level],
                 WarehouseKind = level < FirstWarehouseLevel + CompactWarehouseLevels ? WarehouseKind.Compact : WarehouseKind.Large,
-                MountedCannons = buildings[level] == Building.Warehouse && level is CannonLevelMin or CannonLevelMax ? 1 : 0,
-                DonorLevel = ChooseDonor(wallSets[level], gates[level], hitPoints).Name
+                MountedCannons = buildings[level] == Building.Warehouse && level is CannonLevelMin or CannonLevelMax ? 1 : 0
             });
         }
 
         return new CampaignPlan { Levels = briefs };
     }
 
-    private static LevelBrief CreateFirstBrief(DonorCandidate first, int endMoney) =>
+    private static LevelBrief CreateFirstBrief(FirstLevel first, int endMoney) =>
         new LevelBrief
         {
             Level = 1,
             Number = 1,
             Building = Building.Grounds,
-            WallSet = first.WallSet,
-            GateStyle = first.GateStyle,
+            WallSet = WallSet.Outdoor,
+            GateStyle = LevelStyle.Ungated,
             IsIntro = false,
             HitPoints = first.HitPoints,
             SpawnedShare = 0,
@@ -249,7 +248,7 @@ public sealed class CampaignPlanner
             Bosses = [],
             EndMoney = endMoney,
             MountedCannons = 0,
-            DonorLevel = first.Name
+            OutdoorKind = first.Kind
         };
 
     private static int SizeLab(int rooms, WallSet wallSet, bool isIntro, LevelStyle gate) => wallSet != WallSet.Basement ? rooms
@@ -481,11 +480,4 @@ public sealed class CampaignPlanner
         return pickups;
     }
 
-    // Takes the original of the level's wall set nearest in hit points, of the same gate style when there is one
-    private DonorCandidate ChooseDonor(WallSet wallSet, LevelStyle gate, int hitPoints) => _model.Donors
-        .Where(donor => donor.WallSet == wallSet)
-        .OrderBy(donor => donor.GateStyle == gate ? 0 : 1)
-        .ThenBy(donor => MathF.Abs(MathF.Log(Math.Max(1, donor.HitPoints)) - MathF.Log(Math.Max(1, hitPoints))))
-        .ThenBy(donor => donor.Name, StringComparer.Ordinal)
-        .First();
 }

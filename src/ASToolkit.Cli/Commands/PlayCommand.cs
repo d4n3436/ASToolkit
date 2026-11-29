@@ -10,42 +10,34 @@ namespace ASToolkit.Cli.Commands;
 
 internal sealed class PlayCommand : Command<PlaySettings>
 {
-    private static readonly PlayedCampaign[] Campaigns =
-    [
-        new("original", "", 10),
-        new("addon", "ADDON", 5),
-        new("addon2", "ADDON2", 5)
-    ];
-
     public override int Execute(PlaySettings settings, CancellationToken cancellationToken)
     {
         var objects = ObjectTable.Load(Path.Combine(settings.Game, "objects.res"));
         var table = GameTable.LoadCommon(settings.Game);
         var reports = new List<PlayReport>();
         var output = new Table().AddColumns("Campaign", "Completed levels", "Preparation", "Play", "Outcome");
-        foreach (var campaign in Campaigns.Where(campaign => settings.Campaign == "all" || campaign.Name == settings.Campaign))
+        foreach (var campaign in settings.Campaign is null ? GameType.Originals : [settings.Campaign.Value])
         {
             cancellationToken.ThrowIfCancellationRequested();
             var clock = Stopwatch.StartNew();
             var levels = new List<RouteAnalysis>();
-            for (int level = settings.Start; level <= campaign.LastLevel; level++)
+            foreach (var level in campaign.Levels.Skip(settings.Start - 1))
             {
-                string name = Path.Combine(campaign.Folder, $"Level_{level:00}.map");
-                string path = Path.Combine(settings.Game, "Maps", name);
+                string path = Path.Combine(settings.Game, level.MapPath);
                 var map = MapResourceBuilder.Load(path);
-                levels.Add(RouteAnalyzer.Analyze(name, map, LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)
-                    ?? throw new InvalidDataException($"Could not find a route in level '{name}'."));
+                levels.Add(RouteAnalyzer.Analyze(level, map, LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)
+                    ?? throw new InvalidDataException($"Could not find a route in level '{level}'."));
             }
 
-            var rewards = table.GetArray(GameTable.GetLevelMoneyName(campaign.Folder));
+            var rewards = table.GetArray(GameTable.GetLevelMoneyName(campaign));
             int cash = settings.Money ?? CampaignState.StartingMoney + (settings.Start > 1 ? rewards[settings.Start - 1] : 0);
             var initial = CampaignState.CreateInitial(cash);
             double preparation = clock.Elapsed.TotalMilliseconds;
             clock.Restart();
             var result = new Playthrough(settings.Game, objects, table).PlayCampaign(levels, rewards.Skip(settings.Start).ToArray(), settings.Seed, initial);
             double play = clock.Elapsed.TotalMilliseconds;
-            reports.Add(new PlayReport(campaign.Name, settings.Start, initial, preparation, play, result.Levels.Select(LevelReport.FromPlaythrough).ToArray(), result.State, result.IsCompleted));
-            output.AddRow(campaign.Name, $"{result.Levels.Count(level => level.Survived)}/{levels.Count}", $"{preparation / 1000:F3}s",
+            reports.Add(new PlayReport(campaign.ToString(), settings.Start, initial, preparation, play, result.Levels.Select(LevelReport.FromPlaythrough).ToArray(), result.State, result.IsCompleted));
+            output.AddRow(campaign.ToString(), $"{result.Levels.Count(level => level.Survived)}/{levels.Count}", $"{preparation / 1000:F3}s",
                 $"{play / 1000:F3}s", result.IsCompleted ? "completed" : $"stopped at level {settings.Start + result.Levels.Count - 1}");
         }
 

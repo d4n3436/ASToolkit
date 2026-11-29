@@ -2,6 +2,7 @@ using ASToolkit.Formats;
 using ASToolkit.Generation.Buildings;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Survey;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Generation.Campaign;
 
@@ -126,7 +127,7 @@ public sealed record LevelBrief
     public WarehouseKind WarehouseKind { get; init; }
 
     /// <summary>
-    /// Gets the map name of the original level that the parts of the generator that don't have a model yet still read.
+    /// Gets the kind of outdoor level a level 1 is.
     /// </summary>
-    public required string DonorLevel { get; init; }
+    public OutdoorKind? OutdoorKind { get; init; }
 }

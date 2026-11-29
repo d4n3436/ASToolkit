@@ -10,6 +10,28 @@ namespace ASToolkit.Tests.Engine;
 
 internal static class EngineTestMap
 {
+    public const string MapPath = "maps\\engine_test.map";
+    public const uint StartRealTime = 1;
+    private const string ScriptPath = "maps\\engine_test.lgc";
+    private const string DemoPath = "maps\\engine_test.dem";
+    private const int MapVersion = 12;
+    private const float MapSide = 8192;
+    private const int StartHandle = int.MaxValue;
+    private const string Script = """
+        #define MUSIC0 "music\\mus01.ogg"
+        #define MUSIC1 "music\\mus02.ogg"
+        #include "maps\export.lgc"
+        #include "maps\common.lgc"
+        #include "maps\common_compaign.lgc"
+        main()
+        {
+          iff(1)
+            InitGame();
+          if( GameTact() )
+            return;
+          CompaignGameTact();
+        }
+        """;
     private static readonly DisplayMode[] CaptureAdapterModes =
     [
         new(new Size(320, 200), VidPixelFormat.X8R8G8B8),
@@ -44,35 +66,7 @@ internal static class EngineTestMap
         new(new Size(1024, 768), VidPixelFormat.R5G6B5)
     ];
 
-    public const string MapPath = "maps\\engine_test.map";
-    private const string ScriptPath = "maps\\engine_test.lgc";
-    public const uint StartRealTime = 1;
-    private const string DemoPath = "maps\\engine_test.dem";
-    private const int MapVersion = 12;
-    private const float MapSide = 8192;
-    private const int StartHandle = int.MaxValue;
-
-    private const string Script = """
-        #define MUSIC0 "music\\mus01.ogg"
-        #define MUSIC1 "music\\mus02.ogg"
-        #include "maps\export.lgc"
-        #include "maps\common.lgc"
-        #include "maps\common_compaign.lgc"
-        main()
-        {
-          iff(1)
-            InitGame();
-          if( GameTact() )
-            return;
-          CompaignGameTact();
-        }
-        """;
-
     public static ReadOnlySpan<byte> MapName => "maps\\engine_test.map"u8;
-
-    public static IEnumerable<Sprite> GetEffects(this Map map) => map.UpdatedSprites.Where(sprite =>
-        sprite.Vid.Class is not (SpriteClass.Man or SpriteClass.Frame or SpriteClass.Text) && sprite.Vid.Id is not (KnownObject.HardwareGround or KnownObject.SmallShadow) &&
-        !SpriteCollector.IsListed(sprite.Vid) && sprite.Owner?.Vid.Class != SpriteClass.Man);
 
     public static string ProgramPath => Playthrough.GetProgramPath(TestGameFolder.RequireFolder());
 
@@ -81,6 +75,10 @@ internal static class EngineTestMap
     public static ReadOnlyMemory<DisplayMode> CaptureDisplayModes => CaptureAdapterModes;
 
     public static GraphicsInit CaptureDisplaySettings => new(new[] { CaptureScreenSize }, (int[])[32], CaptureScreenSize, 32, true);
+
+    public static IEnumerable<Sprite> GetEffects(this Map map) => map.UpdatedSprites.Where(sprite =>
+        sprite.Vid.Class is not (SpriteClass.Man or SpriteClass.Frame or SpriteClass.Text) && sprite.Vid.Id is not (KnownObject.HardwareGround or KnownObject.SmallShadow) &&
+        !SpriteCollector.IsListed(sprite.Vid) && sprite.Owner?.Vid.Class != SpriteClass.Man);
 
     public static RegistryFile CreateCaptureRegistry()
     {
@@ -94,7 +92,7 @@ internal static class EngineTestMap
 
     public static RegistryFile CreateRegistry(PlayerLoadout? loadout = null, string? blood = null)
     {
-        var file = Playthrough.CreateRegistry(TestGameFolder.RequireFolder(), "Level_02.map", loadout ?? new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default));
+        var file = Playthrough.CreateRegistry(TestGameFolder.RequireFolder(), new GameLevel(GameType.Campaign, 2), loadout ?? new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default));
         if (blood is not null)
         {
             new Registry(Registry.ReadDefaultPath(new GameFolder(TestGameFolder.RequireFolder()), ProgramPath), file).Set("Blood", blood);

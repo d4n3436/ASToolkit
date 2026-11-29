@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using ASToolkit.Analysis.Survey;
 using Xunit;
 
@@ -9,18 +10,18 @@ public class LevelSurveyorIntegrationTests
     private const int MinOpenPlanPlacePixels = 40000;
     private const int PlayableFloorPixels = 10_000_000;
 
-    public static TheoryData<string> OriginalLevels()
+    public static TheoryData<GameType, int> OriginalLevels()
     {
-        var levels = new TheoryData<string>();
+        var levels = new TheoryData<GameType, int>();
         for (int number = 1; number <= 10; number++)
         {
-            levels.Add($"Level_{number:00}.map");
+            levels.Add(GameType.Campaign, number);
         }
 
         for (int number = 1; number <= 5; number++)
         {
-            levels.Add($"ADDON/Level_{number:00}.map");
-            levels.Add($"ADDON2/Level_{number:00}.map");
+            levels.Add(GameType.AddOn, number);
+            levels.Add(GameType.AddOn2, number);
         }
 
         return levels;
@@ -28,9 +29,9 @@ public class LevelSurveyorIntegrationTests
 
     [Theory]
     [MemberData(nameof(OriginalLevels))]
-    public void Survey_OriginalLevel_NumbersPlacesAndConnectsThem(string level)
+    public void Survey_OriginalLevel_NumbersPlacesAndConnectsThem(GameType type, int number)
     {
-        var survey = SurveyLevel(level);
+        var survey = SurveyLevel(new GameLevel(type, number));
 
         Assert.NotEmpty(survey.Places);
         Assert.Equal(Enumerable.Range(1, survey.Places.Count), survey.Places.Select(place => place.Id));
@@ -48,7 +49,7 @@ public class LevelSurveyorIntegrationTests
     [Fact]
     public void Survey_BasementLevelWithDoors_SplitsRoomsAtDoorsAndDoorways()
     {
-        var survey = SurveyLevel("ADDON/Level_02.map");
+        var survey = SurveyLevel(new GameLevel(GameType.AddOn, 2));
 
         Assert.True(survey.Places.Count >= 20, $"{survey.Places.Count} places");
         Assert.Contains(survey.Connections, connection => connection.Kind == ConnectionKind.Doorway);
@@ -56,17 +57,17 @@ public class LevelSurveyorIntegrationTests
     }
 
     [Theory]
-    [InlineData("Level_06.map")]
-    [InlineData("Level_07.map")]
-    [InlineData("Level_08.map")]
-    [InlineData("Level_09.map")]
-    [InlineData("Level_10.map")]
-    [InlineData("ADDON/Level_04.map")]
-    [InlineData("ADDON/Level_05.map")]
-    [InlineData("ADDON2/Level_04.map")]
-    public void Survey_OpenPlanLevel_MergesPocketsIntoThePlaceTheyOpenOn(string level)
+    [InlineData(GameType.Campaign, 6)]
+    [InlineData(GameType.Campaign, 7)]
+    [InlineData(GameType.Campaign, 8)]
+    [InlineData(GameType.Campaign, 9)]
+    [InlineData(GameType.Campaign, 10)]
+    [InlineData(GameType.AddOn, 4)]
+    [InlineData(GameType.AddOn, 5)]
+    [InlineData(GameType.AddOn2, 4)]
+    public void Survey_OpenPlanLevel_MergesPocketsIntoThePlaceTheyOpenOn(GameType type, int number)
     {
-        var survey = SurveyLevel(level);
+        var survey = SurveyLevel(new GameLevel(type, number));
 
         Assert.All(survey.Places, place => Assert.True(place.AreaPixels >= MinOpenPlanPlacePixels, $"place {place.Id} is {place.AreaPixels} px²"));
     }
@@ -74,11 +75,11 @@ public class LevelSurveyorIntegrationTests
     [Fact]
     public void Survey_AddOnLevelWithFloorBeyondTheWalls_LeavesThatFloorOut()
     {
-        var survey = SurveyLevel("ADDON2/Level_04.map");
+        var survey = SurveyLevel(new GameLevel(GameType.AddOn2, 4));
 
         Assert.True(survey.Signature.FloorPixels < PlayableFloorPixels, $"{survey.Signature.FloorPixels} px²");
         Assert.Equal(8, survey.Places.Count);
     }
 
-    private static LevelSurvey SurveyLevel(string level) => TestGameFolder.Originals.GetSurvey(level);
+    private static LevelSurvey SurveyLevel(GameLevel level) => TestGameFolder.Originals.GetSurvey(level);
 }

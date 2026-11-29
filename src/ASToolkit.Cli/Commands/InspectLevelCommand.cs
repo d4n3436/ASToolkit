@@ -29,7 +29,7 @@ internal sealed class InspectLevelCommand : LevelCommand<InspectLevelSettings>
                 return;
             }
 
-            var level = loader.Load(maps[mapIndex], mapPath, settings.Levels is null);
+            var level = loader.LoadMap(mapPath, IdentifyLevel(maps[mapIndex], settings.Levels));
             if (level is null)
             {
                 problems[mapIndex] = "no route";

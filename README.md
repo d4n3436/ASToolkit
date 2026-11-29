@@ -74,7 +74,7 @@ src/ASToolkit.Engine     Port of the Alien Shooter engine
   Resources/             The sprite catalog and the geometry read from sprite files
   State/                 Screen effect states and the 16-bit color layout
 src/ASToolkit.Audio      Sound and music playback for the engine, mixed in software and played through SDL3
-src/ASToolkit.Analysis   Route analysis and the level loader
+src/ASToolkit.Analysis   Reading levels into routes, surveys and room atlases
   Scripting/             Level scripts and the common table
   Levels/                Cells, walls and objects of a level, shared by analysis and generation
   Routes/                Route analysis

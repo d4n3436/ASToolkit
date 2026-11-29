@@ -75,13 +75,6 @@ public sealed class Playthrough
     public static Size ProfileScreenSize => new(1280, 720);
 
     /// <summary>
-    /// Returns the path of the game's executable in a game folder, with backslashes as separators.
-    /// </summary>
-    /// <param name="gameFolder">The game folder.</param>
-    /// <returns>The path of AlienShooter.exe in the folder.</returns>
-    public static string GetProgramPath(string gameFolder) => Path.Combine(gameFolder, ProgramFile).Replace(Path.DirectorySeparatorChar, '\\');
-
-    /// <summary>
     /// Gets the frame lengths in milliseconds, repeated in order.
     /// </summary>
     public IReadOnlyList<int> FrameTimes { get; init; } = FramePacer.DisplayFrameTimes;
@@ -103,6 +96,13 @@ public sealed class Playthrough
         """u8;
 
     private static ReadOnlySpan<byte> ItemsVariable => "PlayerItem"u8;
+
+    /// <summary>
+    /// Returns the path of the game's executable in a game folder, with backslashes as separators.
+    /// </summary>
+    /// <param name="gameFolder">The game folder.</param>
+    /// <returns>The path of AlienShooter.exe in the folder.</returns>
+    public static string GetProgramPath(string gameFolder) => Path.Combine(gameFolder, ProgramFile).Replace(Path.DirectorySeparatorChar, '\\');
 
     /// <summary>
     /// Loads a map file with the level script beside it, or the campaign's default script if there isn't one, and runs its first frame.
@@ -166,23 +166,23 @@ public sealed class Playthrough
     /// Creates an in-memory registry with the player's state at the start of a level.
     /// </summary>
     /// <param name="gameFolder">The game folder.</param>
-    /// <param name="mapName">The name of the map relative to the maps folder.</param>
+    /// <param name="level">The level.</param>
     /// <param name="loadout">The equipment the player carries into the level.</param>
     /// <returns>The registry.</returns>
-    public static RegistryFile CreateRegistry(string gameFolder, string mapName, PlayerLoadout loadout)
+    public static RegistryFile CreateRegistry(string gameFolder, GameLevel level, PlayerLoadout loadout)
     {
         var file = CreateProfile(gameFolder, showStateBar: true);
-        ApplyLoadout(new Registry(Registry.ReadDefaultPath(new GameFolder(gameFolder), GetProgramPath(gameFolder)), file), mapName, loadout);
+        ApplyLoadout(new Registry(Registry.ReadDefaultPath(new GameFolder(gameFolder), GetProgramPath(gameFolder)), file), level, loadout);
 
         return file;
     }
 
     /// <summary>
-    /// Sets a script for a level to run instead of the script with the same name in the game folder.
+    /// Sets a script for a level to run instead of the level's script in the game folder.
     /// </summary>
-    /// <param name="mapName">The name of the level's map relative to the maps folder.</param>
+    /// <param name="level">The level.</param>
     /// <param name="script">The text of the script.</param>
-    public void SetLevelScript(string mapName, ReadOnlyMemory<byte> script) => _files.Set(Path.ChangeExtension(GetMapPath(mapName), ScriptExtension), script);
+    public void SetLevelScript(GameLevel level, ReadOnlyMemory<byte> script) => _files.Set(Path.ChangeExtension(GetMapPath(level), ScriptExtension), script);
 
     /// <summary>
     /// Plays a level along its tour.
@@ -260,12 +260,12 @@ public sealed class Playthrough
         }
         else
         {
-            ApplyLoadout(map.Registry, analysis.Name, loadout);
+            ApplyLoadout(map.Registry, GetLevel(analysis), loadout);
         }
 
         if (record)
         {
-            map.SaveDemo(Encoding.ASCII.GetBytes(Path.ChangeExtension(GetMapPath(analysis.Name), DemoExtension)));
+            map.SaveDemo(Encoding.ASCII.GetBytes(Path.ChangeExtension(GetMapPath(GetLevel(analysis)), DemoExtension)));
         }
 
         map.RequestLoad(setup.MapName);
@@ -318,13 +318,14 @@ public sealed class Playthrough
         return items;
     }
 
-    private static string GetMapPath(string mapName) => MapsFolder + "\\" + mapName.Replace('/', '\\');
+    private static string GetMapPath(GameLevel level) => Path.Combine(MapsFolder, Path.GetRelativePath("Maps", level.MapPath)).Replace('/', '\\');
 
-    private static void ApplyLoadout(Registry registry, string mapName, PlayerLoadout loadout)
+    private static GameLevel GetLevel(RouteAnalysis analysis) => analysis.Level ?? throw new ArgumentException("The route analysis does not belong to a level of the game.", nameof(analysis));
+
+    private static void ApplyLoadout(Registry registry, GameLevel level, PlayerLoadout loadout)
     {
-        string folder = Path.GetDirectoryName(mapName) ?? "";
-        registry.Set("GameType", folder.Equals("ADDON2", StringComparison.OrdinalIgnoreCase) ? "3" : folder.Equals("ADDON", StringComparison.OrdinalIgnoreCase) ? "2" : "0");
-        registry.Set("LevelNumber", new string(Path.GetFileNameWithoutExtension(mapName).Where(char.IsAsciiDigit).ToArray()).TrimStart('0'));
+        registry.Set("GameType", ((int)level.Type).ToString(CultureInfo.InvariantCulture));
+        registry.Set("LevelNumber", level.Number.ToString(CultureInfo.InvariantCulture));
         for (int slot = 0; slot < Sprite.WeaponSlots; slot++)
         {
             var weapon = (KnownObject)(Sprite.WeaponItemBase + slot);
@@ -418,7 +419,7 @@ public sealed class Playthrough
     private Map LoadReplay(RouteAnalysis analysis, PlayerLoadout loadout, DemoResource demo, Map? map)
     {
         GetSetup(analysis);
-        string demoPath = Path.ChangeExtension(GetMapPath(analysis.Name), DemoExtension);
+        string demoPath = Path.ChangeExtension(GetMapPath(GetLevel(analysis)), DemoExtension);
         _files.Set(demoPath, demo.Data);
         if (map is null)
         {
@@ -426,7 +427,7 @@ public sealed class Playthrough
         }
         else
         {
-            ApplyLoadout(map.Registry, analysis.Name, loadout);
+            ApplyLoadout(map.Registry, GetLevel(analysis), loadout);
         }
 
         map.RequestLoad(Encoding.ASCII.GetBytes(demoPath));
@@ -447,7 +448,7 @@ public sealed class Playthrough
     private MapSteam CreateMap(RouteAnalysis analysis, PlayerLoadout loadout)
     {
         GetSetup(analysis);
-        var map = new MapSteam(new GameSession(_files, GetProgramPath(_gameFolder), AdapterModes, CreateRegistry(_gameFolder, analysis.Name, loadout), new SteppedClock(), writeLog: false) { Objects = _objects }, DisplaySettings, "");
+        var map = new MapSteam(new GameSession(_files, GetProgramPath(_gameFolder), AdapterModes, CreateRegistry(_gameFolder, GetLevel(analysis), loadout), new SteppedClock(), writeLog: false) { Objects = _objects }, DisplaySettings, "");
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
 
         return map;
@@ -468,7 +469,7 @@ public sealed class Playthrough
     {
         bool isLocked = analysis.DoorsInitiallyLocked ?? (analysis.Objectives.All(objective => objective.Kind != ObjectiveKind.Blackout) &&
             analysis.Objectives.Any(objective => objective.Kind == ObjectiveKind.Breaker) && analysis.Grid.Edges.Values.Any(kind => kind == EdgeKind.Door));
-        string mapPath = GetMapPath(analysis.Name);
+        string mapPath = GetMapPath(GetLevel(analysis));
         string scriptPath = Path.ChangeExtension(mapPath, ScriptExtension);
         var model = analysis.Model;
         var file = new MapResourceBuilder

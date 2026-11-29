@@ -12,8 +12,8 @@ namespace ASToolkit.Analysis;
 /// </summary>
 public sealed class LoadedLevel
 {
-    /// <summary>Gets the map name relative to the Maps folder.</summary>
-    public required string Name { get; init; }
+    /// <summary>Gets the level of the game the map belongs to.</summary>
+    public required GameLevel? Level { get; init; }
 
     /// <summary>Gets the map of the level.</summary>
     public required MapResourceBuilder Map { get; init; }

@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using System.Drawing;
 using System.Diagnostics;
 using ASToolkit.Audio;
@@ -16,6 +17,7 @@ namespace ASToolkit.Gui.ViewModels;
 /// </summary>
 public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
 {
+    private const int Inaudible = -1;
     private static readonly TimeSpan SlowRender = TimeSpan.FromMilliseconds(100);
     private readonly Stopwatch _clock = new();
     private readonly SemaphoreSlim _drawRequest = new(0, 1);
@@ -28,7 +30,6 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
     private int _time;
     private int _baseTime;
     private bool _seeking;
-    private const int Inaudible = -1;
 
     private SoundOutput? _sound;
     private volatile int _audibleGeneration = Inaudible;
@@ -67,6 +68,8 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial Bitmap? Frame { get; set; }
 
+    private bool IsAtNormalSpeed => Speed.IsExactly(1);
+
     [RelayCommand]
     public async Task RunAsync()
     {
@@ -79,11 +82,17 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (!GameLevel.TryParse(map, out var level))
+        {
+            Status = $"{map} is not a level of the game";
+            return;
+        }
+
         IsPlaying = false;
         Status = $"Playing {map}...";
         try
         {
-            _playback = await Task.Run(() => ReplayPlayback.Run(game, map, objects));
+            _playback = await Task.Run(() => ReplayPlayback.Run(game, level, objects));
             _sound?.Dispose();
             _sound = new SoundOutput(game, objects.Sounds);
             BeginResync();
@@ -103,33 +112,6 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
             Status = $"Could not play the map: {ex.Message}";
         }
     }
-
-    partial void OnFrameIndexChanged(int value)
-    {
-        if (_seeking)
-        {
-            return;
-        }
-
-        if (_playback is not null && _playback.FrameCount > 0)
-        {
-            _time = _playback.GetFrameTime(value);
-            _baseTime = _time;
-            _clock.Restart();
-        }
-
-        BeginResync();
-        DrawFrame();
-    }
-
-    partial void OnSpeedChanged(float value)
-    {
-        _baseTime = _time;
-        _clock.Restart();
-        BeginResync();
-    }
-
-    partial void OnIsPlayingChanged(bool value) => BeginResync();
 
     /// <summary>
     /// Shows the frame for the playback clock's current time.
@@ -164,21 +146,6 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool IsAtNormalSpeed => Speed.IsExactly(1);
-
-    private void DrawFrame()
-    {
-        if (_drawLoop.ExecutionTask is null)
-        {
-            _drawLoop.Execute(null);
-        }
-
-        if (_drawRequest.CurrentCount == 0)
-        {
-            _drawRequest.Release();
-        }
-    }
-
     /// <summary>
     /// Stops the sound until the playback is shown again.
     /// </summary>
@@ -198,6 +165,46 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
         _sound = null;
     }
 
+    partial void OnFrameIndexChanged(int value)
+    {
+        if (_seeking)
+        {
+            return;
+        }
+
+        if (_playback is not null && _playback.FrameCount > 0)
+        {
+            _time = _playback.GetFrameTime(value);
+            _baseTime = _time;
+            _clock.Restart();
+        }
+
+        BeginResync();
+        DrawFrame();
+    }
+
+    partial void OnSpeedChanged(float value)
+    {
+        _baseTime = _time;
+        _clock.Restart();
+        BeginResync();
+    }
+
+    partial void OnIsPlayingChanged(bool value) => BeginResync();
+
+    private void DrawFrame()
+    {
+        if (_drawLoop.ExecutionTask is null)
+        {
+            _drawLoop.Execute(null);
+        }
+
+        if (_drawRequest.CurrentCount == 0)
+        {
+            _drawRequest.Release();
+        }
+    }
+
     private void BeginResync()
     {
         _audibleGeneration = Inaudible;
@@ -208,7 +215,6 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
             _generation = _sound.Silence();
         }
     }
-
 
     private async Task RunDrawLoopAsync()
     {

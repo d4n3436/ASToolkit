@@ -34,112 +34,112 @@ public sealed class RoomAtlas
     private static readonly HashSet<KnownObject> NotPieces =
         [KnownObject.Generator, KnownObject.GeneratorDead, KnownObject.BreakerOff, KnownObject.KeypadOn, KnownObject.KeypadOff, KnownObject.BrokenKeypad, KnownObject.WoodenDoor];
 
-    private static readonly (string Map, int X, int Y, RoomType Type, RoomType? Side)[] Corrections =
+    private static readonly (GameLevel Map, int X, int Y, RoomType Type, RoomType? Side)[] Corrections =
     [
-        ("Level_02.map", 2600, 1540, RoomType.Depot, null),
-        ("Level_03.map", 1120, 2716, RoomType.Hall, null),
-        ("Level_05.map", 3600, 1876, RoomType.Hall, null),
-        ("Level_06.map", 2587, 1664, RoomType.Storage, null),
-        ("Level_08.map", 2272, 1920, RoomType.Hall, null),
-        ("Level_08.map", 2295, 1360, RoomType.MachineRoom, null),
-        ("Level_08.map", 2272, 4256, RoomType.ComputerRoom, null),
-        ("Level_10.map", 3960, 3504, RoomType.Hall, null),
-        ("Level_10.map", 3397, 2272, RoomType.Arena, null),
-        ("Level_10.map", 4005, 5072, RoomType.Arena, null),
-        ("Level_10.map", 2250, 3120, RoomType.Arena, null),
-        ("Level_10.map", 3915, 1904, RoomType.Arena, null),
-        ("Level_10.map", 1687, 3488, RoomType.Arena, null),
-        ("Level_10.map", 6165, 3536, RoomType.Arena, null),
-        ("Level_10.map", 6457, 2208, RoomType.Arena, null),
-        ("Level_10.map", 5760, 1680, RoomType.Arena, null),
-        ("Level_10.map", 2160, 5296, RoomType.Arena, null),
-        ("Level_10.map", 1395, 4784, RoomType.Arena, null),
-        ("ADDON/Level_02.map", 2600, 4536, RoomType.Hall, RoomType.Office),
-        ("ADDON/Level_02.map", 2000, 4424, RoomType.Hall, RoomType.Office),
-        ("ADDON/Level_02.map", 4260, 3738, RoomType.Hall, RoomType.Office),
-        ("ADDON/Level_02.map", 3680, 4732, RoomType.Lab, null),
-        ("ADDON/Level_02.map", 1800, 3556, RoomType.Lab, RoomType.Depot),
-        ("ADDON/Level_02.map", 4640, 4032, RoomType.Storage, null),
-        ("ADDON/Level_03.map", 3120, 672, RoomType.Hall, RoomType.Office),
-        ("ADDON/Level_03.map", 2900, 882, RoomType.Office, null),
-        ("ADDON/Level_04.map", 1900, 462, RoomType.Depot, null),
-        ("ADDON2/Level_03.map", 2520, 1820, RoomType.Yard, null),
-        ("ADDON2/Level_03.map", 1480, 560, RoomType.Lab, null),
-        ("ADDON2/Level_03.map", 3180, 602, RoomType.Quarters, null),
-        ("ADDON2/Level_03.map", 800, 2240, RoomType.Quarters, null),
-        ("ADDON2/Level_04.map", 3487, 352, RoomType.Office, null),
-        ("ADDON2/Level_05.map", 4400, 1345, RoomType.Depot, null),
-        ("ADDON2/Level_05.map", 5040, 1793, RoomType.Depot, null),
-        ("ADDON2/Level_05.map", 5480, 2101, RoomType.Depot, null),
-        ("ADDON2/Level_05.map", 5920, 2409, RoomType.Depot, null)
+        (new(GameType.Campaign, 2), 2600, 1540, RoomType.Depot, null),
+        (new(GameType.Campaign, 3), 1120, 2716, RoomType.Hall, null),
+        (new(GameType.Campaign, 5), 3600, 1876, RoomType.Hall, null),
+        (new(GameType.Campaign, 6), 2587, 1664, RoomType.Storage, null),
+        (new(GameType.Campaign, 8), 2272, 1920, RoomType.Hall, null),
+        (new(GameType.Campaign, 8), 2295, 1360, RoomType.MachineRoom, null),
+        (new(GameType.Campaign, 8), 2272, 4256, RoomType.ComputerRoom, null),
+        (new(GameType.Campaign, 10), 3960, 3504, RoomType.Hall, null),
+        (new(GameType.Campaign, 10), 3397, 2272, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 4005, 5072, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 2250, 3120, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 3915, 1904, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 1687, 3488, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 6165, 3536, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 6457, 2208, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 5760, 1680, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 2160, 5296, RoomType.Arena, null),
+        (new(GameType.Campaign, 10), 1395, 4784, RoomType.Arena, null),
+        (new(GameType.AddOn, 2), 2600, 4536, RoomType.Hall, RoomType.Office),
+        (new(GameType.AddOn, 2), 2000, 4424, RoomType.Hall, RoomType.Office),
+        (new(GameType.AddOn, 2), 4260, 3738, RoomType.Hall, RoomType.Office),
+        (new(GameType.AddOn, 2), 3680, 4732, RoomType.Lab, null),
+        (new(GameType.AddOn, 2), 1800, 3556, RoomType.Lab, RoomType.Depot),
+        (new(GameType.AddOn, 2), 4640, 4032, RoomType.Storage, null),
+        (new(GameType.AddOn, 3), 3120, 672, RoomType.Hall, RoomType.Office),
+        (new(GameType.AddOn, 3), 2900, 882, RoomType.Office, null),
+        (new(GameType.AddOn, 4), 1900, 462, RoomType.Depot, null),
+        (new(GameType.AddOn2, 3), 2520, 1820, RoomType.Yard, null),
+        (new(GameType.AddOn2, 3), 1480, 560, RoomType.Lab, null),
+        (new(GameType.AddOn2, 3), 3180, 602, RoomType.Quarters, null),
+        (new(GameType.AddOn2, 3), 800, 2240, RoomType.Quarters, null),
+        (new(GameType.AddOn2, 4), 3487, 352, RoomType.Office, null),
+        (new(GameType.AddOn2, 5), 4400, 1345, RoomType.Depot, null),
+        (new(GameType.AddOn2, 5), 5040, 1793, RoomType.Depot, null),
+        (new(GameType.AddOn2, 5), 5480, 2101, RoomType.Depot, null),
+        (new(GameType.AddOn2, 5), 5920, 2409, RoomType.Depot, null)
     ];
 
-    private static readonly (string Map, AreaKind Kind, int[] Places)[] Readings =
+    private static readonly (GameLevel Map, AreaKind Kind, int[] Places)[] Readings =
     [
-        ("Level_02.map", AreaKind.HallWithRooms, [2, 1, 3, 7, 8, 10, 11]),
-        ("Level_02.map", AreaKind.Suite, [4, 5, 6, 9]),
-        ("Level_03.map", AreaKind.HallWithRooms, [2, 1, 28]),
-        ("Level_03.map", AreaKind.Row, [25, 30, 32, 33, 23]),
-        ("Level_03.map", AreaKind.Suite, [3, 4, 5, 6]),
-        ("Level_03.map", AreaKind.Suite, [26, 29, 31, 35, 36]),
-        ("Level_03.map", AreaKind.HallWithRooms, [27, 34, 39]),
-        ("Level_03.map", AreaKind.Ring, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 24]),
-        ("Level_03.map", AreaKind.Suite, [18, 19, 20, 21]),
-        ("Level_04.map", AreaKind.HallWithRooms, [2, 1, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28]),
-        ("Level_04.map", AreaKind.DenseBlock, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 22]),
-        ("Level_05.map", AreaKind.HallWithRooms, [3, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 20]),
-        ("Level_05.map", AreaKind.HallWithRooms, [17, 12, 13, 14, 15, 16, 18, 19, 21, 22]),
-        ("Level_06.map", AreaKind.HallWithRooms, [2, 1, 11]),
-        ("Level_06.map", AreaKind.BigRoom, [6, 3, 4, 5, 7, 8]),
-        ("Level_06.map", AreaKind.Suite, [9, 10, 12]),
-        ("Level_07.map", AreaKind.HallWithRooms, [2, 1, 13, 14, 16, 17]),
-        ("Level_07.map", AreaKind.Suite, [3, 4, 5]),
-        ("Level_07.map", AreaKind.DenseBlock, [6, 7, 8, 9, 15]),
-        ("Level_07.map", AreaKind.Suite, [11, 12]),
-        ("Level_07.map", AreaKind.BigRoom, [10]),
-        ("Level_08.map", AreaKind.HallWithRooms, [1, 2, 3, 4]),
-        ("Level_08.map", AreaKind.BigRoom, [7]),
-        ("Level_08.map", AreaKind.BigRoom, [5, 6]),
-        ("Level_09.map", AreaKind.BigRoom, [2, 1]),
-        ("Level_09.map", AreaKind.BigRoom, [4, 3]),
-        ("Level_09.map", AreaKind.BigRoom, [5]),
-        ("Level_09.map", AreaKind.BigRoom, [7, 6]),
-        ("Level_10.map", AreaKind.HallWithRooms, [3, 1, 2, 4]),
-        ("Level_10.map", AreaKind.Suite, [16, 26, 29]),
-        ("Level_10.map", AreaKind.HallWithRooms, [5]),
-        ("Level_10.map", AreaKind.Yard, [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28]),
-        ("ADDON/Level_02.map", AreaKind.HallWithRooms, [1, 25, 26]),
-        ("ADDON/Level_02.map", AreaKind.HallWithRooms, [5, 6, 7, 8, 21, 22, 24]),
-        ("ADDON/Level_02.map", AreaKind.BigRoom, [3, 4, 23]),
-        ("ADDON/Level_02.map", AreaKind.HallWithRooms, [11, 2, 9, 10, 12]),
-        ("ADDON/Level_02.map", AreaKind.Suite, [13, 14, 15, 16, 17, 18, 19]),
-        ("ADDON/Level_02.map", AreaKind.BigRoom, [20]),
-        ("ADDON/Level_03.map", AreaKind.HallWithRooms, [1]),
-        ("ADDON/Level_03.map", AreaKind.HallWithRooms, [2, 3, 8]),
-        ("ADDON/Level_03.map", AreaKind.BigRoom, [4]),
-        ("ADDON/Level_03.map", AreaKind.Suite, [5, 6]),
-        ("ADDON/Level_03.map", AreaKind.BigRoom, [7]),
-        ("ADDON/Level_04.map", AreaKind.BigRoom, [11]),
-        ("ADDON/Level_04.map", AreaKind.Ring, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]),
-        ("ADDON/Level_05.map", AreaKind.Suite, [1, 2, 3]),
-        ("ADDON/Level_05.map", AreaKind.BigRoom, [4]),
-        ("ADDON/Level_05.map", AreaKind.BigRoom, [5]),
-        ("ADDON2/Level_02.map", AreaKind.BigRoom, [2, 1, 7, 8, 9, 11]),
-        ("ADDON2/Level_02.map", AreaKind.BigRoom, [3, 10]),
-        ("ADDON2/Level_02.map", AreaKind.HallWithRooms, [4, 5]),
-        ("ADDON2/Level_02.map", AreaKind.BigRoom, [6]),
-        ("ADDON2/Level_03.map", AreaKind.Yard, [1, 2, 3, 4, 5, 6]),
-        ("ADDON2/Level_03.map", AreaKind.Suite, [7, 8, 9, 10, 13, 14, 16, 17, 19]),
-        ("ADDON2/Level_03.map", AreaKind.BigRoom, [12, 11]),
-        ("ADDON2/Level_03.map", AreaKind.BigRoom, [18, 15]),
-        ("ADDON2/Level_04.map", AreaKind.BigRoom, [2, 1]),
-        ("ADDON2/Level_04.map", AreaKind.BigRoom, [3, 4, 8]),
-        ("ADDON2/Level_04.map", AreaKind.Suite, [5, 6, 7]),
-        ("ADDON2/Level_05.map", AreaKind.BigRoom, [2, 1, 21]),
-        ("ADDON2/Level_05.map", AreaKind.Row, [3, 4, 5, 6, 23]),
-        ("ADDON2/Level_05.map", AreaKind.Row, [7, 8, 9, 10, 11, 12, 13, 22]),
-        ("ADDON2/Level_05.map", AreaKind.Yard, [14, 15, 16, 17, 25]),
-        ("ADDON2/Level_05.map", AreaKind.Suite, [18, 19, 20])
+        (new(GameType.Campaign, 2), AreaKind.HallWithRooms, [2, 1, 3, 7, 8, 10, 11]),
+        (new(GameType.Campaign, 2), AreaKind.Suite, [4, 5, 6, 9]),
+        (new(GameType.Campaign, 3), AreaKind.HallWithRooms, [2, 1, 28]),
+        (new(GameType.Campaign, 3), AreaKind.Row, [25, 30, 32, 33, 23]),
+        (new(GameType.Campaign, 3), AreaKind.Suite, [3, 4, 5, 6]),
+        (new(GameType.Campaign, 3), AreaKind.Suite, [26, 29, 31, 35, 36]),
+        (new(GameType.Campaign, 3), AreaKind.HallWithRooms, [27, 34, 39]),
+        (new(GameType.Campaign, 3), AreaKind.Ring, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 24]),
+        (new(GameType.Campaign, 3), AreaKind.Suite, [18, 19, 20, 21]),
+        (new(GameType.Campaign, 4), AreaKind.HallWithRooms, [2, 1, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28]),
+        (new(GameType.Campaign, 4), AreaKind.DenseBlock, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 22]),
+        (new(GameType.Campaign, 5), AreaKind.HallWithRooms, [3, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 20]),
+        (new(GameType.Campaign, 5), AreaKind.HallWithRooms, [17, 12, 13, 14, 15, 16, 18, 19, 21, 22]),
+        (new(GameType.Campaign, 6), AreaKind.HallWithRooms, [2, 1, 11]),
+        (new(GameType.Campaign, 6), AreaKind.BigRoom, [6, 3, 4, 5, 7, 8]),
+        (new(GameType.Campaign, 6), AreaKind.Suite, [9, 10, 12]),
+        (new(GameType.Campaign, 7), AreaKind.HallWithRooms, [2, 1, 13, 14, 16, 17]),
+        (new(GameType.Campaign, 7), AreaKind.Suite, [3, 4, 5]),
+        (new(GameType.Campaign, 7), AreaKind.DenseBlock, [6, 7, 8, 9, 15]),
+        (new(GameType.Campaign, 7), AreaKind.Suite, [11, 12]),
+        (new(GameType.Campaign, 7), AreaKind.BigRoom, [10]),
+        (new(GameType.Campaign, 8), AreaKind.HallWithRooms, [1, 2, 3, 4]),
+        (new(GameType.Campaign, 8), AreaKind.BigRoom, [7]),
+        (new(GameType.Campaign, 8), AreaKind.BigRoom, [5, 6]),
+        (new(GameType.Campaign, 9), AreaKind.BigRoom, [2, 1]),
+        (new(GameType.Campaign, 9), AreaKind.BigRoom, [4, 3]),
+        (new(GameType.Campaign, 9), AreaKind.BigRoom, [5]),
+        (new(GameType.Campaign, 9), AreaKind.BigRoom, [7, 6]),
+        (new(GameType.Campaign, 10), AreaKind.HallWithRooms, [3, 1, 2, 4]),
+        (new(GameType.Campaign, 10), AreaKind.Suite, [16, 26, 29]),
+        (new(GameType.Campaign, 10), AreaKind.HallWithRooms, [5]),
+        (new(GameType.Campaign, 10), AreaKind.Yard, [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28]),
+        (new(GameType.AddOn, 2), AreaKind.HallWithRooms, [1, 25, 26]),
+        (new(GameType.AddOn, 2), AreaKind.HallWithRooms, [5, 6, 7, 8, 21, 22, 24]),
+        (new(GameType.AddOn, 2), AreaKind.BigRoom, [3, 4, 23]),
+        (new(GameType.AddOn, 2), AreaKind.HallWithRooms, [11, 2, 9, 10, 12]),
+        (new(GameType.AddOn, 2), AreaKind.Suite, [13, 14, 15, 16, 17, 18, 19]),
+        (new(GameType.AddOn, 2), AreaKind.BigRoom, [20]),
+        (new(GameType.AddOn, 3), AreaKind.HallWithRooms, [1]),
+        (new(GameType.AddOn, 3), AreaKind.HallWithRooms, [2, 3, 8]),
+        (new(GameType.AddOn, 3), AreaKind.BigRoom, [4]),
+        (new(GameType.AddOn, 3), AreaKind.Suite, [5, 6]),
+        (new(GameType.AddOn, 3), AreaKind.BigRoom, [7]),
+        (new(GameType.AddOn, 4), AreaKind.BigRoom, [11]),
+        (new(GameType.AddOn, 4), AreaKind.Ring, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]),
+        (new(GameType.AddOn, 5), AreaKind.Suite, [1, 2, 3]),
+        (new(GameType.AddOn, 5), AreaKind.BigRoom, [4]),
+        (new(GameType.AddOn, 5), AreaKind.BigRoom, [5]),
+        (new(GameType.AddOn2, 2), AreaKind.BigRoom, [2, 1, 7, 8, 9, 11]),
+        (new(GameType.AddOn2, 2), AreaKind.BigRoom, [3, 10]),
+        (new(GameType.AddOn2, 2), AreaKind.HallWithRooms, [4, 5]),
+        (new(GameType.AddOn2, 2), AreaKind.BigRoom, [6]),
+        (new(GameType.AddOn2, 3), AreaKind.Yard, [1, 2, 3, 4, 5, 6]),
+        (new(GameType.AddOn2, 3), AreaKind.Suite, [7, 8, 9, 10, 13, 14, 16, 17, 19]),
+        (new(GameType.AddOn2, 3), AreaKind.BigRoom, [12, 11]),
+        (new(GameType.AddOn2, 3), AreaKind.BigRoom, [18, 15]),
+        (new(GameType.AddOn2, 4), AreaKind.BigRoom, [2, 1]),
+        (new(GameType.AddOn2, 4), AreaKind.BigRoom, [3, 4, 8]),
+        (new(GameType.AddOn2, 4), AreaKind.Suite, [5, 6, 7]),
+        (new(GameType.AddOn2, 5), AreaKind.BigRoom, [2, 1, 21]),
+        (new(GameType.AddOn2, 5), AreaKind.Row, [3, 4, 5, 6, 23]),
+        (new(GameType.AddOn2, 5), AreaKind.Row, [7, 8, 9, 10, 11, 12, 13, 22]),
+        (new(GameType.AddOn2, 5), AreaKind.Yard, [14, 15, 16, 17, 25]),
+        (new(GameType.AddOn2, 5), AreaKind.Suite, [18, 19, 20])
     ];
 
     private RoomAtlas()
@@ -152,27 +152,19 @@ public sealed class RoomAtlas
     public required IReadOnlyList<AtlasRoom> Rooms { get; init; }
 
     /// <summary>
-    /// Counts the regular rooms of the atlas, places of kind room that are not passages, closets or secret rooms.
-    /// </summary>
-    /// <returns>The number of regular rooms.</returns>
-    public int CountRegularRooms() => Rooms.Count(room => room is { IsRoom: true, Place.Kind: PlaceKind.Room } && room.Type != RoomType.Passage);
-
-    /// <summary>
     /// Gets the areas of the level read by eye, or an empty list when the level wasn't read by eye.
     /// </summary>
     public required IReadOnlyList<LevelArea> Areas { get; init; }
 
     /// <summary>
-    /// Reads the rooms of a surveyed original level.
+    /// Reads the rooms of a surveyed level.
     /// </summary>
-    /// <param name="survey">The survey of the level, named by its map.</param>
+    /// <param name="survey">The survey of the level.</param>
     /// <param name="edges">The edges of the level's routing grid.</param>
     /// <param name="sprites">The sprites of the level.</param>
     /// <param name="objects">The game objects.</param>
-    /// <param name="isOriginal">Whether the level is an original, whose rooms read by eye take their types from the corrections.</param>
     /// <returns>The atlas of the level.</returns>
-    public static RoomAtlas Read(LevelSurvey survey, IReadOnlyDictionary<EdgeKey, EdgeKind> edges, IReadOnlyList<MergedMapSprite> sprites, ObjectTable objects,
-        bool isOriginal = true)
+    public static RoomAtlas Read(LevelSurvey survey, IReadOnlyDictionary<EdgeKey, EdgeKind> edges, IReadOnlyList<MergedMapSprite> sprites, ObjectTable objects)
     {
         var roles = RoomRoleMap.Measure(survey);
         var finder = new PartFinder(survey.Lattice, edges, objects);
@@ -182,7 +174,7 @@ public sealed class RoomAtlas
             .Where(piece => piece.Place != 0)
             .ToLookup(piece => piece.Place, piece => piece.Sprite);
         
-        string map = survey.Name.Replace('\\', '/');
+        var map = survey.Level;
         var owners = survey.Places
             .SelectMany(place => place.Cells.Select(cell => (Cell: cell, place.Id)))
             .ToDictionary(entry => entry.Cell, entry => entry.Id);
@@ -193,7 +185,7 @@ public sealed class RoomAtlas
             .ToLookup(floor => floor.Place, floor => floor.Id);
         
         var corrections = new Dictionary<int, (RoomType Type, RoomType? Side)>();
-        foreach (var correction in Corrections.Where(correction => isOriginal && correction.Map == map))
+        foreach (var correction in Corrections.Where(correction => correction.Map == map))
         {
             int place = owners.GetValueOrDefault(survey.Lattice.GetCell(correction.X, correction.Y));
             if (place == 0 || roles.GetRole(survey.Places[place - 1]) is RoomRole.Closet or RoomRole.Secret)
@@ -216,7 +208,7 @@ public sealed class RoomAtlas
             bool corrected = corrections.TryGetValue(place.Id, out var correction);
             rooms.Add(new AtlasRoom
             {
-                MapName = map,
+                Level = map,
                 Place = place,
                 Role = GetRole(roles, place, floors[place.Id]),
                 Type = corrected ? correction.Type : proposed,
@@ -235,7 +227,7 @@ public sealed class RoomAtlas
         }
 
         var areas = Readings
-            .Where(area => isOriginal && area.Map == map)
+            .Where(area => area.Map == map)
             .Select(area => new LevelArea(area.Kind, area.Places))
             .ToArray();
 
@@ -246,6 +238,12 @@ public sealed class RoomAtlas
 
         return new RoomAtlas { Rooms = rooms, Areas = areas };
     }
+
+    /// <summary>
+    /// Counts the regular rooms of the atlas, places of kind room that are not passages, closets or secret rooms.
+    /// </summary>
+    /// <returns>The number of regular rooms.</returns>
+    public int CountRegularRooms() => Rooms.Count(room => room is { IsRoom: true, Place.Kind: PlaceKind.Room } && room.Type != RoomType.Passage);
 
     private static RoomRole GetRole(RoomRoleMap roles, LevelPlace place, IEnumerable<KnownObject> floors)
     {

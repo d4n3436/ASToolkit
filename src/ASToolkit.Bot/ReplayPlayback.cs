@@ -76,20 +76,20 @@ public sealed class ReplayPlayback
     /// Plays a map of a game folder with the bot as the opening level of a campaign and records the run.
     /// </summary>
     /// <param name="game">The game folder.</param>
-    /// <param name="map">The map path relative to the Maps folder.</param>
+    /// <param name="level">The level to play.</param>
     /// <param name="objects">The object table of the game.</param>
     /// <returns>The playback of the recorded run.</returns>
-    public static ReplayPlayback Run(string game, string map, ObjectTable objects)
+    public static ReplayPlayback Run(string game, GameLevel level, ObjectTable objects)
     {
-        string mapsPath = GamePath.Resolve(game, "Maps") ?? throw new InvalidDataException("Could not find the Maps folder.");
+        string mapPath = GamePath.Resolve(game, level.MapPath) ?? throw new InvalidDataException($"Could not find file '{level.MapPath}'.");
         string tablePath = GamePath.Resolve(game, GameTable.CommonPath) ?? throw new InvalidDataException($"Could not find file '{GameTable.CommonPath}'.");
-        var level = new LevelLoader(objects).Load(map, Path.Combine(mapsPath, map)) ?? throw new InvalidDataException($"Could not find a route through the map '{map}'.");
+        var loaded = new LevelLoader(objects).LoadMap(mapPath, level) ?? throw new InvalidDataException($"Could not find a route through the map '{level.MapPath}'.");
         var table = GameTable.Load(tablePath);
         var play = new Playthrough(game, objects, table);
-        var state = CreateState(map, table);
-        var result = play.PlayCampaign([level.Analysis], [], 1, state, record: true).Levels[0];
+        var state = CreateState(level, table);
+        var result = play.PlayCampaign([loaded.Analysis], [], 1, state, record: true).Levels[0];
 
-        return new ReplayPlayback(play, level.Analysis, state, result);
+        return new ReplayPlayback(play, loaded.Analysis, state, result);
     }
 
     /// <summary>
@@ -144,18 +144,10 @@ public sealed class ReplayPlayback
         return StepFrame(!isFull);
     }
 
-    private static CampaignState CreateState(string map, GameTable table)
+    private static CampaignState CreateState(GameLevel level, GameTable table)
     {
-        string stem = Path.GetFileNameWithoutExtension(map);
-        int number = 1;
-
-        if (stem.StartsWith("Level_", StringComparison.OrdinalIgnoreCase)
-            && int.TryParse(stem.AsSpan("Level_".Length), out int parsed) && parsed > 0)
-            number = parsed;
-
-        string folder = Path.GetDirectoryName(map) ?? "";
-        var rewards = table.GetArray(GameTable.GetLevelMoneyName(folder));
-        int money = CampaignState.StartingMoney + (number > 1 && number <= rewards.Count ? rewards[number - 1] : 0);
+        var rewards = table.GetArray(GameTable.GetLevelMoneyName(level.Type));
+        int money = CampaignState.StartingMoney + (level.Number > 1 && level.Number <= rewards.Count ? rewards[level.Number - 1] : 0);
         return CampaignState.CreateInitial(money);
     }
 

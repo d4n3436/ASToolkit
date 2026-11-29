@@ -57,9 +57,9 @@ public sealed partial class StyleModel
     public ObjectRelationTable Relations { get; }
 
     /// <summary>
-    /// Gets the level 1s whose kind of outdoor level a generated level 1 of the style builds.
+    /// Gets the level 1s that the style's generated level 1s are built after.
     /// </summary>
-    public IReadOnlyList<DonorCandidate> FirstLevels { get; init; }
+    public IReadOnlyList<FirstLevel> FirstLevels { get; init; }
 
     /// <summary>
     /// Creates the model of a style.

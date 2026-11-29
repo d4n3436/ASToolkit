@@ -16,16 +16,16 @@ public static class LevelExtractor
     /// <summary>
     /// Builds the model of a map.
     /// </summary>
-    /// <param name="name">The level name.</param>
+    /// <param name="level">The level of the game the map belongs to, or null if it belongs to none.</param>
     /// <param name="map">The placed objects of the map.</param>
     /// <param name="objects">The object table.</param>
     /// <returns>The model, or null if the map doesn't have a floor.</returns>
-    public static LevelModel? Extract(string name, MapResourceBuilder map, ObjectTable objects)
+    public static LevelModel? Extract(GameLevel? level, MapResourceBuilder map, ObjectTable objects)
     {
         var sp = MergedMapSprite.OrderSprites(map.Sprites).ToList();
         if (sp.Any(s => s.Id is KnownObject.Grass or KnownObject.VolumetricGrass or KnownObject.FlatGrass))
         {
-            return ExtractOutdoor(name, sp, map, objects);
+            return ExtractOutdoor(level, sp, map, objects);
         }
 
         int concrete = sp.Count(s => KnownObject.ConcreteWalls.Contains(s.Id));
@@ -62,7 +62,7 @@ public static class LevelExtractor
 
         return new LevelModel
         {
-            Name = name,
+            Level = level,
             WallSet = isConcrete ? WallSet.Concrete : WallSet.Basement,
             Lattice = lattice,
             Cells = cells,
@@ -362,7 +362,7 @@ public static class LevelExtractor
         return best;
     }
 
-    private static LevelModel? ExtractOutdoor(string name, List<MergedMapSprite> sp, MapResourceBuilder map, ObjectTable objects)
+    private static LevelModel? ExtractOutdoor(GameLevel? level, List<MergedMapSprite> sp, MapResourceBuilder map, ObjectTable objects)
     {
         var lattice = FitBasementLattice(sp);
         if (lattice is null)
@@ -386,7 +386,7 @@ public static class LevelExtractor
 
         return new LevelModel
         {
-            Name = name,
+            Level = level,
             WallSet = WallSet.Outdoor,
             Lattice = lattice,
             Cells = cells,

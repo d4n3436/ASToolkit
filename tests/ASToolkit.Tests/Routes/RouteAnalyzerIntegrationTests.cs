@@ -32,9 +32,10 @@ public class RouteAnalyzerIntegrationTests
         var report = new StringBuilder();
         foreach (var expected in FixtureReader.Read<List<RouteFixture>>("routes.json"))
         {
-            string level = expected.Name;
-            var script = LevelScriptReader.Read(Path.Combine(game, "Maps", level[..^4] + ".lgc"), objects.ScriptVersion);
-            var a = RouteAnalyzer.Analyze(level, MapResourceBuilder.Load(Path.Combine(game, "Maps", level)), script, objects);
+            Assert.True(GameLevel.TryParse(expected.Name, out var level));
+            string path = Path.Combine(game, level.MapPath);
+            var script = LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion);
+            var a = RouteAnalyzer.Analyze(level, MapResourceBuilder.Load(path), script, objects);
             Assert.NotNull(a);
             var problems = new List<string>();
             if (Math.Abs(a.ReachableCells - expected.Cells) > expected.Cells * 0.001f)
@@ -96,21 +97,23 @@ public class RouteAnalyzerIntegrationTests
     }
 
     [Theory]
-    [InlineData("Level_01.map", "exit", 1780, 798)]
-    [InlineData("ADDON/Level_01.map", "dynamite,site,exit", 839, 1839)]
-    [InlineData("ADDON2/Level_01.map", "", 0, 0)]
-    public void Analyze_FirstLevel_ReachesItsGoalThroughTheTornFence(string level, string goals, int tornX, int tornY)
+    [InlineData(GameType.Campaign, 1, "exit", 1780, 798)]
+    [InlineData(GameType.AddOn, 1, "dynamite,site,exit", 839, 1839)]
+    [InlineData(GameType.AddOn2, 1, "", 0, 0)]
+    public void Analyze_FirstLevel_ReachesItsGoalThroughTheTornFence(GameType type, int number, string goals, int tornX, int tornY)
     {
+        var level = new GameLevel(type, number);
         string game = TestGameFolder.RequireFolder();
         var objects = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        var script = LevelScriptReader.Read(Path.Combine(game, "Maps", level[..^4] + ".lgc"), objects.ScriptVersion);
+        string path = Path.Combine(game, level.MapPath);
+        var script = LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion);
 
-        var a = RouteAnalyzer.Analyze(level, MapResourceBuilder.Load(Path.Combine(game, "Maps", level)), script, objects);
+        var a = RouteAnalyzer.Analyze(level, MapResourceBuilder.Load(path), script, objects);
 
         Assert.NotNull(a);
         Assert.Equal(WallSet.Outdoor, a.WallSet);
         Assert.Equal(0, a.FallbackUsage.Unreached);
-        Assert.Equal(level == "Level_01.map", a.FallbackUsage.UsedSecretWalls);
+        Assert.Equal(type == GameType.Campaign, a.FallbackUsage.UsedSecretWalls);
         Assert.Equal(goals, string.Join(",", a.Objectives.Where(o => o.Kind is ObjectiveKind.Dynamite or ObjectiveKind.DynamiteSite or ObjectiveKind.Exit).Select(o => FixtureKinds[o.Kind])));
         if (tornX > 0)
         {

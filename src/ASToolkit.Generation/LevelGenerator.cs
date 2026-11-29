@@ -66,9 +66,7 @@ public sealed class LevelGenerator
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(level, _model.Style.LevelCount);
-        var generated = Generate(seed, Plan(seed).Levels[level - 1]);
-        generated.AddOnNumber = _model.Style == GenerationStyle.AddOn ? level : null;
-        return generated;
+        return Generate(seed, Plan(seed).Levels[level - 1]);
     }
 
     /// <summary>
@@ -133,7 +131,7 @@ public sealed class LevelGenerator
     {
         var map = ReadMap(level);
         level.ScriptSummary = LevelScriptReader.Parse(LevelScriptWriter.Format(level.Script), _gameFolder, _objects.ScriptVersion);
-        level.Analysis = RouteAnalyzer.Analyze(level.DonorLevel, map, level.ScriptSummary, _objects);
+        level.Analysis = RouteAnalyzer.Analyze(level.GameLevel, map, level.ScriptSummary, _objects);
         return level;
     }
 
@@ -160,13 +158,13 @@ public sealed class LevelGenerator
                 return new GeneratedLevel
                 {
                     Level = brief.Level,
+                    GameLevel = new GameLevel(GameType.Random, brief.Number),
                     Map = level.Map,
                     Script = level.Script,
                     Plan = level.Plan,
                     Layout = level.Layout,
                     Budget = level.Budget,
                     Fights = level.Fights,
-                    DonorLevel = brief.DonorLevel,
                     Building = brief.Building,
                     WallSet = brief.WallSet
                 };
@@ -176,16 +174,15 @@ public sealed class LevelGenerator
 
     private GeneratedLevel BuildOutdoor(Random rng, LevelBrief brief)
     {
-        string name = brief.DonorLevel;
-        var level = name.StartsWith("ADDON2/", StringComparison.Ordinal)
+        var level = brief.OutdoorKind == OutdoorKind.City
             ? new CityBuilder(rng, CityBuilder.CityTemplate, _armies, _objects, _model).Build()
-            : new OutdoorTemplateBuilder(rng, name.StartsWith("ADDON/", StringComparison.Ordinal) ? OutdoorTemplateBuilder.CompoundTemplate : OutdoorTemplateBuilder.CampaignTemplate, _armies, _objects, _model)
+            : new OutdoorTemplateBuilder(rng, brief.OutdoorKind == OutdoorKind.Compound ? OutdoorTemplateBuilder.CompoundTemplate : OutdoorTemplateBuilder.CampaignTemplate, _armies, _objects, _model)
                 .Build();
         return new GeneratedLevel
         {
             Level = 1,
+            GameLevel = new GameLevel(GameType.Random, 1),
             Map = level.Map,
-            DonorLevel = name,
             Building = Building.Grounds,
             WallSet = WallSet.Outdoor,
             Script = level.Script

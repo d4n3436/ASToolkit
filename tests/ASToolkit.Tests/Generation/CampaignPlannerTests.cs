@@ -123,22 +123,20 @@ public class CampaignPlannerTests
                 Assert.All(brief.NewWeapons, weapon => Assert.True(earned >= model.Affordability.Value * model.WeaponPrices[weapon]));
                 Assert.All(brief.Weapons, weapon => Assert.Contains(weapon, brief.Arsenal));
                 Assert.All(brief.Pickups.Keys.Where(id => id.IsAmmo), ammo => Assert.Contains(ammo, Weapons.Take(brief.Arsenal.Count + 1).Select(weapon => weapon.WeaponAmmo!.Value)));
-                int cash = brief.Level == 1 ? model.FirstLevels.Single(level => level.Name == brief.DonorLevel).Money : brief.Pickups.GetValueOrDefault(KnownObject.Money) * model.CashValue;
+                int cash = brief.Level == 1 ? model.FirstLevels.Single(level => level.Kind == brief.OutdoorKind).Money : brief.Pickups.GetValueOrDefault(KnownObject.Money) * model.CashValue;
                 earned += brief.EndMoney + cash;
             }
         }
     }
 
     [Fact]
-    public void Plan_Seeds_TakeDonorsOfTheBriefsWallSet()
+    public void Plan_Seeds_BuildLevelOneOutdoorsOnly()
     {
-        var model = CreateModel();
-        var planner = new CampaignPlanner(model);
+        var planner = new CampaignPlanner(CreateModel());
         foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
         {
-            Assert.Equal("Level_01.map", levels[0].DonorLevel);
-            Assert.All(levels.Skip(1), brief => Assert.Equal(brief.WallSet, model.Donors.Single(donor => donor.Name == brief.DonorLevel).WallSet));
-            Assert.All(levels.Skip(1), brief => Assert.Equal(brief.GateStyle, model.Donors.Single(donor => donor.Name == brief.DonorLevel).GateStyle));
+            Assert.Equal(OutdoorKind.Campaign, levels[0].OutdoorKind);
+            Assert.All(levels.Skip(1), brief => Assert.Null(brief.OutdoorKind));
         }
     }
 
@@ -189,7 +187,7 @@ public class CampaignPlannerTests
 
     private static string Describe(LevelBrief brief) =>
         $"{brief.Level} {brief.Building} {brief.WallSet} {brief.GateStyle} {brief.HitPoints} {brief.SpawnedShare} {brief.FloorPixels} {brief.SecretClosets} {string.Join(",", brief.Weapons)} "
-        + $"{string.Join(",", brief.Pickups.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}"))} {brief.EndMoney} {brief.DonorLevel}";
+        + $"{string.Join(",", brief.Pickups.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}"))} {brief.EndMoney} {brief.OutdoorKind}";
 
     private static FittedValue<LinearFit> Line(float intercept, float slope, float spread) => new(new LinearFit(intercept, slope, spread), 9, IsBackedOff: false);
 
@@ -246,13 +244,6 @@ public class CampaignPlannerTests
         SecretClosets = new FittedValue<LinearFit>(new LinearFit(1.4f, 0, 0.4f), 4, IsBackedOff: true),
         DynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => new FittedValue<LinearFit>(new LinearFit(0.5f, 0.1f, 0.3f), 4, IsBackedOff: true)),
         MaxDynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => 6),
-        Donors =
-        [
-            new DonorCandidate("Level_02.map", WallSet.Basement, LevelStyle.LockedDoors, 336, 950),
-            new DonorCandidate("Level_04.map", WallSet.Basement, LevelStyle.Blackout, 6526, 1300),
-            new DonorCandidate("Level_05.map", WallSet.Basement, LevelStyle.Ungated, 21261, 2550),
-            new DonorCandidate("Level_08.map", WallSet.Concrete, LevelStyle.Fenced, 197861, 0)
-        ],
-        FirstLevels = [new DonorCandidate("Level_01.map", WallSet.Outdoor, LevelStyle.Ungated, 0, 300)]
+        FirstLevels = [new FirstLevel(OutdoorKind.Campaign, 0, 300)]
     };
 }

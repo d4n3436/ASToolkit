@@ -9,9 +9,9 @@ namespace ASToolkit.Analysis.Rooms;
 public sealed class AtlasRoom
 {
     /// <summary>
-    /// Gets the name of the map, such as Level_03.map or ADDON/Level_02.map.
+    /// Gets the level of the game the room's map belongs to.
     /// </summary>
-    public required string MapName { get; init; }
+    public required GameLevel? Level { get; init; }
 
     /// <summary>
     /// Gets the place.

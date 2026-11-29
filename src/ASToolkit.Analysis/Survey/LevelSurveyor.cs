@@ -103,7 +103,7 @@ public sealed class LevelSurveyor
         var gates = DescribeGates(measurement.Style, landmarks);
         return new LevelSurvey
         {
-            Name = _analysis.Name,
+            Level = _analysis.Level,
             WallSet = _analysis.WallSet,
             FloorSet = floorSet,
             Style = measurement.Style,
@@ -119,6 +119,313 @@ public sealed class LevelSurveyor
             Branches = DescribeBranches(),
             Builds = DescribeBuilds()
         };
+    }
+
+    private static int MeasureThickness(List<Cell> cells)
+    {
+        var set = cells.ToHashSet();
+        var depth = new Dictionary<Cell, int>();
+        var queue = new Queue<Cell>();
+        foreach (var cell in cells)
+        {
+            foreach (var (neighbor, _) in EdgeKey.GetNeighbors(cell))
+            {
+                if (!set.Contains(neighbor))
+                {
+                    depth[cell] = 1;
+                    queue.Enqueue(cell);
+                    break;
+                }
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            var cell = queue.Dequeue();
+            foreach (var (neighbor, _) in EdgeKey.GetNeighbors(cell))
+            {
+                if (set.Contains(neighbor) && !depth.ContainsKey(neighbor))
+                {
+                    depth[neighbor] = depth[cell] + 1;
+                    queue.Enqueue(neighbor);
+                }
+            }
+        }
+
+        return 2 * depth.Values.DefaultIfEmpty(0).Max();
+    }
+
+    private static List<List<EdgeKey>> SplitRuns(List<EdgeKey> edges)
+    {
+        var runs = new List<List<EdgeKey>>();
+        var left = new HashSet<EdgeKey>(edges);
+        while (left.Count > 0)
+        {
+            var seed = left.OrderBy(edge => (edge.Axis, edge.A, edge.B)).First();
+            left.Remove(seed);
+            var run = new List<EdgeKey> { seed };
+            for (int runIndex = 0; runIndex < run.Count; runIndex++)
+            {
+                var edge = run[runIndex];
+                foreach (var other in left.Where(other => Math.Abs(other.A - edge.A) + Math.Abs(other.B - edge.B) <= 2).ToArray())
+                {
+                    left.Remove(other);
+                    run.Add(other);
+                }
+            }
+
+            runs.Add(run);
+        }
+
+        return runs;
+    }
+
+    private static HashSet<int> FindCutPlaces(HashSet<int>[] adjacency, int count)
+    {
+        var cuts = new HashSet<int>();
+        int[] order = new int[count + 1];
+        int[] low = new int[count + 1];
+        int time = 0;
+        for (int place = 1; place <= count; place++)
+        {
+            if (order[place] == 0)
+            {
+                Visit(place, 0);
+            }
+        }
+
+        return cuts;
+
+        void Visit(int place, int parent)
+        {
+            order[place] = low[place] = ++time;
+            int children = 0;
+            foreach (int neighbor in adjacency[place])
+            {
+                if (order[neighbor] == 0)
+                {
+                    children++;
+                    Visit(neighbor, place);
+                    low[place] = Math.Min(low[place], low[neighbor]);
+                    if (parent != 0 && low[neighbor] >= order[place])
+                    {
+                        cuts.Add(place);
+                    }
+                }
+                else if (neighbor != parent)
+                {
+                    low[place] = Math.Min(low[place], order[neighbor]);
+                }
+            }
+
+            if (parent == 0 && children > 1)
+            {
+                cuts.Add(place);
+            }
+        }
+    }
+
+    private static LevelEncounter WithId(LevelEncounter encounter, int id) => new()
+    {
+        Id = id,
+        Kind = encounter.Kind,
+        Place = encounter.Place,
+        Route = encounter.Route,
+        Count = encounter.Count,
+        HitPoints = encounter.HitPoints,
+        Monsters = encounter.Monsters,
+        Formation = encounter.Formation,
+        Spot = encounter.Spot,
+        Spacing = encounter.Spacing,
+        Source = encounter.Source,
+        Spawners = encounter.Spawners,
+        TriggerPlace = encounter.TriggerPlace,
+        TriggerRadius = encounter.TriggerRadius,
+        TriggerDistance = encounter.TriggerDistance,
+        NearKey = encounter.NearKey,
+        ShutBy = encounter.ShutBy,
+        Position = encounter.Position
+    };
+
+    private static SpawnSource GetSource(RouteElement spawner, RouteElement[] holes, RouteElement[] pads)
+    {
+        if (holes.Any(hole => Math.Abs(hole.X - spawner.X) < 100 && Math.Abs(hole.Y - spawner.Y) < 100))
+        {
+            return SpawnSource.SpawnCloset;
+        }
+
+        if (pads.Any(pad => Math.Abs(pad.X - spawner.X) < 260 && Math.Abs(pad.Y - spawner.Y) < 260))
+        {
+            return SpawnSource.TeleportPad;
+        }
+
+        float triggerProgress = spawner.TriggerProgress ?? 0;
+        return spawner.BranchDepth > 300 && spawner.BranchDepth - (spawner.TriggerBranchDepth ?? 0) > 200 ? SpawnSource.SideRoom
+            : spawner.Progress > triggerProgress + 0.03f ? SpawnSource.Ahead
+            : spawner.Progress < triggerProgress - 0.03f ? SpawnSource.Behind
+            : SpawnSource.AtTrigger;
+    }
+
+    private static int GetSpacing(List<RouteElement> group)
+    {
+        if (group.Count == 1)
+        {
+            return 0;
+        }
+
+        float[] gaps = GetGaps(group);
+        Array.Sort(gaps);
+        return (int)MathF.Round(gaps[gaps.Length / 2]);
+    }
+
+    private static float[] GetGaps(List<RouteElement> group)
+    {
+        int[] order = Enumerable.Range(0, group.Count).OrderBy(index => group[index].X).ToArray();
+        float[] gaps = new float[group.Count];
+        for (int position = 0; position < order.Length; position++)
+        {
+            var monster = group[order[position]];
+            float best = float.MaxValue;
+            for (int other = position - 1; other >= 0 && monster.X - group[order[other]].X < best; other--)
+            {
+                best = MathF.Min(best, GetDistance(group[order[other]].X, group[order[other]].Y, monster.X, monster.Y));
+            }
+
+            for (int other = position + 1; other < order.Length && group[order[other]].X - monster.X < best; other++)
+            {
+                best = MathF.Min(best, GetDistance(group[order[other]].X, group[order[other]].Y, monster.X, monster.Y));
+            }
+
+            gaps[order[position]] = best;
+        }
+
+        return gaps;
+    }
+
+    private static EncounterFormation GetFormation(List<RouteElement> group)
+    {
+        if (group.Count == 1)
+        {
+            return EncounterFormation.Single;
+        }
+
+        float meanX = (float)group.Average(monster => monster.X), meanY = (float)group.Average(monster => monster.Y);
+        float xx = 0, yy = 0, xy = 0;
+        foreach (var monster in group)
+        {
+            xx += (monster.X - meanX) * (monster.X - meanX);
+            yy += (monster.Y - meanY) * (monster.Y - meanY);
+            xy += (monster.X - meanX) * (monster.Y - meanY);
+        }
+
+        float half = (xx + yy) / 2;
+        float root = MathF.Sqrt(MathF.Max(0, half * half - (xx * yy - xy * xy)));
+        if ((half + root) / MathF.Max(1e-3f, half - root) > 12)
+        {
+            return EncounterFormation.Line;
+        }
+
+        float[] gaps = GetGaps(group);
+        float mean = gaps.Average();
+        float spread = MathF.Sqrt(gaps.Average(gap => (gap - mean) * (gap - mean)));
+        return group.Count >= 6 && spread < 0.2f * mean ? EncounterFormation.Grid : EncounterFormation.Cluster;
+    }
+
+    private static Dictionary<Cell, int> MeasureWalks(HashSet<Cell> cells, IEnumerable<Cell> sources, Func<EdgeKey, bool> isClosed, out Dictionary<Cell, Cell> previous)
+    {
+        var walks = new Dictionary<Cell, int>();
+        previous = new Dictionary<Cell, Cell>();
+        var queue = new Queue<Cell>();
+        foreach (var source in sources)
+        {
+            if (cells.Contains(source) && walks.TryAdd(source, 0))
+            {
+                queue.Enqueue(source);
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            var cell = queue.Dequeue();
+            foreach (var (neighbor, edge) in EdgeKey.GetNeighbors(cell))
+            {
+                if (cells.Contains(neighbor) && !walks.ContainsKey(neighbor) && !isClosed(edge))
+                {
+                    walks[neighbor] = walks[cell] + 1;
+                    previous[neighbor] = cell;
+                    queue.Enqueue(neighbor);
+                }
+            }
+        }
+
+        return walks;
+    }
+
+    private static void Tag(PlaceDraft? place, PlaceTags tag)
+    {
+        place?.Tags |= tag;
+    }
+
+    private static MonsterCount[] Compose(IEnumerable<KnownObject> ids) =>
+        ids.GroupBy(id => id).OrderByDescending(group => group.Count()).ThenBy(group => (int)group.Key).Select(group => new MonsterCount(group.Key, group.Count())).ToArray();
+
+    private static float GetDistance(float x0, float y0, float x1, float y1) => MathF.Sqrt((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1));
+
+    private static List<List<T>> Cluster<T>(T[] items, Func<T, PointF> getPosition, float reach)
+    {
+        var groups = new List<List<T>>();
+        var points = items.Select(getPosition).ToArray();
+        var buckets = new Dictionary<Point, List<int>>();
+        for (int i = 0; i < points.Length; i++)
+        {
+            var key = new Point((int)MathF.Floor(points[i].X / reach), (int)MathF.Floor(points[i].Y / reach));
+            if (!buckets.TryGetValue(key, out var bucket))
+            {
+                buckets[key] = bucket = [];
+            }
+
+            bucket.Add(i);
+        }
+
+        bool[] taken = new bool[points.Length];
+        for (int seed = 0; seed < points.Length; seed++)
+        {
+            if (taken[seed])
+            {
+                continue;
+            }
+
+            taken[seed] = true;
+            var group = new List<int> { seed };
+            for (int groupIndex = 0; groupIndex < group.Count; groupIndex++)
+            {
+                var point = points[group[groupIndex]];
+                int column = (int)MathF.Floor(point.X / reach), row = (int)MathF.Floor(point.Y / reach);
+                var near = new List<int>();
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        if (buckets.TryGetValue(new Point(column + dx, row + dy), out var bucket))
+                        {
+                            near.AddRange(bucket.Where(other => !taken[other] && Math.Abs(points[other].X - point.X) <= reach && Math.Abs(points[other].Y - point.Y) <= reach
+                                                                && GetDistance(points[other].X, points[other].Y, point.X, point.Y) <= reach));
+                        }
+                    }
+                }
+
+                near.Sort();
+                foreach (int other in near)
+                {
+                    taken[other] = true;
+                    group.Add(other);
+                }
+            }
+
+            groups.Add(group.Select(itemIndex => items[itemIndex]).ToList());
+        }
+
+        return groups;
     }
 
     private LevelBuild[] DescribeBuilds()
@@ -385,40 +692,6 @@ public sealed class LevelSurveyor
         return fill < 0.5f && area > 20 * NookPixels ? PlaceKind.Yard : PlaceKind.Room;
     }
 
-    private static int MeasureThickness(List<Cell> cells)
-    {
-        var set = cells.ToHashSet();
-        var depth = new Dictionary<Cell, int>();
-        var queue = new Queue<Cell>();
-        foreach (var cell in cells)
-        {
-            foreach (var (neighbor, _) in EdgeKey.GetNeighbors(cell))
-            {
-                if (!set.Contains(neighbor))
-                {
-                    depth[cell] = 1;
-                    queue.Enqueue(cell);
-                    break;
-                }
-            }
-        }
-
-        while (queue.Count > 0)
-        {
-            var cell = queue.Dequeue();
-            foreach (var (neighbor, _) in EdgeKey.GetNeighbors(cell))
-            {
-                if (set.Contains(neighbor) && !depth.ContainsKey(neighbor))
-                {
-                    depth[neighbor] = depth[cell] + 1;
-                    queue.Enqueue(neighbor);
-                }
-            }
-        }
-
-        return 2 * depth.Values.DefaultIfEmpty(0).Max();
-    }
-
     private bool IsBeside(RouteElement element, List<Cell> cells)
     {
         var at = _lattice.GetCell(element.X, element.Y);
@@ -524,31 +797,6 @@ public sealed class LevelSurveyor
             KnownObject.SmallMonsterHole or KnownObject.BigMonsterHole => ConnectionKind.MonsterHole,
             _ => ConnectionKind.SecretWall
         };
-    }
-
-    private static List<List<EdgeKey>> SplitRuns(List<EdgeKey> edges)
-    {
-        var runs = new List<List<EdgeKey>>();
-        var left = new HashSet<EdgeKey>(edges);
-        while (left.Count > 0)
-        {
-            var seed = left.OrderBy(edge => (edge.Axis, edge.A, edge.B)).First();
-            left.Remove(seed);
-            var run = new List<EdgeKey> { seed };
-            for (int runIndex = 0; runIndex < run.Count; runIndex++)
-            {
-                var edge = run[runIndex];
-                foreach (var other in left.Where(other => Math.Abs(other.A - edge.A) + Math.Abs(other.B - edge.B) <= 2).ToArray())
-                {
-                    left.Remove(other);
-                    run.Add(other);
-                }
-            }
-
-            runs.Add(run);
-        }
-
-        return runs;
     }
 
     private PointF GetMiddle(EdgeKey edge) => edge.Axis == 'v' ? _lattice.ToWorld(edge.A + 0.5f, edge.B) : _lattice.ToWorld(edge.A, edge.B + 0.5f);
@@ -699,51 +947,6 @@ public sealed class LevelSurveyor
         }
 
         return branches.ToArray();
-    }
-
-    private static HashSet<int> FindCutPlaces(HashSet<int>[] adjacency, int count)
-    {
-        var cuts = new HashSet<int>();
-        int[] order = new int[count + 1];
-        int[] low = new int[count + 1];
-        int time = 0;
-        for (int place = 1; place <= count; place++)
-        {
-            if (order[place] == 0)
-            {
-                Visit(place, 0);
-            }
-        }
-
-        return cuts;
-
-        void Visit(int place, int parent)
-        {
-            order[place] = low[place] = ++time;
-            int children = 0;
-            foreach (int neighbor in adjacency[place])
-            {
-                if (order[neighbor] == 0)
-                {
-                    children++;
-                    Visit(neighbor, place);
-                    low[place] = Math.Min(low[place], low[neighbor]);
-                    if (parent != 0 && low[neighbor] >= order[place])
-                    {
-                        cuts.Add(place);
-                    }
-                }
-                else if (neighbor != parent)
-                {
-                    low[place] = Math.Min(low[place], order[neighbor]);
-                }
-            }
-
-            if (parent == 0 && children > 1)
-            {
-                cuts.Add(place);
-            }
-        }
     }
 
     private HashSet<int> FindLoopPlaces(HashSet<int>[] adjacency)
@@ -1061,112 +1264,6 @@ public sealed class LevelSurveyor
         return ordered;
     }
 
-    private static LevelEncounter WithId(LevelEncounter encounter, int id) => new()
-    {
-        Id = id,
-        Kind = encounter.Kind,
-        Place = encounter.Place,
-        Route = encounter.Route,
-        Count = encounter.Count,
-        HitPoints = encounter.HitPoints,
-        Monsters = encounter.Monsters,
-        Formation = encounter.Formation,
-        Spot = encounter.Spot,
-        Spacing = encounter.Spacing,
-        Source = encounter.Source,
-        Spawners = encounter.Spawners,
-        TriggerPlace = encounter.TriggerPlace,
-        TriggerRadius = encounter.TriggerRadius,
-        TriggerDistance = encounter.TriggerDistance,
-        NearKey = encounter.NearKey,
-        ShutBy = encounter.ShutBy,
-        Position = encounter.Position
-    };
-
-    private static SpawnSource GetSource(RouteElement spawner, RouteElement[] holes, RouteElement[] pads)
-    {
-        if (holes.Any(hole => Math.Abs(hole.X - spawner.X) < 100 && Math.Abs(hole.Y - spawner.Y) < 100))
-        {
-            return SpawnSource.SpawnCloset;
-        }
-
-        if (pads.Any(pad => Math.Abs(pad.X - spawner.X) < 260 && Math.Abs(pad.Y - spawner.Y) < 260))
-        {
-            return SpawnSource.TeleportPad;
-        }
-
-        float triggerProgress = spawner.TriggerProgress ?? 0;
-        return spawner.BranchDepth > 300 && spawner.BranchDepth - (spawner.TriggerBranchDepth ?? 0) > 200 ? SpawnSource.SideRoom
-            : spawner.Progress > triggerProgress + 0.03f ? SpawnSource.Ahead
-            : spawner.Progress < triggerProgress - 0.03f ? SpawnSource.Behind
-            : SpawnSource.AtTrigger;
-    }
-
-    private static int GetSpacing(List<RouteElement> group)
-    {
-        if (group.Count == 1)
-        {
-            return 0;
-        }
-
-        float[] gaps = GetGaps(group);
-        Array.Sort(gaps);
-        return (int)MathF.Round(gaps[gaps.Length / 2]);
-    }
-
-    private static float[] GetGaps(List<RouteElement> group)
-    {
-        int[] order = Enumerable.Range(0, group.Count).OrderBy(index => group[index].X).ToArray();
-        float[] gaps = new float[group.Count];
-        for (int position = 0; position < order.Length; position++)
-        {
-            var monster = group[order[position]];
-            float best = float.MaxValue;
-            for (int other = position - 1; other >= 0 && monster.X - group[order[other]].X < best; other--)
-            {
-                best = MathF.Min(best, GetDistance(group[order[other]].X, group[order[other]].Y, monster.X, monster.Y));
-            }
-
-            for (int other = position + 1; other < order.Length && group[order[other]].X - monster.X < best; other++)
-            {
-                best = MathF.Min(best, GetDistance(group[order[other]].X, group[order[other]].Y, monster.X, monster.Y));
-            }
-
-            gaps[order[position]] = best;
-        }
-
-        return gaps;
-    }
-
-    private static EncounterFormation GetFormation(List<RouteElement> group)
-    {
-        if (group.Count == 1)
-        {
-            return EncounterFormation.Single;
-        }
-
-        float meanX = (float)group.Average(monster => monster.X), meanY = (float)group.Average(monster => monster.Y);
-        float xx = 0, yy = 0, xy = 0;
-        foreach (var monster in group)
-        {
-            xx += (monster.X - meanX) * (monster.X - meanX);
-            yy += (monster.Y - meanY) * (monster.Y - meanY);
-            xy += (monster.X - meanX) * (monster.Y - meanY);
-        }
-
-        float half = (xx + yy) / 2;
-        float root = MathF.Sqrt(MathF.Max(0, half * half - (xx * yy - xy * xy)));
-        if ((half + root) / MathF.Max(1e-3f, half - root) > 12)
-        {
-            return EncounterFormation.Line;
-        }
-
-        float[] gaps = GetGaps(group);
-        float mean = gaps.Average();
-        float spread = MathF.Sqrt(gaps.Average(gap => (gap - mean) * (gap - mean)));
-        return group.Count >= 6 && spread < 0.2f * mean ? EncounterFormation.Grid : EncounterFormation.Cluster;
-    }
-
     private PlaceSpot GetSpot(PlaceDraft place, float x, float y)
     {
         if (place.FirstVisit is null)
@@ -1411,36 +1508,6 @@ public sealed class LevelSurveyor
         return anywhere && pool.Count > 0 ? pool.MinBy(cell => GetDistance(_lattice.GetCenter(cell).X, _lattice.GetCenter(cell).Y, x, y)) : null;
     }
 
-    private static Dictionary<Cell, int> MeasureWalks(HashSet<Cell> cells, IEnumerable<Cell> sources, Func<EdgeKey, bool> isClosed, out Dictionary<Cell, Cell> previous)
-    {
-        var walks = new Dictionary<Cell, int>();
-        previous = new Dictionary<Cell, Cell>();
-        var queue = new Queue<Cell>();
-        foreach (var source in sources)
-        {
-            if (cells.Contains(source) && walks.TryAdd(source, 0))
-            {
-                queue.Enqueue(source);
-            }
-        }
-
-        while (queue.Count > 0)
-        {
-            var cell = queue.Dequeue();
-            foreach (var (neighbor, edge) in EdgeKey.GetNeighbors(cell))
-            {
-                if (cells.Contains(neighbor) && !walks.ContainsKey(neighbor) && !isClosed(edge))
-                {
-                    walks[neighbor] = walks[cell] + 1;
-                    previous[neighbor] = cell;
-                    queue.Enqueue(neighbor);
-                }
-            }
-        }
-
-        return walks;
-    }
-
     private PointF GetCenter(List<Cell> cells)
     {
         float x = 0, y = 0;
@@ -1462,76 +1529,9 @@ public sealed class LevelSurveyor
         return MathF.Round(floor.Count / (float)(width * height), 3);
     }
 
-    private static void Tag(PlaceDraft? place, PlaceTags tag)
-    {
-        place?.Tags |= tag;
-    }
-
     private int ToPixels(int tourIndex) => (int)MathF.Round(tourIndex * _step);
 
     private int GetHitPoints(KnownObject id) => _objects.TryFind(id, out var found) ? found.MaxHp : 0;
-
-    private static MonsterCount[] Compose(IEnumerable<KnownObject> ids) =>
-        ids.GroupBy(id => id).OrderByDescending(group => group.Count()).ThenBy(group => (int)group.Key).Select(group => new MonsterCount(group.Key, group.Count())).ToArray();
-
-    private static float GetDistance(float x0, float y0, float x1, float y1) => MathF.Sqrt((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1));
-
-    private static List<List<T>> Cluster<T>(T[] items, Func<T, PointF> getPosition, float reach)
-    {
-        var groups = new List<List<T>>();
-        var points = items.Select(getPosition).ToArray();
-        var buckets = new Dictionary<Point, List<int>>();
-        for (int i = 0; i < points.Length; i++)
-        {
-            var key = new Point((int)MathF.Floor(points[i].X / reach), (int)MathF.Floor(points[i].Y / reach));
-            if (!buckets.TryGetValue(key, out var bucket))
-            {
-                buckets[key] = bucket = [];
-            }
-
-            bucket.Add(i);
-        }
-
-        bool[] taken = new bool[points.Length];
-        for (int seed = 0; seed < points.Length; seed++)
-        {
-            if (taken[seed])
-            {
-                continue;
-            }
-
-            taken[seed] = true;
-            var group = new List<int> { seed };
-            for (int groupIndex = 0; groupIndex < group.Count; groupIndex++)
-            {
-                var point = points[group[groupIndex]];
-                int column = (int)MathF.Floor(point.X / reach), row = (int)MathF.Floor(point.Y / reach);
-                var near = new List<int>();
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    for (int dy = -1; dy <= 1; dy++)
-                    {
-                        if (buckets.TryGetValue(new Point(column + dx, row + dy), out var bucket))
-                        {
-                            near.AddRange(bucket.Where(other => !taken[other] && Math.Abs(points[other].X - point.X) <= reach && Math.Abs(points[other].Y - point.Y) <= reach
-                                                                && GetDistance(points[other].X, points[other].Y, point.X, point.Y) <= reach));
-                        }
-                    }
-                }
-
-                near.Sort();
-                foreach (int other in near)
-                {
-                    taken[other] = true;
-                    group.Add(other);
-                }
-            }
-
-            groups.Add(group.Select(itemIndex => items[itemIndex]).ToList());
-        }
-
-        return groups;
-    }
 
     private sealed class PlaceDraft
     {

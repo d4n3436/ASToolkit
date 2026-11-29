@@ -44,15 +44,15 @@ public sealed class GameTable
     public static GameTable LoadCommon(string gameFolder) => Load(Path.Combine(gameFolder, CommonPath));
 
     /// <summary>
-    /// Returns the name of the array that holds the money paid at the end of each level of a campaign.
+    /// Returns the name of the array that holds the money paid at the end of each level of a game.
     /// </summary>
-    /// <param name="campaignFolder">The folder of the campaign's maps inside the maps folder, empty for the original campaign.</param>
+    /// <param name="type">The game.</param>
     /// <returns>The name of the level money array.</returns>
-    public static string GetLevelMoneyName(string campaignFolder) => campaignFolder.Replace('\\', '/').Trim('/').ToUpperInvariant() switch
+    public static string GetLevelMoneyName(GameType type) => type switch
     {
-        "ADDON" => "LevelMoneyAddon",
-        "ADDON2" => "LevelMoneyAddon2",
-        "RANDOM" => "LevelMoneyRandom",
+        GameType.AddOn => "LevelMoneyAddon",
+        GameType.AddOn2 => "LevelMoneyAddon2",
+        GameType.Random => "LevelMoneyRandom",
         _ => "LevelMoney"
     };
 

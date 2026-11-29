@@ -36,14 +36,14 @@ internal sealed class InspectRoomsCommand : LevelCommand<InspectRoomsSettings>
                 return;
             }
 
-            var level = loader.Load(maps[mapIndex], mapPath);
+            var level = loader.LoadMap(mapPath, IdentifyLevel(maps[mapIndex], settings.Levels));
             if (level is null)
             {
                 return;
             }
 
             var survey = level.Survey;
-            var atlas = settings.Levels is null ? level.Atlas : RoomAtlas.Read(survey, level.Analysis.Grid.Edges, level.Map.Sprites, objects, isOriginal: false);
+            var atlas = level.Atlas;
             atlases[mapIndex] = atlas;
             wallSets[mapIndex] = survey.FloorSet;
             using var rendered = MapImage.Render(Playthrough.LoadMap(settings.Game, objects, mapPath), settings.Scale);
@@ -62,7 +62,7 @@ internal sealed class InspectRoomsCommand : LevelCommand<InspectRoomsSettings>
         }));
 
         var rooms = atlases.Where(atlas => atlas is not null).SelectMany(atlas => atlas!.Rooms).ToArray();
-        File.WriteAllText(Path.Combine(settings.Out, "rooms.tsv"), WriteRooms(rooms));
+        File.WriteAllText(Path.Combine(settings.Out, "rooms.tsv"), WriteRooms(maps, atlases));
         File.WriteAllText(Path.Combine(settings.Out, "rooms.md"), WriteTables(maps, atlases, wallSets));
         var table = new Table().AddColumns("Type", "Rooms", "Corrected", "Area (k px²)", "Fill", "Roles");
         foreach (var group in rooms.Where(room => room.IsRoom).GroupBy(room => room.Type).OrderBy(group => group.Key))
@@ -80,13 +80,13 @@ internal sealed class InspectRoomsCommand : LevelCommand<InspectRoomsSettings>
     private static string DescribeRoles(IEnumerable<AtlasRoom> rooms) =>
         string.Join(", ", rooms.GroupBy(room => room.Role).OrderByDescending(group => group.Count()).Select(group => $"{group.Key} {group.Count()}"));
 
-    private static string WriteRooms(IEnumerable<AtlasRoom> rooms)
+    private static string WriteRooms(string[] maps, RoomAtlas?[] atlases)
     {
         var text = new StringBuilder("map\tplace\tkind\trole\ttype\tside\tproposed\tzone\tuse\tdoors\tarea\tfill\tdesks\tpieces\n");
-        foreach (var room in rooms)
+        foreach (var (map, room) in maps.Zip(atlases).Where(pair => pair.Second is not null).SelectMany(pair => pair.Second!.Rooms.Select(room => (pair.First, room))))
         {
             var place = room.Place;
-            text.Append(CultureInfo.InvariantCulture, $"{room.MapName}\t{place.Id}\t{place.Kind}\t{room.Role}\t{room.Type}\t{room.Side}\t{room.ProposedType}\t{place.Zone}\t{place.Use}\t{room.Doors}\t{place.AreaPixels}\t{room.Fill:0.00}\t{room.Desks}\t")
+            text.Append(CultureInfo.InvariantCulture, $"{map}\t{place.Id}\t{place.Kind}\t{room.Role}\t{room.Type}\t{room.Side}\t{room.ProposedType}\t{place.Zone}\t{place.Use}\t{room.Doors}\t{place.AreaPixels}\t{room.Fill:0.00}\t{room.Desks}\t")
                 .AppendLine(string.Join(" ", room.Pieces.Select(pair => $"{(int)pair.Key}x{pair.Value}")));
         }
 
@@ -121,7 +121,7 @@ internal sealed class InspectRoomsCommand : LevelCommand<InspectRoomsSettings>
             var split = levels.SelectMany(index => atlases[index]!.Rooms).Where(room => room.Side is not null).ToArray();
             if (split.Length > 0)
             {
-                text.AppendLine($"\nSplit halls: {string.Join(", ", split.Select(room => $"{room.MapName} P{room.Place.Id} ({room.Side} side)"))}");
+                text.AppendLine($"\nSplit halls: {string.Join(", ", split.Select(room => $"{room.Level} P{room.Place.Id} ({room.Side} side)"))}");
             }
 
             text.AppendLine();

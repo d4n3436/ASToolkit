@@ -146,12 +146,7 @@ public sealed class CampaignModel
     public required IReadOnlyList<MonsterKind> Bosses { get; init; }
 
     /// <summary>
-    /// Gets the levels after level 1 whose wall set, gate style, hit points and money a generated level can match.
+    /// Gets the level 1s that generated level 1s are built after.
     /// </summary>
-    public required IReadOnlyList<DonorCandidate> Donors { get; init; }
-
-    /// <summary>
-    /// Gets the level 1s whose kind of outdoor level a generated level 1 builds.
-    /// </summary>
-    public required IReadOnlyList<DonorCandidate> FirstLevels { get; init; }
+    public required IReadOnlyList<FirstLevel> FirstLevels { get; init; }
 }

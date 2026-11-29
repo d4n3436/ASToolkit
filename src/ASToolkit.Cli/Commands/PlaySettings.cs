@@ -1,14 +1,14 @@
 using System.CommandLine;
+using ASToolkit.Formats;
 
 namespace ASToolkit.Cli.Commands;
 
 internal sealed class PlaySettings : GameSettings, ICommandSettings<PlaySettings>
 {
-    private static readonly Option<string> CampaignOption = new("--campaign")
+    private static readonly Option<GameType?> CampaignOption = new("--campaign")
     {
-        Description = "The campaign to play, one of original, addon, addon2 or all.",
-        HelpName = "NAME",
-        DefaultValueFactory = _ => "all"
+        Description = "The game to play, one of Campaign, AddOn or AddOn2. Without it, all three are played.",
+        HelpName = "GAME"
     };
 
     private static readonly Option<int> StartOption = new("--start")
@@ -30,14 +30,16 @@ internal sealed class PlaySettings : GameSettings, ICommandSettings<PlaySettings
 
     public PlaySettings(ParseResult result) : base(result)
     {
-        Campaign = result.GetRequiredValue(CampaignOption);
+        Campaign = result.GetValue(CampaignOption);
         Start = result.GetValue(StartOption);
         Seed = result.GetValue(SeedOption);
         Money = result.GetValue(MoneyOption);
         Out = result.GetValue(OutOption);
     }
 
-    public string Campaign { get; }
+    static IReadOnlyList<Symbol> ICommandSettings<PlaySettings>.Symbols => [GameOption, CampaignOption, StartOption, SeedOption, MoneyOption, OutOption];
+
+    public GameType? Campaign { get; }
 
     public int Start { get; }
 
@@ -46,8 +48,6 @@ internal sealed class PlaySettings : GameSettings, ICommandSettings<PlaySettings
     public int? Money { get; }
 
     public string? Out { get; }
-
-    static IReadOnlyList<Symbol> ICommandSettings<PlaySettings>.Symbols => [GameOption, CampaignOption, StartOption, SeedOption, MoneyOption, OutOption];
 
     static PlaySettings ICommandSettings<PlaySettings>.Read(ParseResult result) => new(result);
 
@@ -59,12 +59,12 @@ internal sealed class PlaySettings : GameSettings, ICommandSettings<PlaySettings
             return error;
         }
 
-        if (Campaign is not ("original" or "addon" or "addon2" or "all"))
+        if (Campaign == GameType.Random)
         {
-            return "Choose original, addon, addon2, or all.";
+            return "Choose Campaign, AddOn or AddOn2.";
         }
 
-        int last = Campaign == "original" ? 10 : 5;
+        int last = Campaign?.LevelCount ?? GameType.Originals.Min(type => type.LevelCount);
         return Start >= 1 && Start <= last && Money is not < 0 ? null : $"Choose a starting level from 1 through {last} and a nonnegative cash amount.";
     }
 }

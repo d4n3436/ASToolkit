@@ -67,7 +67,7 @@ public sealed class CampaignMeasurer
             measurements[i] = new CampaignMeasurement
             {
                 Level = i + 1,
-                Map = survey.Name,
+                Map = survey.Level,
                 FloorSet = survey.FloorSet,
                 GateStyle = survey.Style,
                 HitPoints = hitPoints,

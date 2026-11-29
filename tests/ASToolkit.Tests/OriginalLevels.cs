@@ -9,77 +9,65 @@ namespace ASToolkit.Tests;
 
 public sealed class OriginalLevels
 {
-    private static readonly string[] AddOn1 = ["ADDON/Level_02.map", "ADDON/Level_03.map", "ADDON/Level_04.map", "ADDON/Level_05.map"];
-    private static readonly string[] AddOn2 = ["ADDON2/Level_02.map", "ADDON2/Level_03.map", "ADDON2/Level_04.map", "ADDON2/Level_05.map"];
-    private static readonly string[] FirstLevels = ["Level_01.map", "ADDON/Level_01.map", "ADDON2/Level_01.map"];
-
-    private static readonly FrozenDictionary<string, Building> Buildings = new Dictionary<string, Building>
+    private static readonly FrozenDictionary<GameLevel, Building> Buildings = new Dictionary<GameLevel, Building>
     {
-        ["Level_01.map"] = Building.Grounds,
-        ["Level_02.map"] = Building.UndergroundLab,
-        ["Level_03.map"] = Building.UndergroundLab,
-        ["Level_04.map"] = Building.UndergroundLab,
-        ["Level_05.map"] = Building.UndergroundLab,
-        ["Level_06.map"] = Building.Warehouse,
-        ["Level_07.map"] = Building.Warehouse,
-        ["Level_08.map"] = Building.Warehouse,
-        ["Level_09.map"] = Building.Warehouse,
-        ["Level_10.map"] = Building.Prison,
-        ["ADDON/Level_01.map"] = Building.Grounds,
-        ["ADDON/Level_02.map"] = Building.OfficeBlock,
-        ["ADDON/Level_03.map"] = Building.ConferenceBuilding,
-        ["ADDON/Level_04.map"] = Building.Warehouse,
-        ["ADDON/Level_05.map"] = Building.Warehouse,
-        ["ADDON2/Level_01.map"] = Building.Grounds,
-        ["ADDON2/Level_02.map"] = Building.School,
-        ["ADDON2/Level_03.map"] = Building.TrainingComplex,
-        ["ADDON2/Level_04.map"] = Building.Warehouse,
-        ["ADDON2/Level_05.map"] = Building.Warehouse
+        [new(GameType.Campaign, 1)] = Building.Grounds,
+        [new(GameType.Campaign, 2)] = Building.UndergroundLab,
+        [new(GameType.Campaign, 3)] = Building.UndergroundLab,
+        [new(GameType.Campaign, 4)] = Building.UndergroundLab,
+        [new(GameType.Campaign, 5)] = Building.UndergroundLab,
+        [new(GameType.Campaign, 6)] = Building.Warehouse,
+        [new(GameType.Campaign, 7)] = Building.Warehouse,
+        [new(GameType.Campaign, 8)] = Building.Warehouse,
+        [new(GameType.Campaign, 9)] = Building.Warehouse,
+        [new(GameType.Campaign, 10)] = Building.Prison,
+        [new(GameType.AddOn, 1)] = Building.Grounds,
+        [new(GameType.AddOn, 2)] = Building.OfficeBlock,
+        [new(GameType.AddOn, 3)] = Building.ConferenceBuilding,
+        [new(GameType.AddOn, 4)] = Building.Warehouse,
+        [new(GameType.AddOn, 5)] = Building.Warehouse,
+        [new(GameType.AddOn2, 1)] = Building.Grounds,
+        [new(GameType.AddOn2, 2)] = Building.School,
+        [new(GameType.AddOn2, 3)] = Building.TrainingComplex,
+        [new(GameType.AddOn2, 4)] = Building.Warehouse,
+        [new(GameType.AddOn2, 5)] = Building.Warehouse
     }.ToFrozenDictionary();
 
-    private readonly Dictionary<string, LoadedLevel> _levels;
+    private readonly Dictionary<GameLevel, LoadedLevel> _levels;
 
-    private OriginalLevels(Dictionary<string, LoadedLevel> levels) => _levels = levels;
+    private OriginalLevels(Dictionary<GameLevel, LoadedLevel> levels) => _levels = levels;
 
     public static IReadOnlyList<int> CampaignLevels { get; } = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    public static Building GetBuilding(string name) => Buildings[name];
+    public static IReadOnlyList<GameLevel> FirstLevels { get; } = GameType.Originals.Select(type => new GameLevel(type, 1)).ToArray();
 
-    public static string GetCampaignName(int level) => $"Level_{level:00}.map";
+    public static IReadOnlyList<GameLevel> AddOnLevels { get; } = GameType.Originals.Skip(1).SelectMany(type => type.Levels.Skip(1)).ToArray();
+
+    public IReadOnlyCollection<GameLevel> Levels => _levels.Keys;
+
+    public static Building GetBuilding(GameLevel level) => Buildings[level];
 
     public static OriginalLevels Load(string gameFolder, ObjectTable objects)
     {
-        var levels = new Dictionary<string, LoadedLevel>();
-        var campaign = CampaignLevels.Select(GetCampaignName).ToHashSet();
-        
-        string[] names = campaign
+        var loader = new LevelLoader(objects);
+        GameLevel[] levels = CampaignLevels
+            .Select(number => new GameLevel(GameType.Campaign, number))
             .Concat(FirstLevels)
-            .Concat(AddOn1)
-            .Concat(AddOn2)
+            .Concat(AddOnLevels)
             .ToArray();
 
-        var loader = new LevelLoader(objects);
-        var loaded = new LoadedLevel[names.Length];
-        Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
+        var loaded = new LoadedLevel[levels.Length];
+        Parallel.For(0, levels.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
         {
-            string name = names[i];
-            loaded[i] = loader.Load(name, Path.Combine(gameFolder, "Maps", name)) ?? throw new InvalidDataException($"Could not find a route in level '{name}'.");
+            loaded[i] = loader.Load(gameFolder, levels[i]) ?? throw new InvalidDataException($"Could not find a route in level '{levels[i]}'.");
         });
 
-        foreach (var level in loaded)
-        {
-            levels[level.Name] = level;
-        }
-
-        return new OriginalLevels(levels);
+        return new OriginalLevels(levels.Zip(loaded).ToDictionary(pair => pair.First, pair => pair.Second));
     }
 
-    public LoadedLevel GetLevel(string name) => _levels[name];
+    public LoadedLevel GetLevel(GameLevel level) => _levels[level];
 
-    public IReadOnlyCollection<string> LevelNames => _levels.Keys;
+    public LevelSurvey GetSurvey(GameLevel level) => _levels[level].Survey;
 
-    public LevelSurvey GetSurvey(string name) => _levels[name].Survey;
-
-    public RoomAtlas GetAtlas(string name) => _levels[name].Atlas;
-
+    public RoomAtlas GetAtlas(GameLevel level) => _levels[level].Atlas;
 }

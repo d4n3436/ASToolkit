@@ -41,7 +41,7 @@ public class CampaignTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = TestGameFolder.Objects;
-        RouteAnalysis[] levels = [Analyze(game, "Level_01.map"), Analyze(game, "Level_02.map")];
+        RouteAnalysis[] levels = [Analyze(game, 1), Analyze(game, 2)];
         int[] endMoney = [100, 0];
         var play = new Playthrough(game, objects, TestGameFolder.Table);
         var result = play.PlayCampaign(levels, endMoney, 1, record: true, recordedLevel: 1);
@@ -65,8 +65,9 @@ public class CampaignTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = TestGameFolder.Objects;
-        string path = Path.Combine(game, "Maps", "Level_02.map");
-        var level = RouteAnalyzer.Analyze("Level_02.map", MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)!;
+        var id = new GameLevel(GameType.Campaign, 2);
+        string path = Path.Combine(game, id.MapPath);
+        var level = RouteAnalyzer.Analyze(id, MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)!;
         var loadout = new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default);
         var playthrough = new Playthrough(game, objects, TestGameFolder.Table);
         var session = playthrough.Start(level, loadout, 1, record: true);
@@ -94,8 +95,9 @@ public class CampaignTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = TestGameFolder.Objects;
-        string path = Path.Combine(game, "Maps", "Level_03.map");
-        var level = RouteAnalyzer.Analyze("Level_03.map", MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)!;
+        var id = new GameLevel(GameType.Campaign, 3);
+        string path = Path.Combine(game, id.MapPath);
+        var level = RouteAnalyzer.Analyze(id, MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)!;
         var loadout = new PlayerLoadout(KnownObject.RedArmor, new Dictionary<KnownObject, int> { [KnownObject.Minigun] = 800, [KnownObject.RocketLauncher] = 80 },
             new PlayerImplants(3, 3, 3, 3));
         var session = new Playthrough(game, objects, TestGameFolder.Table).Start(level, loadout, 1);
@@ -135,11 +137,12 @@ public class CampaignTests
         Assert.Equal(aims.Select(aim => Enumerable.Range(0, accuracyImplants).Aggregate(aim, (scaled, _) => scaled * 6 / 10)), weapons.Select(id => (int)implanted.Map.FindVid(id)!.Weapon.Aim));
     }
 
-    private static RouteAnalysis Analyze(string game, string name)
+    private static RouteAnalysis Analyze(string game, int number)
     {
-        string path = Path.Combine(game, "Maps", name);
+        var level = new GameLevel(GameType.Campaign, number);
+        string path = Path.Combine(game, level.MapPath);
 
-        return RouteAnalyzer.Analyze(name, MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), TestGameFolder.Objects.ScriptVersion), TestGameFolder.Objects)!;
+        return RouteAnalyzer.Analyze(level, MapResourceBuilder.Load(path), LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), TestGameFolder.Objects.ScriptVersion), TestGameFolder.Objects)!;
     }
 
     private static RouteAnalysis EmptyLevel(params KnownObject[] pickups)
@@ -158,10 +161,10 @@ public class CampaignTests
 
         return new RouteAnalysis
         {
-            Name = "Campaign test", WallSet = WallSet.Basement,
+            Level = new GameLevel(GameType.Campaign, 2), WallSet = WallSet.Basement,
             Model = new LevelModel
             {
-                Name = "Campaign test", WallSet = WallSet.Basement, Lattice = lattice, Cells = cells, Edges = new Dictionary<EdgeKey, EdgeKind>(), Objects = [], Sprites = placed, StoredSprites = placed,
+                Level = new GameLevel(GameType.Campaign, 2), WallSet = WallSet.Basement, Lattice = lattice, Cells = cells, Edges = new Dictionary<EdgeKey, EdgeKind>(), Objects = [], Sprites = placed, StoredSprites = placed,
                 MapSize = new SizeF(8192, 8192), Version = 12
             },
             Step = lattice.CellStep, ReachableCells = cells.Count, RoutePixels = (int)(lattice.CellStep * (tour.Length - 1)), SpinePixels = 0,

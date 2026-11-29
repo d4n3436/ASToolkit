@@ -40,7 +40,7 @@ internal sealed class AnalyzeCommand : LevelCommand<AnalyzeSettings>
             var map = MapResourceBuilder.Load(mapPath);
             noScript[i] = !File.Exists(scriptPath);
             var script = LevelScriptReader.Read(scriptPath, objects.ScriptVersion);
-            var analysis = RouteAnalyzer.Analyze(maps[i], map, script, objects);
+            var analysis = RouteAnalyzer.Analyze(IdentifyLevel(maps[i], settings.Levels), map, script, objects);
 
             string? image = null;
             if (!settings.NoImages)

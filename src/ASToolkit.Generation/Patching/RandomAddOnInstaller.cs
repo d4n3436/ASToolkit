@@ -59,7 +59,7 @@ public static class RandomAddOnInstaller
     /// <param name="seed">The seed the levels were generated from.</param>
     /// <param name="levels">The generated levels.</param>
     /// <param name="endMoney">The money paid at the end of each level, from level 1.</param>
-    public static void Install(string gameFolder, GenerationStyle style, int seed, IReadOnlyList<RandomAddOnLevel> levels, IReadOnlyList<int> endMoney)
+    public static void Install(string gameFolder, GenerationStyle style, int seed, IReadOnlyList<GeneratedLevel> levels, IReadOnlyList<int> endMoney)
     {
         string maps = Path.Combine(gameFolder, "Maps");
         var menus = PatchMenus(maps);
@@ -69,16 +69,17 @@ public static class RandomAddOnInstaller
         int count = style.LevelCount;
         for (int number = 1; number <= count; number++)
         {
-            string target = Path.Combine(folder, $"Level_{number:00}.map");
-            var generated = levels.FirstOrDefault(l => l.Number == number);
+            var level = new GameLevel(GameType.Random, number);
+            string target = Path.Combine(gameFolder, level.MapPath);
+            var generated = levels.FirstOrDefault(candidate => candidate.GameLevel == level);
             if (generated is not null)
             {
-                generated.Level.Write(target);
-                File.WriteAllText(GetBriefingPath(gameFolder, number), FormatBriefing(number, seed, generated.Level.Building), GameTextEncoding.Cyrillic);
+                generated.Write(target);
+                File.WriteAllText(Path.Combine(gameFolder, level.BriefingPath), FormatBriefing(number, seed, generated.Building), GameTextEncoding.Cyrillic);
             }
             else
             {
-                CopyCampaignLevel(gameFolder, number, target);
+                CopyCampaignLevel(gameFolder, new GameLevel(GameType.Campaign, number), level);
             }
         }
 
@@ -191,8 +192,6 @@ public static class RandomAddOnInstaller
         return removed;
     }
 
-    private static string GetBriefingPath(string gameFolder, int number) => Path.Combine(gameFolder, "Text", $"random_level_{number:00}.txt");
-
     private static string FormatBriefing(int number, int seed, Building building) =>
         $"MISSION {number:00}:\r\ngenerated {GetBuildingName(building)}\r\n\r\nDESCRIPTION:\r\nseed {seed}.\r\n";
 
@@ -203,20 +202,17 @@ public static class RandomAddOnInstaller
         _ => "outskirts"
     };
 
-    private static void CopyCampaignLevel(string gameFolder, int number, string target)
+    private static void CopyCampaignLevel(string gameFolder, GameLevel source, GameLevel target)
     {
-        string maps = Path.Combine(gameFolder, "Maps");
-        string name = $"Level_{number:00}";
         foreach (string extension in new[] { ".map", ".lgc" })
         {
-            string source = Path.Combine(maps, name + extension);
-            File.Copy(source, Path.ChangeExtension(target, extension), overwrite: true);
+            File.Copy(Path.ChangeExtension(Path.Combine(gameFolder, source.MapPath), extension), Path.ChangeExtension(Path.Combine(gameFolder, target.MapPath), extension), overwrite: true);
         }
 
-        string briefing = Path.Combine(gameFolder, "Text", $"level_{number:00}.txt");
+        string briefing = Path.Combine(gameFolder, source.BriefingPath);
         if (File.Exists(briefing))
         {
-            File.Copy(briefing, GetBriefingPath(gameFolder, number), overwrite: true);
+            File.Copy(briefing, Path.Combine(gameFolder, target.BriefingPath), overwrite: true);
         }
     }
 

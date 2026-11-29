@@ -189,6 +189,111 @@ public partial class MapViewerViewModel : ViewModelBase
         }
     }
 
+    private static Sprite? Pick(Map map, IReadOnlyList<HelperMarker> helpers, System.Drawing.Point point)
+    {
+        foreach (var helper in helpers)
+        {
+            if (IsDrawnAt(map, helper.Sprite, point))
+                return helper.Sprite;
+        }
+
+        Sprite? baked = null;
+        int bakedDepth = -1;
+        for (int layer = LayerCount - 1; layer >= 0; layer--)
+        {
+            foreach (var sprite in map.GetLayer(layer))
+            {
+                if (sprite is null || IsHidden(sprite) || !IsPlaced(map, sprite) || sprite.Vid == map.HardwareGroundVid || sprite.Vid is VidLight
+                    || !SpriteRenderer.Covers(sprite.Vid, sprite.Position, point))
+                {
+                    continue;
+                }
+
+                if (!Map.IsBaked(sprite.Vid))
+                {
+                    if (SpriteRenderer.IsDrawnAt(map, sprite, point))
+                        return sprite;
+
+                    continue;
+                }
+
+                int depth = SpriteRenderer.GetDepthAt(map, sprite, point);
+                if (depth > bakedDepth)
+                {
+                    baked = sprite;
+                    bakedDepth = depth;
+                }
+            }
+        }
+
+        return baked;
+    }
+
+    private static bool IsDrawnAt(Map map, Sprite sprite, System.Drawing.Point point) =>
+        sprite.Vid is not VidLight && SpriteRenderer.Covers(sprite.Vid, sprite.Position, point) && SpriteRenderer.IsDrawnAt(map, sprite, point);
+
+    private static HelperMarker AddImage(Map map, HelperMarker helper)
+    {
+        if (helper.Sprite.Vid is VidLight)
+            return helper;
+
+        var area = SpriteRenderer.GetFrameArea(helper.Sprite.Vid, helper.Sprite.Position);
+        var screen = SpriteRenderer.Draw(map, helper.Sprite, area, SpriteRenderer.ProbeColor);
+        var drawn = SpriteRenderer.FindDrawnArea(screen, SpriteRenderer.ProbeColor);
+        if (drawn.IsEmpty)
+            return helper;
+
+        return helper with { Image = SpriteRenderer.ToBitmap(screen, drawn, SpriteRenderer.ProbeColor, clearBackdrop: true), ImageOrigin = new Vector2(area.X + drawn.X, area.Y + drawn.Y) };
+    }
+
+    private static string Describe(Sprite sprite) =>
+        $"object {(int)sprite.Vid.Id} {sprite.Vid.Name} [{sprite.Vid.Path}]    position ({sprite.Position.X:0}, {sprite.Position.Y:0}, {sprite.Position.Z:0})    direction {sprite.Direction}";
+
+    private static bool IsPlaced(Map map, Sprite sprite) => sprite is not SText && sprite != map.Mouse && !map.MenuSprites.Contains(sprite);
+
+    private static bool IsHidden(Sprite sprite) =>
+        sprite.IsInvisible || sprite.Vid.IsHidden || sprite is BuiltTerrain && sprite.Vid.Properties.HasFlag(ObjectProperties.InvisibleForEnemy);
+
+    private static void DisposeImages(IReadOnlyList<HelperMarker> helpers)
+    {
+        foreach (var helper in helpers)
+        {
+            helper.Image?.Dispose();
+        }
+    }
+
+    private static List<HelperMarker> GetHelpers(Map map)
+    {
+        var helpers = new List<HelperMarker>();
+        for (int layer = LayerCount - 1; layer >= 0; layer--)
+        {
+            foreach (var sprite in map.GetLayer(layer))
+            {
+                if (sprite is not null && IsPlaced(map, sprite) && IsHidden(sprite))
+                {
+                    helpers.Add(AddImage(map, new HelperMarker(sprite, GetHelperKind(sprite.Vid))));
+                }
+            }
+        }
+
+        return helpers;
+    }
+
+    private static HelperKind GetHelperKind(Vid vid) => vid.IsBuiltTerrainClass ? HelperKind.Blocker : vid.Class switch
+    {
+        SpriteClass.Building => HelperKind.Spawner,
+        SpriteClass.Sprite => HelperKind.Trigger,
+        _ => HelperKind.Other
+    };
+
+    private static MapOverlay CreateOverlay(string name, string mapPath, MapResourceBuilder resource, ObjectTable objects, QuestBook quests)
+    {
+        string? scriptPath = LevelLogicReader.FindLevelScript(mapPath);
+        var logic = LevelLogicReader.Read(mapPath, resource, objects, quests);
+        var route = RouteAnalyzer.Analyze(GameLevel.TryParse(name, out var level) ? level : null, resource, scriptPath is null ? new LevelScriptSummary() : LevelScriptReader.Read(scriptPath, objects.ScriptVersion), objects);
+        return new MapOverlay { Logic = logic, Route = route, TourRuns = route?.GetTourRuns() ?? [] };
+    }
+
     partial void OnSelectedMapChanged(string? value) => LoadMapCommand.Execute(null);
 
     partial void OnHelpersChanged(IReadOnlyList<HelperMarker> oldValue, IReadOnlyList<HelperMarker> newValue) => DisposeImages(oldValue);
@@ -307,110 +412,5 @@ public partial class MapViewerViewModel : ViewModelBase
                 IsLoading = false;
             }
         }
-    }
-
-    private static Sprite? Pick(Map map, IReadOnlyList<HelperMarker> helpers, System.Drawing.Point point)
-    {
-        foreach (var helper in helpers)
-        {
-            if (IsDrawnAt(map, helper.Sprite, point))
-                return helper.Sprite;
-        }
-
-        Sprite? baked = null;
-        int bakedDepth = -1;
-        for (int layer = LayerCount - 1; layer >= 0; layer--)
-        {
-            foreach (var sprite in map.GetLayer(layer))
-            {
-                if (sprite is null || IsHidden(sprite) || !IsPlaced(map, sprite) || sprite.Vid == map.HardwareGroundVid || sprite.Vid is VidLight
-                    || !SpriteRenderer.Covers(sprite.Vid, sprite.Position, point))
-                {
-                    continue;
-                }
-
-                if (!Map.IsBaked(sprite.Vid))
-                {
-                    if (SpriteRenderer.IsDrawnAt(map, sprite, point))
-                        return sprite;
-
-                    continue;
-                }
-
-                int depth = SpriteRenderer.GetDepthAt(map, sprite, point);
-                if (depth > bakedDepth)
-                {
-                    baked = sprite;
-                    bakedDepth = depth;
-                }
-            }
-        }
-
-        return baked;
-    }
-
-    private static bool IsDrawnAt(Map map, Sprite sprite, System.Drawing.Point point) =>
-        sprite.Vid is not VidLight && SpriteRenderer.Covers(sprite.Vid, sprite.Position, point) && SpriteRenderer.IsDrawnAt(map, sprite, point);
-
-    private static HelperMarker AddImage(Map map, HelperMarker helper)
-    {
-        if (helper.Sprite.Vid is VidLight)
-            return helper;
-
-        var area = SpriteRenderer.GetFrameArea(helper.Sprite.Vid, helper.Sprite.Position);
-        var screen = SpriteRenderer.Draw(map, helper.Sprite, area, SpriteRenderer.ProbeColor);
-        var drawn = SpriteRenderer.FindDrawnArea(screen, SpriteRenderer.ProbeColor);
-        if (drawn.IsEmpty)
-            return helper;
-
-        return helper with { Image = SpriteRenderer.ToBitmap(screen, drawn, SpriteRenderer.ProbeColor, clearBackdrop: true), ImageOrigin = new Vector2(area.X + drawn.X, area.Y + drawn.Y) };
-    }
-
-    private static string Describe(Sprite sprite) =>
-        $"object {(int)sprite.Vid.Id} {sprite.Vid.Name} [{sprite.Vid.Path}]    position ({sprite.Position.X:0}, {sprite.Position.Y:0}, {sprite.Position.Z:0})    direction {sprite.Direction}";
-
-    private static bool IsPlaced(Map map, Sprite sprite) => sprite is not SText && sprite != map.Mouse && !map.MenuSprites.Contains(sprite);
-
-    private static bool IsHidden(Sprite sprite) =>
-        sprite.IsInvisible || sprite.Vid.IsHidden || sprite is BuiltTerrain && sprite.Vid.Properties.HasFlag(ObjectProperties.InvisibleForEnemy);
-
-    private static void DisposeImages(IReadOnlyList<HelperMarker> helpers)
-    {
-        foreach (var helper in helpers)
-        {
-            helper.Image?.Dispose();
-        }
-    }
-
-    private static List<HelperMarker> GetHelpers(Map map)
-    {
-        var helpers = new List<HelperMarker>();
-        for (int layer = LayerCount - 1; layer >= 0; layer--)
-        {
-            foreach (var sprite in map.GetLayer(layer))
-            {
-                if (sprite is not null && IsPlaced(map, sprite) && IsHidden(sprite))
-                {
-                    helpers.Add(AddImage(map, new HelperMarker(sprite, GetHelperKind(sprite.Vid))));
-                }
-            }
-        }
-
-        return helpers;
-    }
-
-    private static HelperKind GetHelperKind(Vid vid) => vid.IsBuiltTerrainClass ? HelperKind.Blocker : vid.Class switch
-    {
-        SpriteClass.Building => HelperKind.Spawner,
-        SpriteClass.Sprite => HelperKind.Trigger,
-        _ => HelperKind.Other
-    };
-
-    private static MapOverlay CreateOverlay(string name, string mapPath, MapResourceBuilder resource, ObjectTable objects, QuestBook quests)
-    {
-        string? scriptPath = LevelLogicReader.FindLevelScript(mapPath);
-        var logic = LevelLogicReader.Read(mapPath, resource, objects, quests);
-        var route = RouteAnalyzer.Analyze(name, resource, scriptPath is null ? new LevelScriptSummary() : LevelScriptReader.Read(scriptPath, objects.ScriptVersion), objects);
-        return new MapOverlay { Logic = logic, Route = route, TourRuns = route?.GetTourRuns() ?? [] };
     }
 }

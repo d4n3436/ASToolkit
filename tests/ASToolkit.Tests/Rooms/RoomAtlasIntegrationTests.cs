@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Analysis.Rooms;
 using ASToolkit.Analysis.Survey;
@@ -10,18 +11,18 @@ public class RoomAtlasIntegrationTests
 {
     private const int ArenaBays = 10;
 
-    public static TheoryData<string> OriginalLevels()
+    public static TheoryData<GameType, int> OriginalLevels()
     {
-        var levels = new TheoryData<string>();
+        var levels = new TheoryData<GameType, int>();
         for (int number = 2; number <= 10; number++)
         {
-            levels.Add($"Level_{number:00}.map");
+            levels.Add(GameType.Campaign, number);
         }
 
         for (int number = 2; number <= 5; number++)
         {
-            levels.Add($"ADDON/Level_{number:00}.map");
-            levels.Add($"ADDON2/Level_{number:00}.map");
+            levels.Add(GameType.AddOn, number);
+            levels.Add(GameType.AddOn2, number);
         }
 
         return levels;
@@ -29,18 +30,18 @@ public class RoomAtlasIntegrationTests
 
     [Theory]
     [MemberData(nameof(OriginalLevels))]
-    public void Read_OriginalLevel_PlacesEveryTypeReadByEyeOnARoom(string level)
+    public void Read_OriginalLevel_PlacesEveryTypeReadByEyeOnARoom(GameType type, int number)
     {
-        var (atlas, _) = ReadLevel(level);
+        var (atlas, _) = ReadLevel(new GameLevel(type, number));
 
         Assert.All(atlas.Rooms.Where(room => room.Type != room.ProposedType || room.Side is not null), room => Assert.True(room.IsRoom));
     }
 
     [Theory]
     [MemberData(nameof(OriginalLevels))]
-    public void Read_OriginalLevel_ReadsEveryRoomIntoOneArea(string level)
+    public void Read_OriginalLevel_ReadsEveryRoomIntoOneArea(GameType type, int number)
     {
-        var (atlas, survey) = ReadLevel(level);
+        var (atlas, survey) = ReadLevel(new GameLevel(type, number));
 
         int[] read = atlas.Areas
             .SelectMany(area => area.Places)
@@ -54,23 +55,23 @@ public class RoomAtlasIntegrationTests
     [Fact]
     public void Read_ArenaLevel_TypesItsBaysAsArenas()
     {
-        var (atlas, _) = ReadLevel("Level_10.map");
+        var (atlas, _) = ReadLevel(new GameLevel(GameType.Campaign, 10));
 
         Assert.Equal(ArenaBays, atlas.Rooms.Count(room => room.Type == RoomType.Arena));
     }
 
     [Theory]
-    [InlineData("ADDON/Level_04.map")]
-    [InlineData("ADDON2/Level_05.map")]
-    public void Read_BasementWallsOnMilitaryBaseFloor_HasTheConcreteFloorSet(string level)
+    [InlineData(GameType.AddOn, 4)]
+    [InlineData(GameType.AddOn2, 5)]
+    public void Read_BasementWallsOnMilitaryBaseFloor_HasTheConcreteFloorSet(GameType type, int number)
     {
-        var (_, survey) = ReadLevel(level);
+        var (_, survey) = ReadLevel(new GameLevel(type, number));
 
         Assert.Equal(WallSet.Basement, survey.WallSet);
         Assert.Equal(WallSet.Concrete, survey.FloorSet);
     }
 
-    private static (RoomAtlas Atlas, LevelSurvey Survey) ReadLevel(string level)
+    private static (RoomAtlas Atlas, LevelSurvey Survey) ReadLevel(GameLevel level)
     {
         var reference = TestGameFolder.Originals.GetLevel(level);
         return (reference.Atlas, reference.Survey);

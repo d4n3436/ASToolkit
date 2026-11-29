@@ -6,10 +6,10 @@ namespace ASToolkit.Generation.Style;
 
 public sealed partial class StyleModel
 {
-    private static IReadOnlyList<DonorCandidate> CreateAddOnFirstLevels() =>
+    private static IReadOnlyList<FirstLevel> CreateAddOnFirstLevels() =>
     [
-        new("ADDON/Level_01.map", WallSet.Outdoor, LevelStyle.Ungated, 564, 400),
-        new("ADDON2/Level_01.map", WallSet.Outdoor, LevelStyle.Ungated, 7852, 1700)
+        new(OutdoorKind.Compound, 564, 400),
+        new(OutdoorKind.City, 7852, 1700)
     ];
 
     private static WallClearanceTable CreateAddOnOutdoorClearance() => new(

@@ -15,19 +15,19 @@ namespace ASToolkit.Generation;
 public sealed class GeneratedLevel
 {
     /// <summary>
-    /// Gets the campaign level number.
+    /// Gets the number of the campaign level the generated level is drawn for.
     /// </summary>
     public required int Level { get; init; }
+
+    /// <summary>
+    /// Gets the level of the random add-on the generated level is played as.
+    /// </summary>
+    public required GameLevel GameLevel { get; init; }
 
     /// <summary>
     /// Gets the map.
     /// </summary>
     public required MapResourceBuilder Map { get; init; }
-
-    /// <summary>
-    /// Gets or sets the original map, relative to the Maps folder, whose measures the level's brief takes and whose name the level's analysis carries.
-    /// </summary>
-    public required string DonorLevel { get; set; }
 
     /// <summary>
     /// Gets the kind of building the generated level is.
@@ -38,11 +38,6 @@ public sealed class GeneratedLevel
     /// Gets the wall set of the generated level.
     /// </summary>
     public required WallSet WallSet { get; init; }
-
-    /// <summary>
-    /// Gets or sets the number of the add-on level this level replaces, or null for a campaign level.
-    /// </summary>
-    public int? AddOnNumber { get; set; }
 
     /// <summary>
     /// Gets the script.

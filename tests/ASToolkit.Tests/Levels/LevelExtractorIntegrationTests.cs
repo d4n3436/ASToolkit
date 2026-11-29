@@ -14,7 +14,8 @@ public class LevelExtractorIntegrationTests
         var objects = ObjectTable.Load(Path.Combine(game, "objects.res"));
         foreach (var expected in FixtureReader.Read<List<RouteFixture>>("routes.json"))
         {
-            var model = LevelExtractor.Extract(expected.Name, MapResourceBuilder.Load(Path.Combine(game, "Maps", expected.Name)), objects);
+            Assert.True(GameLevel.TryParse(expected.Name, out var level));
+            var model = LevelExtractor.Extract(level, MapResourceBuilder.Load(Path.Combine(game, level.MapPath)), objects);
             Assert.NotNull(model);
             Assert.Equal(expected.Theme == "mil" ? WallSet.Concrete : WallSet.Basement, model.WallSet);
             Assert.True(expected.CoarseCells == model.Cells.Count, $"{expected.Name} cells {model.Cells.Count}, expected {expected.CoarseCells}");

@@ -15,8 +15,7 @@ public class PlaythroughTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        string name = $"Level_{number:00}.map";
-        var level = new LevelLoader(objects).Load(name, Path.Combine(game, "Maps", name))!;
+        var level = new LevelLoader(objects).Load(game, new GameLevel(GameType.Campaign, number))!;
         var loadout = new PlayerLoadout(KnownObject.RedArmor, new Dictionary<KnownObject, int>
         {
             [KnownObject.Shotgun] = 100, [KnownObject.Minigun] = 800, [KnownObject.RocketLauncher] = 80, [KnownObject.PlasmaRifle] = 50
@@ -36,7 +35,7 @@ public class PlaythroughTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        var level = new LevelLoader(objects).Load("Level_02.map", Path.Combine(game, "Maps", "Level_02.map"));
+        var level = new LevelLoader(objects).Load(game, new GameLevel(GameType.Campaign, 2));
         Assert.NotNull(level);
         var playthrough = new Playthrough(game, objects, TestGameFolder.Table);
         var loadout = new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default);

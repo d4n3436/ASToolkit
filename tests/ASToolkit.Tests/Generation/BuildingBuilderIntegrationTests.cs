@@ -1,3 +1,4 @@
+using ASToolkit.Formats;
 using ASToolkit.Generation.Buildings;
 using ASToolkit.Generation.Mission;
 using ASToolkit.Analysis.Levels;
@@ -14,49 +15,31 @@ public class BuildingBuilderIntegrationTests
 
     private static readonly Lazy<OriginalLevels> References = new(() => TestGameFolder.Originals);
 
-    private static BuildingPlan[] BuildSeeds(BuildingRequest request)
-    {
-        var buildings = new BuildingPlan[Seeds];
-        Parallel.For(1, Seeds + 1, seed => buildings[seed - 1] = new BuildingBuilder(new Random(seed)).Build(request));
-        return buildings;
-    }
-
-    // Counts the closets more than twice the level's median closet, which are the walled rooms entered through a jammed door beside a breakable wall
-    private static int CountWalledRooms(LoadedLevel level)
-    {
-        int[] closets = level.Atlas.Rooms
-            .Where(room => room.Type == Analysis.Rooms.RoomType.Closet)
-            .Select(room => room.Place.Cells.Count)
-            .Order()
-            .ToArray();
-
-        return closets.Length == 0 ? 0 : closets.Count(cells => cells > 2 * closets[closets.Length / 2]);
-    }
-
-    public static TheoryData<string> Originals { get; } = new(OriginalLevels.CampaignLevels.Where(level => level != 10).Select(OriginalLevels.GetCampaignName).Where(name => OriginalLevels.GetBuilding(name) != Building.Grounds));
+    public static TheoryData<int> Originals { get; } = new(OriginalLevels.CampaignLevels.Where(level => level != 10));
 
     [Theory]
     [MemberData(nameof(Originals))]
-    public void Build_OriginalsProgram_KeepsTheBuildingsGuarantees(string level)
+    public void Build_OriginalsProgram_KeepsTheBuildingsGuarantees(int number)
     {
+        var level = new GameLevel(GameType.Campaign, number);
         var original = References.Value.GetLevel(level);
         var kind = OriginalLevels.GetBuilding(level);
         var keys = new ProgressionMeasurer(original.Survey).Measure().Keys.Select(key => key.Kind).ToHashSet();
         var request = new BuildingRequest
         {
             Building = kind,
-            Level = int.Parse(Path.GetFileNameWithoutExtension(level)[6..]),
+            Level = number,
             Gate = keys.Contains(LandmarkKind.Generator) ? LevelStyle.Fenced
                 : keys.Contains(LandmarkKind.BlackoutTrigger) ? LevelStyle.Blackout
                 : keys.Contains(LandmarkKind.Breaker) ? LevelStyle.LockedDoors
                 : LevelStyle.Ungated,
             Rooms = original.Atlas.Rooms.Count(room => room.Type is not (Analysis.Rooms.RoomType.Hall or Analysis.Rooms.RoomType.Passage or Analysis.Rooms.RoomType.Closet)) + CountWalledRooms(original),
-            IsIntro = level is "Level_02.map",
+            IsIntro = number == 2,
             HasSites = false,
             SecretClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SecretCloset),
             SpawnClosets = original.Survey.Places.Count(place => place.Kind == PlaceKind.SpawnCloset),
             FloorPixels = original.Survey.Places.Sum(place => place.AreaPixels),
-            WarehouseKind = level is "Level_06.map" or "Level_07.map" ? WarehouseKind.Compact : WarehouseKind.Large
+            WarehouseKind = number is 6 or 7 ? WarehouseKind.Compact : WarehouseKind.Large
         };
 
         var buildings = BuildSeeds(request);
@@ -87,6 +70,25 @@ public class BuildingBuilderIntegrationTests
 
         Assert.Equal(first.Rooms.SelectMany(room => room.Rects), second.Rooms.SelectMany(room => room.Rects));
         Assert.Equal(first.Contacts, second.Contacts);
+    }
+
+    private static BuildingPlan[] BuildSeeds(BuildingRequest request)
+    {
+        var buildings = new BuildingPlan[Seeds];
+        Parallel.For(1, Seeds + 1, seed => buildings[seed - 1] = new BuildingBuilder(new Random(seed)).Build(request));
+        return buildings;
+    }
+
+    // Counts the closets more than twice the level's median closet, which are the walled rooms entered through a jammed door beside a breakable wall
+    private static int CountWalledRooms(LoadedLevel level)
+    {
+        int[] closets = level.Atlas.Rooms
+            .Where(room => room.Type == Analysis.Rooms.RoomType.Closet)
+            .Select(room => room.Place.Cells.Count)
+            .Order()
+            .ToArray();
+
+        return closets.Length == 0 ? 0 : closets.Count(cells => cells > 2 * closets[closets.Length / 2]);
     }
 
     private static void AssertGuarantees(BuildingPlan building, BuildingRequest request, string name)

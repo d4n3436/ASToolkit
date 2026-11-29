@@ -16,7 +16,7 @@ public class ReferenceCountTests
     {
         string game = TestGameFolder.RequireFolder();
         var objects = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        var level = new LevelLoader(objects).Load("Level_02.map", Path.Combine(game, "Maps", "Level_02.map"))!;
+        var level = new LevelLoader(objects).Load(game, new GameLevel(GameType.Campaign, 2))!;
         var loadout = new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default);
         var session = new Playthrough(game, objects, TestGameFolder.Table).Start(level.Analysis, loadout, 1);
         var map = session.Map;

@@ -28,23 +28,21 @@ internal sealed class GenerateCommand : Command<GenerateSettings>
             });
         });
 
-        for (int levelIndex = 0; levelIndex < levels.Length; levelIndex++)
+        foreach (var generated in generatedLevels)
         {
-            int level = levels[levelIndex];
-            var generated = generatedLevels[levelIndex];
             int unreached = generated.Analysis?.FallbackUsage.Unreached ?? 0;
             if (unreached > 0)
             {
                 broken++;
             }
 
-            table.AddRow($"{RandomAddOnInstaller.FolderName}/Level_{level:00}.map", generated.Plan?.Gate?.ToString() ?? "none",
+            table.AddRow(generated.GameLevel.MapPath, generated.Plan?.Gate?.ToString() ?? "none",
                 $"{generated.Analysis?.RoutePixels ?? 0} px", $"{generated.Analysis?.RevisitShare ?? 0:P0}",
                 unreached == 0 ? "[green]none[/]" : $"[red]{unreached}[/]");
         }
 
         RandomAddOnInstaller.Install(settings.Game, settings.Style, settings.Seed,
-            levels.Select((n, i) => new RandomAddOnLevel(n, generatedLevels[i])).ToArray(),
+            generatedLevels,
             generator.Plan(settings.Seed).Levels.Select(brief => brief.EndMoney).ToArray());
         AnsiConsole.Write(table);
         if (broken > 0)

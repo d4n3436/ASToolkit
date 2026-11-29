@@ -73,7 +73,7 @@ public class LevelGeneratorIntegrationTests
     public void Generate_CampaignSeeds_LeaveNoMoreRaisedPiecesUnsupportedThanTheCampaign()
     {
         var (_, objects, references, _) = GeneratedLevels.CampaignSources;
-        var campaign = references.LevelNames.Where(name => !name.Contains('/') && name != "Level_01.map").Select(name => CountSupport(references.GetLevel(name).Map, objects)).ToArray();
+        var campaign = OriginalLevels.CampaignLevels.Select(number => CountSupport(references.GetLevel(new GameLevel(GameType.Campaign, number)).Map, objects)).ToArray();
         var generated = new ConcurrentBag<(int Raised, int Unsupported)>();
         Parallel.ForEach(GeneratedLevels.CampaignLevels.Where(pair => pair.Key.Level >= 2), pair => generated.Add(CountSupport(pair.Value.Map, objects)));
 
@@ -692,7 +692,7 @@ public class LevelGeneratorIntegrationTests
 
         int sites = analysis.Elements.Count(element => element.Kind == ElementKind.DynamiteSite);
         int charges = analysis.Elements.Count(element => element.Id == KnownObject.Dynamite);
-        if (level.AddOnNumber is null && level.Level > 1 && charges != sites)
+        if (level.Level > 1 && charges != sites)
         {
             faults.Add($"{name}: {charges} charges for {sites} sites");
         }
