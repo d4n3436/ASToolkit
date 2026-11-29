@@ -178,6 +178,13 @@ public sealed class Playthrough
     }
 
     /// <summary>
+    /// Sets a script for a level to run instead of the script with the same name in the game folder.
+    /// </summary>
+    /// <param name="mapName">The name of the level's map relative to the maps folder.</param>
+    /// <param name="script">The text of the script.</param>
+    public void SetLevelScript(string mapName, ReadOnlyMemory<byte> script) => _files.Set(Path.ChangeExtension(GetMapPath(mapName), ScriptExtension), script);
+
+    /// <summary>
     /// Plays a level along its tour.
     /// </summary>
     /// <param name="analysis">The route analysis of the level.</param>
