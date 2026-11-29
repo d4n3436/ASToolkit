@@ -1,5 +1,4 @@
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Rooms;
 using ASToolkit.Analysis.Survey;
 
@@ -10,27 +9,39 @@ internal sealed class RoomShaper
     private const float PodShapeShare = 0.25f;
     private const float PodInterlockShare = 0.5f;
     private const float WingShapeShare = 0.85f;
-    private const int PodFootprintCells = 36;
     private const float SmallShapeShare = 0.29f;
+    private const int MinNotchSide = 2;
+    private const int OutlineDraws = 48;
+
+    private static readonly NotchBand[] NotchBands =
+    [
+        new(30, [(NotchPattern.One, 1)]),
+        new(48, [(NotchPattern.One, 7), (NotchPattern.SameSide, 1)]),
+        new(64, [(NotchPattern.One, 2), (NotchPattern.SameSide, 4), (NotchPattern.Three, 1)]),
+        new(int.MaxValue, [(NotchPattern.One, 6), (NotchPattern.SameSide, 4), (NotchPattern.Opposite, 1), (NotchPattern.Three, 1), (NotchPattern.Four, 1)])
+    ];
+
+    private static readonly float[] NotchShares =
+    [
+        0.10f, 0.10f, 0.11f, 0.14f, 0.14f, 0.17f, 0.17f, 0.17f, 0.17f, 0.20f, 0.20f, 0.20f, 0.20f, 0.20f, 0.20f, 0.20f, 0.22f, 0.22f, 0.22f, 0.22f, 0.25f, 0.25f,
+        0.25f, 0.25f, 0.25f, 0.25f, 0.27f, 0.27f, 0.29f, 0.29f, 0.29f, 0.29f, 0.29f, 0.29f, 0.29f, 0.30f, 0.30f, 0.30f, 0.30f, 0.30f, 0.30f, 0.31f, 0.33f, 0.33f,
+        0.33f, 0.33f, 0.33f, 0.33f, 0.33f, 0.33f, 0.33f, 0.33f, 0.33f, 0.36f, 0.36f, 0.36f, 0.36f, 0.38f, 0.40f, 0.40f, 0.40f, 0.40f, 0.40f, 0.42f, 0.43f, 0.43f,
+        0.43f, 0.44f, 0.45f, 0.46f, 0.46f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.55f, 0.56f, 0.56f, 0.57f,
+        0.57f, 0.57f, 0.63f, 0.64f
+    ];
 
     private readonly BuildingDraft _draft;
 
     public RoomShaper(BuildingDraft draft) => _draft = draft;
 
-    public void ShapeRooms(IReadOnlyList<RoomFootprint> footprints)
+    public void ShapeRooms()
     {
-        if (footprints.Count == 0)
-        {
-            return;
-        }
-
         var groupSizes = _draft.Grid.Rooms
             .Where(room => room.Kind == GridKind.Room)
             .GroupBy(room => room.Group)
             .ToDictionary(group => group.Key, group => group.Count());
 
-        var small = footprints.Where(footprint => footprint.Cells.Count <= PodFootprintCells).ToArray();
-        float unitPixels = WallSetSettings.For(ReferenceLevelSet.GetFloorSet(_draft.Request.Building)).UnitPixels;
+        float unitPixels = WallSetSettings.For(_draft.Request.Building.FloorSet).UnitPixels;
         _draft.KeepsOutline.UnionWith(_draft.Grid.Rooms
             .Where(room => room.Kind == GridKind.Room && room.Rect.Area * unitPixels < LevelPlace.MidAreaPixels && _draft.Random.Next() >= SmallShapeShare)
             .Select(room => room.Id));
@@ -74,14 +85,14 @@ internal sealed class RoomShaper
 
             if (_draft.WingPieces.Contains(room.Id))
             {
-                if (!TryShape(room, footprints))
+                if (!TryShape(room))
                 {
                     TryNotch(room);
                 }
             }
             else if (_draft.Random.Next() < (isPodRoom ? PodShapeShare : WingShapeShare))
             {
-                TryShape(room, isPodRoom && small.Length > 0 ? small : footprints);
+                TryShape(room);
             }
         }
 
@@ -94,15 +105,186 @@ internal sealed class RoomShaper
             }
 
             var apart = _draft.Random.Shuffled(regular.Where(room => !SharesPodWall(room)).ToArray());
-            if (!apart.Any(room => TryShape(room, small.Length > 0 ? small : footprints) || TryNotch(room)) && !_draft.Random.Shuffled(regular).Any(TryNotch))
-            {
-                _draft.Count(BuildingTally.PodBoxes);
-            }
+            _ = apart.Any(room => TryShape(room) || TryNotch(room)) || _draft.Random.Shuffled(regular).Any(TryNotch);
         }
 
         return;
 
         bool SharesPodWall(GridRoom room) => mates.TryGetValue(room.Group, out var pod) && pod.Any(other => other.Id != room.Id && other.Rect.SharesWall(room.Rect));
+    }
+
+    // Pulls a hall's free edges in by a unit between its door bands
+    public void ShapeHalls()
+    {
+        // Keep an office hub straight between its pods
+        foreach (var hall in _draft.Grid.Rooms.Where(room => room.Kind == GridKind.Hall && !_draft.OfficeWing.Contains(room.Id)).ToArray())
+        {
+            var rect = hall.Rect;
+            bool alongU = hall.AlongU;
+            int width = alongU ? rect.H : rect.W;
+            if (width < 5)
+            {
+                continue;
+            }
+
+            (int low, int high) = alongU ? (rect.U, rect.U + rect.W) : (rect.V, rect.V + rect.H);
+            var pulls = new List<(Side Side, int Low, int High)>();
+            foreach (var side in alongU ? (Side[])[Side.North, Side.South] : [Side.West, Side.East])
+            {
+                int run = 0;
+                for (int at = low; at <= high; at++)
+                {
+                    bool isFree = at < high;
+                    for (int outward = 1; isFree && outward <= 2; outward++)
+                    {
+                        var beyond = side switch
+                        {
+                            Side.North => new Cell(at, rect.V - outward),
+                            Side.South => new Cell(at, rect.V + rect.H - 1 + outward),
+                            Side.West => new Cell(rect.U - outward, at),
+                            _ => new Cell(rect.U + rect.W - 1 + outward, at)
+                        };
+
+                        isFree = _draft.Grid.GetOwner(beyond) is null;
+                    }
+
+                    if (isFree)
+                    {
+                        run++;
+                        continue;
+                    }
+
+                    if (run >= 8)
+                    {
+                        pulls.Add((side, at - run + 2, at - 2));
+                    }
+
+                    run = 0;
+                }
+            }
+
+            if (pulls.Count == 0)
+            {
+                continue;
+            }
+
+            bool isPullingNear = pulls.Any(pull => pull.Side is Side.North or Side.West);
+            bool isPullingFar = pulls.Any(pull => pull.Side is Side.South or Side.East);
+            var core = alongU
+                ? new UnitRect(rect.U, rect.V + (isPullingNear ? 1 : 0), rect.W, rect.H - (isPullingNear ? 1 : 0) - (isPullingFar ? 1 : 0))
+                : new UnitRect(rect.U + (isPullingNear ? 1 : 0), rect.V, rect.W - (isPullingNear ? 1 : 0) - (isPullingFar ? 1 : 0), rect.H);
+
+            _draft.Grid.Shrink(hall.Id, core);
+            _draft.Shapes[hall.Id] = [core];
+            foreach (var side in alongU ? (Side[])[Side.North, Side.South] : [Side.West, Side.East])
+            {
+                if (side is Side.North or Side.West ? !isPullingNear : !isPullingFar)
+                {
+                    continue;
+                }
+
+                var cuts = pulls.Where(pull => pull.Side == side).OrderBy(pull => pull.Low).ToArray();
+                int cursor = low;
+                foreach ((_, int cutLow, int cutHigh) in cuts.Append((side, high, high)))
+                {
+                    if (cutLow > cursor)
+                    {
+                        var band = rect.Inside(side, cutLow - cursor, 1, cursor);
+
+                        _draft.AddArm(hall.Id, band, alongU);
+                    }
+
+                    cursor = Math.Max(cursor, cutHigh);
+                }
+            }
+        }
+    }
+
+    private static bool HasOneUnitFeature(bool[,] mask)
+    {
+        int width = mask.GetLength(0);
+        int height = mask.GetLength(1);
+        for (int axis = 0; axis < 2; axis++)
+        {
+            int lines = axis == 0 ? height : width;
+            int length = axis == 0 ? width : height;
+            for (int line = 0; line < lines; line++)
+            {
+                int run = 0;
+                bool? value = null;
+                for (int i = 0; i <= length; i++)
+                {
+                    bool? cell = i < length ? axis == 0 ? mask[i, line] : mask[line, i] : null;
+                    if (cell == value)
+                    {
+                        run++;
+                        continue;
+                    }
+
+                    if (value is not null && run == 1)
+                    {
+                        return true;
+                    }
+
+                    value = cell;
+                    run = 1;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static List<UnitRect> Decompose(bool[,] mask, UnitRect at)
+    {
+        var rects = new List<UnitRect>();
+        var open = new Dictionary<(int From, int To), int>();
+        for (int y = 0; y <= mask.GetLength(1); y++)
+        {
+            var runs = new HashSet<(int From, int To)>();
+            for (int x = 0; y < mask.GetLength(1) && x < mask.GetLength(0); x++)
+            {
+                if (!mask[x, y])
+                {
+                    continue;
+                }
+
+                int from = x;
+                while (x + 1 < mask.GetLength(0) && mask[x + 1, y])
+                {
+                    x++;
+                }
+
+                runs.Add((from, x + 1));
+            }
+
+            foreach (var run in open.Keys.Where(run => !runs.Contains(run)).ToArray())
+            {
+                rects.Add(new UnitRect(at.U + run.From, at.V + open[run], run.To - run.From, y - open[run]));
+                open.Remove(run);
+            }
+
+            foreach (var run in runs.Where(run => !open.ContainsKey(run)))
+            {
+                open[run] = y;
+            }
+        }
+
+        return rects;
+    }
+
+    private static bool[,] MaskOf(IReadOnlyCollection<Cell> cells, out UnitRect box)
+    {
+        int minU = cells.Min(cell => cell.U);
+        int minV = cells.Min(cell => cell.V);
+        box = new UnitRect(minU, minV, cells.Max(cell => cell.U) - minU + 1, cells.Max(cell => cell.V) - minV + 1);
+        bool[,] mask = new bool[box.W, box.H];
+        foreach (var cell in cells)
+        {
+            mask[cell.U - minU, cell.V - minV] = true;
+        }
+
+        return mask;
     }
 
     private bool InterlockPod(GridRoom[] pod, float share)
@@ -208,7 +390,7 @@ internal sealed class RoomShaper
         return false;
     }
 
-    private bool TryShape(GridRoom room, IReadOnlyList<RoomFootprint> pool)
+    private bool TryShape(GridRoom room)
     {
         var rect = room.Rect;
         if (rect.W < 4 || rect.H < 4)
@@ -216,7 +398,7 @@ internal sealed class RoomShaper
             return false;
         }
 
-        bool[,]? mask = DrawOutline(pool, rect.W, rect.H, mask => KeepsWalls(room, mask));
+        bool[,]? mask = DrawNotchedOutline(rect.W, rect.H, mask => KeepsWalls(room, mask));
         if (mask is null)
         {
             return false;
@@ -327,240 +509,58 @@ internal sealed class RoomShaper
         _draft.Shaped.Add(room.Id);
     }
 
-    private bool[,]? DrawOutline(IReadOnlyList<RoomFootprint> footprints, int width, int height, Func<bool[,], bool> isAcceptable)
+    private bool[,]? DrawNotchedOutline(int width, int height, Func<bool[,], bool> isAcceptable)
     {
-        float aspect = width / (float)height;
-        var fitting = footprints.Where(footprint => 2 * Math.Max(footprint.Width, footprint.Height) <= Math.Max(width, height)).ToArray();
-        var pool = fitting.Length > 0 ? fitting : footprints;
-        for (int attempt = 0; attempt < 48; attempt++)
+        var band = NotchBands.First(band => width * height <= band.MaxArea);
+        for (int attempt = 0; attempt < OutlineDraws; attempt++)
         {
-            var footprint = _draft.Random.Choice(pool);
-            int turn = _draft.Random.Range(0, 8);
-            bool isTurned = turn % 2 == 1;
-            (int fw, int fh) = isTurned ? (footprint.Height, footprint.Width) : (footprint.Width, footprint.Height);
-            float ratio = fw / (float)fh / aspect;
-            if (ratio is < 0.5f or > 2.0f)
+            var notches = DrawCorners(_draft.Random.Weighted(band.Patterns))
+                .Select(corner => (Corner: corner, Width: DrawNotchSide(width), Height: DrawNotchSide(height)))
+                .ToArray();
+
+            bool isCrowded = notches.Any(first => notches.Any(second =>
+            {
+                bool isWide = first.Width + second.Width > width - MinNotchSide;
+                bool isTall = first.Height + second.Height > height - MinNotchSide;
+                return first.Corner != second.Corner && (first.Corner.IsTop == second.Corner.IsTop ? isWide : first.Corner.IsLeft == second.Corner.IsLeft ? isTall : isWide && isTall);
+            }));
+            if (isCrowded || notches.Any(notch => notch.Width > width - MinNotchSide || notch.Height > height - MinNotchSide))
             {
                 continue;
             }
 
-            var cells = footprint.Cells.Select(cell => Turn(cell, footprint.Width, footprint.Height, turn)).ToHashSet();
             bool[,] mask = new bool[width, height];
-            int covered = 0;
             for (int x = 0; x < width; x++)
             {
                 for (int y = 0; y < height; y++)
                 {
-                    mask[x, y] = cells.Contains(new Cell(x * fw / width, y * fh / height));
-                    covered += mask[x, y] ? 1 : 0;
+                    mask[x, y] = !notches.Any(notch => (notch.Corner.IsLeft ? x < notch.Width : x >= width - notch.Width)
+                        && (notch.Corner.IsTop ? y < notch.Height : y >= height - notch.Height));
                 }
             }
 
-            if (covered < width * height / 2 || covered == width * height)
+            if (!HasOneUnitFeature(mask) && isAcceptable(mask))
             {
-                continue;
+                return mask;
             }
-
-            if (HasOneUnitFeature(mask))
-            {
-                continue;
-            }
-
-            if (!isAcceptable(mask))
-            {
-                continue;
-            }
-
-            return mask;
         }
 
         return null;
     }
 
-    private static bool HasOneUnitFeature(bool[,] mask)
+    private (bool IsLeft, bool IsTop)[] DrawCorners(NotchPattern pattern)
     {
-        int width = mask.GetLength(0);
-        int height = mask.GetLength(1);
-        for (int axis = 0; axis < 2; axis++)
+        (bool IsLeft, bool IsTop)[] corners = [(true, true), (false, true), (false, false), (true, false)];
+        int first = _draft.Random.Range(0, corners.Length);
+        return pattern switch
         {
-            int lines = axis == 0 ? height : width;
-            int length = axis == 0 ? width : height;
-            for (int line = 0; line < lines; line++)
-            {
-                int run = 0;
-                bool? value = null;
-                for (int i = 0; i <= length; i++)
-                {
-                    bool? cell = i < length ? axis == 0 ? mask[i, line] : mask[line, i] : null;
-                    if (cell == value)
-                    {
-                        run++;
-                        continue;
-                    }
-
-                    if (value is not null && run == 1)
-                    {
-                        return true;
-                    }
-
-                    value = cell;
-                    run = 1;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    // Turns a cell by one of eight symmetries, with a quarter turn at each odd index and a mirror past the fourth
-    private static Cell Turn(Cell cell, int width, int height, int turn)
-    {
-        (int x, int y) = turn >= 4 ? (width - 1 - cell.U, cell.V) : (cell.U, cell.V);
-        return (turn % 4) switch
-        {
-            0 => new Cell(x, y),
-            1 => new Cell(height - 1 - y, x),
-            2 => new Cell(width - 1 - x, height - 1 - y),
-            _ => new Cell(y, width - 1 - x)
+            NotchPattern.One => [corners[first]],
+            NotchPattern.SameSide => [corners[first], corners[(first + 1) % corners.Length]],
+            NotchPattern.Opposite => [corners[first], corners[(first + 2) % corners.Length]],
+            NotchPattern.Three => corners.Where((_, index) => index != first).ToArray(),
+            _ => corners
         };
     }
 
-    private static List<UnitRect> Decompose(bool[,] mask, UnitRect at)
-    {
-        var rects = new List<UnitRect>();
-        var open = new Dictionary<(int From, int To), int>();
-        for (int y = 0; y <= mask.GetLength(1); y++)
-        {
-            var runs = new HashSet<(int From, int To)>();
-            for (int x = 0; y < mask.GetLength(1) && x < mask.GetLength(0); x++)
-            {
-                if (!mask[x, y])
-                {
-                    continue;
-                }
-
-                int from = x;
-                while (x + 1 < mask.GetLength(0) && mask[x + 1, y])
-                {
-                    x++;
-                }
-
-                runs.Add((from, x + 1));
-            }
-
-            foreach (var run in open.Keys.Where(run => !runs.Contains(run)).ToArray())
-            {
-                rects.Add(new UnitRect(at.U + run.From, at.V + open[run], run.To - run.From, y - open[run]));
-                open.Remove(run);
-            }
-
-            foreach (var run in runs.Where(run => !open.ContainsKey(run)))
-            {
-                open[run] = y;
-            }
-        }
-
-        return rects;
-    }
-
-    private static bool[,] MaskOf(IReadOnlyCollection<Cell> cells, out UnitRect box)
-    {
-        int minU = cells.Min(cell => cell.U);
-        int minV = cells.Min(cell => cell.V);
-        box = new UnitRect(minU, minV, cells.Max(cell => cell.U) - minU + 1, cells.Max(cell => cell.V) - minV + 1);
-        bool[,] mask = new bool[box.W, box.H];
-        foreach (var cell in cells)
-        {
-            mask[cell.U - minU, cell.V - minV] = true;
-        }
-
-        return mask;
-    }
-
-    // Pulls a hall's free edges in by a unit between its door bands
-    public void ShapeHalls()
-    {
-        // Keep an office hub straight between its pods
-        foreach (var hall in _draft.Grid.Rooms.Where(room => room.Kind == GridKind.Hall && !_draft.OfficeWing.Contains(room.Id)).ToArray())
-        {
-            var rect = hall.Rect;
-            bool alongU = hall.AlongU;
-            int width = alongU ? rect.H : rect.W;
-            if (width < 5)
-            {
-                continue;
-            }
-
-            (int low, int high) = alongU ? (rect.U, rect.U + rect.W) : (rect.V, rect.V + rect.H);
-            var pulls = new List<(Side Side, int Low, int High)>();
-            foreach (var side in alongU ? (Side[])[Side.North, Side.South] : [Side.West, Side.East])
-            {
-                int run = 0;
-                for (int at = low; at <= high; at++)
-                {
-                    bool isFree = at < high;
-                    for (int outward = 1; isFree && outward <= 2; outward++)
-                    {
-                        var beyond = side switch
-                        {
-                            Side.North => new Cell(at, rect.V - outward),
-                            Side.South => new Cell(at, rect.V + rect.H - 1 + outward),
-                            Side.West => new Cell(rect.U - outward, at),
-                            _ => new Cell(rect.U + rect.W - 1 + outward, at)
-                        };
-
-                        isFree = _draft.Grid.GetOwner(beyond) is null;
-                    }
-
-                    if (isFree)
-                    {
-                        run++;
-                        continue;
-                    }
-
-                    if (run >= 8)
-                    {
-                        pulls.Add((side, at - run + 2, at - 2));
-                    }
-
-                    run = 0;
-                }
-            }
-
-            if (pulls.Count == 0)
-            {
-                continue;
-            }
-
-            bool isPullingNear = pulls.Any(pull => pull.Side is Side.North or Side.West);
-            bool isPullingFar = pulls.Any(pull => pull.Side is Side.South or Side.East);
-            var core = alongU
-                ? new UnitRect(rect.U, rect.V + (isPullingNear ? 1 : 0), rect.W, rect.H - (isPullingNear ? 1 : 0) - (isPullingFar ? 1 : 0))
-                : new UnitRect(rect.U + (isPullingNear ? 1 : 0), rect.V, rect.W - (isPullingNear ? 1 : 0) - (isPullingFar ? 1 : 0), rect.H);
-
-            _draft.Grid.Shrink(hall.Id, core);
-            _draft.Shapes[hall.Id] = [core];
-            foreach (var side in alongU ? (Side[])[Side.North, Side.South] : [Side.West, Side.East])
-            {
-                if (side is Side.North or Side.West ? !isPullingNear : !isPullingFar)
-                {
-                    continue;
-                }
-
-                var cuts = pulls.Where(pull => pull.Side == side).OrderBy(pull => pull.Low).ToArray();
-                int cursor = low;
-                foreach ((_, int cutLow, int cutHigh) in cuts.Append((side, high, high)))
-                {
-                    if (cutLow > cursor)
-                    {
-                        var band = rect.Inside(side, cutLow - cursor, 1, cursor);
-
-                        _draft.AddArm(hall.Id, band, alongU);
-                    }
-
-                    cursor = Math.Max(cursor, cutHigh);
-                }
-            }
-        }
-    }
+    private int DrawNotchSide(int side) => Math.Max(MinNotchSide, GrammarRandom.Round(_draft.Random.Choice(NotchShares) * side));
 }
