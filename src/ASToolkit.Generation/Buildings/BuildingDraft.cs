@@ -53,6 +53,8 @@ internal sealed class BuildingDraft
 
     public HashSet<int> SecondWing { get; } = [];
 
+    public Dictionary<int, float> FightShares { get; } = [];
+
     public HashSet<int> LockedSiteRooms { get; } = [];
 
     public float RoomSide { get; set; }

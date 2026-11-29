@@ -189,6 +189,17 @@ internal abstract partial class BuildingGrammar
         int arena = Role(WarehouseRole.Arena);
         End = end >= 0 ? end : arena;
         Arena = arena >= 0 ? arena : null;
+        var fights = Enumerable.Range(0, areas.Count).Where(i => areas[i].Role.HasFlag(WarehouseRole.Fight)).ToList();
+        if (fights.Count > 0 && End is not null && !fights.Any(i => ids[i] == End))
+        {
+            fights.Add(Array.IndexOf(ids, End.Value));
+        }
+
+        foreach (int i in fights)
+        {
+            FightShares[ids[i]] = Random.Uniform(areas[i].FightShare.Min, areas[i].FightShare.Max);
+        }
+
         int gate = Locks.Select(pair => pair.To).DefaultIfEmpty(-1).First();
         GateRoom = gate >= 0 ? gate : null;
         return;

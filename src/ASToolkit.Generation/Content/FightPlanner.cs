@@ -11,6 +11,8 @@ namespace ASToolkit.Generation.Content;
 
 internal sealed class FightPlanner
 {
+    private const float WaveRoomShare = 2f / 17;
+
     private readonly EncounterModel _model;
     private readonly ObjectTable _objects;
     private readonly LayoutPlan _plan;
@@ -29,6 +31,8 @@ internal sealed class FightPlanner
         _rng = rng;
     }
 
+    private static ReadOnlySpan<int> WaveCounts => [2, 3];
+
     public IReadOnlyList<PlannedFight> Plan(int hitPoints)
     {
         var rooms = _plan.Regions
@@ -42,15 +46,17 @@ internal sealed class FightPlanner
             return [];
         }
 
-        int skirmishHitPoints = (int)(hitPoints * _model.SkirmishShare.Value);
+        int least = (int)(BeatMeasurer.MinFightShare * hitPoints);
+        int skirmishHitPoints = monsters.Keys.Min(GetHitPoints) < least ? (int)(hitPoints * _model.SkirmishShare.Value) : 0;
         hitPoints -= skirmishHitPoints;
         float area = rooms.Sum(room => room.Units.Count);
         var doors = _plan.Links
             .Where(link => link.IsChoke && link != _plan.BlackoutLink)
             .ToLookup(GetEntered);
+        var lastMarked = rooms.Where(IsMarked).MaxBy(room => room.Order);
         var triggers = rooms
-            .Select(room => (Room: room, Link: FindTrigger(room, doors)))
-            .Where(pair => pair.Link is not null && CanSpawn(pair.Room, pair.Link))
+            .Select(room => (Room: room, Link: FindTrigger(room, doors) ?? (IsMarked(room) ? FindEarlierChoke(room, doors) : null)))
+            .Where(pair => pair.Link is not null && pair.Room != lastMarked && CanSpawn(pair.Room, pair.Link))
             .ToDictionary(pair => pair.Room.Id, pair => pair.Link!);
 
         float floor = _plan.Regions.Sum(region => region.Units.Count) * _plan.Settings.UnitPixels / (EncounterModel.Screen.Width * EncounterModel.Screen.Height);
@@ -63,10 +69,28 @@ internal sealed class FightPlanner
             .Select(phase => phase.ToArray())
             .ToArray();
 
+        float shares = rooms.Sum(room => _plan.FightShares.GetValueOrDefault(room));
         float[] weights = phases.Select(members => members.Sum(index => rooms[index].Units.Count) * (members.Any(index => triggers.ContainsKey(rooms[index].Id)) ? 1 : 1 - _brief.SpawnedShare)).ToArray();
         for (int phaseIndex = 0; phaseIndex < phases.Length; phaseIndex++)
         {
             int[] members = phases[phaseIndex];
+            if (shares > 0)
+            {
+                int[] marked = members.Where(index => IsMarked(rooms[index])).ToArray();
+                foreach (int index in marked)
+                {
+                    targets[index] = hitPoints * _plan.FightShares[rooms[index]] / shares;
+                }
+
+                if (marked.Length > 1)
+                {
+                    climaxes.Add(marked.MaxBy(index => targets[index]));
+                }
+
+                chosen.AddRange(marked);
+                continue;
+            }
+
             float phaseArea = members.Sum(index => rooms[index].Units.Count);
             float phaseHitPoints = hitPoints * weights[phaseIndex] / Math.Max(1, weights.Sum());
             int phaseFights = Math.Clamp((int)MathF.Round(count * phaseArea / area), 1, members.Length);
@@ -107,7 +131,7 @@ internal sealed class FightPlanner
 
         chosen.Sort();
         var newKinds = _brief.NewMonsters;
-        var opened = DrawOpenings(chosen, targets, newKinds.Count, index => triggers.ContainsKey(rooms[index].Id));
+        var opened = DrawOpenings(chosen, targets, newKinds.Count, index => triggers.ContainsKey(rooms[index].Id), index => rooms[index].IsHall);
         int[] openings = opened.Select(opening => opening.Fight).ToArray();
         var ambushes = opened.Where(opening => opening.IsAmbush).Select(opening => opening.Fight).ToHashSet();
         float spawned = ambushes.Sum(index => targets[index]);
@@ -122,7 +146,8 @@ internal sealed class FightPlanner
             var close = new[] { at - 1, at + 1 }
                 .Where(neighbor => neighbor >= 0 && neighbor < chosen.Count && ambushes.Contains(chosen[neighbor]))
                 .Select(neighbor => rooms[chosen[neighbor]])
-                .Where(neighbor => triggers[neighbor.Id] != triggers[rooms[index].Id] && GetPoint(triggers[neighbor.Id]).DistanceTo(door) <= BeatMeasurer.FightReach)
+                .Where(neighbor => triggers[neighbor.Id] != triggers[rooms[index].Id] && GetPoint(triggers[neighbor.Id]).DistanceTo(door) <= BeatMeasurer.FightReach
+                    && !(IsMarked(neighbor) && IsMarked(rooms[index])))
                 .ToArray();
 
             int entered = GetEnteredOrder(triggers[rooms[index].Id]);
@@ -207,7 +232,7 @@ internal sealed class FightPlanner
             }
         }
 
-        int skirmishes = (int)MathF.Round(_model.SkirmishesPerScreen.Value * floor);
+        int skirmishes = skirmishHitPoints > 0 ? (int)MathF.Round(_model.SkirmishesPerScreen.Value * floor) : 0;
         _pending = null;
         for (int i = 0; i < skirmishes; i++)
         {
@@ -217,7 +242,10 @@ internal sealed class FightPlanner
                 continue;
 
             var room = rooms[index];
-            var group = DrawGroup(offered, skirmishHitPoints / (float)skirmishes, null, standing[room.Phase]);
+            var group = DrawGroup(offered, Math.Min(skirmishHitPoints / (float)skirmishes, least - 1), null, standing[room.Phase]);
+            if (group.Sum(GetHitPoints) >= least)
+                continue;
+
             standing[room.Phase] -= group.Count;
             if (group.Count > 0)
             {
@@ -249,11 +277,25 @@ internal sealed class FightPlanner
         void AddAmbush(PlanRegion room, List<KnownObject> group)
         {
             var closet = _plan.Regions.FirstOrDefault(region => region.Kind == RegionKind.SpawnCloset && region.Host == room.Id && _plan.HoldsFights(region));
-            int[] spawnerRooms = closet is not null ? [closet.Id] : rooms.Where(other => other.Order >= room.Order && other.Phase >= room.Phase).Select(other => other.Id).ToArray();
+            int[] spawnerRooms = closet is not null ? [closet.Id] : rooms.Where(other => other.Order >= room.Order && other.Phase == room.Phase).Select(other => other.Id).ToArray();
             var main = triggers[room.Id];
             var earlier = GetTriggerChokes(room, doors).Where(link => GetEnteredOrder(link) < GetEnteredOrder(main)).ToArray();
             var waves = closet is null ? SplitWaves(group, earlier.Length + 1) : [group];
             var links = earlier.TakeLast(waves.Length - 1).Append(main).ToArray();
+            if (closet is null && waves.Length == 1 && room.Units.Count * _plan.Settings.UnitPixels >= LevelPlace.LargeAreaPixels && _rng.NextSingle() < WaveRoomShare)
+            {
+                int count = Math.Min(WaveCounts[_rng.Next(WaveCounts.Length)], group.Count);
+                var trigger = new FightTrigger(GetEntered(main), main.Id);
+                var mixed = Interleave(group.ToArray());
+                for (int wave = 0; wave < count; wave++)
+                {
+                    var part = mixed[(mixed.Length * wave / count)..(mixed.Length * (wave + 1) / count)].ToList();
+                    fights.Add(new PlannedFight(room.Order, room.Id, part.Sum(GetHitPoints), Split(part), spawnerRooms, trigger, null, Wave: wave));
+                }
+
+                return;
+            }
+
             for (int wave = 0; wave < waves.Length; wave++)
             {
                 fights.Add(new PlannedFight(room.Order, room.Id, waves[wave].Sum(GetHitPoints), Split(waves[wave]), spawnerRooms, new FightTrigger(GetEntered(links[wave]), links[wave].Id), closet?.Id));
@@ -262,11 +304,12 @@ internal sealed class FightPlanner
 
         bool CanSpawn(PlanRegion room, PlanLink link)
         {
+            var ahead = GetAhead(link);
             var door = GetPoint(link);
             var lattice = _plan.Settings.UnitLattice;
             float margin = link.Edges.Max(edge => lattice.ToWorld(edge.Cells.First.U + 0.5f, edge.Cells.First.V + 0.5f).DistanceTo(door)) + 2 * lattice.ToWorld(1, 0).DistanceTo(lattice.ToWorld(0, 0));
             return rooms
-                .Where(other => other.Phase == room.Phase || other.Phase > room.Phase && other.Order >= room.Order)
+                .Where(other => other.Phase == room.Phase && ahead.Contains(other.Id) || other.Phase > room.Phase && other.Order >= room.Order)
                 .SelectMany(other => other.Units)
                 .Select(unit => lattice.ToWorld(unit.U + 0.5f, unit.V + 0.5f))
                 .Any(point => MathF.Abs(point.X - door.X) >= EncounterModel.Screen.Width / 2 + margin || MathF.Abs(point.Y - door.Y) >= EncounterModel.Screen.Height / 2 + margin);
@@ -291,7 +334,7 @@ internal sealed class FightPlanner
     }
 
     // Gives each new kind the fight nearest a rank drawn from the opening ranks of the style, and makes it an ambush at the share of the style where a room allows one
-    private (int Fight, bool IsAmbush)[] DrawOpenings(List<int> chosen, float[] targets, int count, Func<int, bool> canAmbush)
+    private (int Fight, bool IsAmbush)[] DrawOpenings(List<int> chosen, float[] targets, int count, Func<int, bool> canAmbush, Func<int, bool> isHall)
     {
         int[] ranked = chosen
             .OrderBy(index => targets[index])
@@ -305,7 +348,7 @@ internal sealed class FightPlanner
             int[] free = Enumerable.Range(0, ranked.Length).Where(position => picked.All(opening => opening.Fight != ranked[position])).ToArray();
             int[] fitting = free.Where(position => canAmbush(ranked[position]) == ambush).ToArray();
             int at = (fitting.Length > 0 ? fitting : free).MinBy(position => MathF.Abs(position - rank));
-            picked.Add((ranked[at], ambush && canAmbush(ranked[at])));
+            picked.Add((ranked[at], (ambush || isHall(ranked[at])) && canAmbush(ranked[at])));
         }
 
         return picked
@@ -389,12 +432,54 @@ internal sealed class FightPlanner
     private PlanLink? FindTrigger(PlanRegion room, ILookup<int, PlanLink> doors) =>
         doors.Contains(room.Id) ? doors[room.Id].First() : GetTriggerChokes(room, doors).LastOrDefault();
 
+    private HashSet<int> GetAhead(PlanLink link)
+    {
+        int entered = GetEntered(link);
+        int before = link.From == entered ? link.To : link.From;
+        var through = Walk(_plan.Stations[0].Id, null);
+        var around = Walk(_plan.Stations[0].Id, link);
+        var beyond = Walk(entered, null);
+        return beyond.Keys
+            .Where(region => through.ContainsKey(before) && (!around.TryGetValue(region, out int detour) || detour >= through[before] + 1 + beyond[region]))
+            .ToHashSet();
+    }
+
+    private Dictionary<int, int> Walk(int start, PlanLink? skipped)
+    {
+        var steps = new Dictionary<int, int> { [start] = 0 };
+        var queue = new Queue<int>();
+        queue.Enqueue(start);
+        while (queue.TryDequeue(out int region))
+        {
+            foreach (var link in _plan.Links.Where(link => link != skipped && link.Kind != LinkKind.SecretWall && (link.From == region || link.To == region)))
+            {
+                int next = link.From == region ? link.To : link.From;
+                if (steps.TryAdd(next, steps[region] + 1))
+                {
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        return steps;
+    }
+
+    private PlanLink? FindEarlierChoke(PlanRegion room, ILookup<int, PlanLink> doors) => doors
+        .Where(door => IsEarlierFightRoom(door.Key, room))
+        .SelectMany(door => door)
+        .MaxBy(GetEnteredOrder);
+
+    private bool IsEarlierFightRoom(int region, PlanRegion room) =>
+        _plan.Regions[region].Phase == room.Phase && _plan.Regions[region].Order <= room.Order && _plan.HoldsFights(_plan.Regions[region]);
+
+    private bool IsMarked(PlanRegion room) => _plan.FightShares.ContainsKey(room);
+
     private PlanLink[] GetTriggerChokes(PlanRegion room, ILookup<int, PlanLink> doors)
     {
         var center = GetCenter(room);
         var linked = _plan.Links.Where(link => link.From == room.Id || link.To == room.Id).Select(link => link.From == room.Id ? link.To : link.From).Append(room.Id).ToHashSet();
         return doors
-            .Where(door => linked.Contains(door.Key) && _plan.Regions[door.Key].Phase == room.Phase && _plan.Regions[door.Key].Order <= room.Order && _plan.HoldsFights(_plan.Regions[door.Key]))
+            .Where(door => linked.Contains(door.Key) && IsEarlierFightRoom(door.Key, room))
             .SelectMany(door => door)
             .Where(link => GetPoint(link).DistanceTo(center) <= _model.SpawnerReach.Value)
             .OrderBy(GetEnteredOrder)

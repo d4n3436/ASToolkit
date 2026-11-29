@@ -174,7 +174,7 @@ public sealed class DesignMeasurer
             Graph = _model.WallSet == WallSet.Basement ? RoomGraph.Build(_survey) : null,
             Architecture = _model.WallSet == WallSet.Basement ? MeasureArchitecture() : null,
             RepeatedRooms = CountRepeatedRooms(),
-            FightGap = MeasureFightGap(),
+            FightGap = MeasureFightGap(progression),
             SpawnedPerThousand = spawners.Length == 0 ? null : 1000f * spawners.Sum(program => program.Monsters.Count()) / Math.Max(1, spawners.Sum(program => program.Monsters.Sum(GetHitPoints))),
             LargestSpawner = spawners.Length == 0 ? null : spawners.Max(program => program.Monsters.Count()),
             SitesPassedEarly = CountSitesPassedEarly(),
@@ -540,14 +540,11 @@ public sealed class DesignMeasurer
         return best;
     }
 
-    private float? MeasureFightGap()
+    private float? MeasureFightGap(LevelProgression progression)
     {
-        var fights = _survey.Encounters
-            .Where(encounter => encounter.Kind is EncounterKind.Ambush or EncounterKind.PlacedGroup or EncounterKind.Boss && encounter.HitPoints > 0)
-            .ToArray();
-        
-        int total = fights.Sum(encounter => encounter.HitPoints);
-        int[] big = fights.Where(encounter => encounter.HitPoints >= BigFightShare * total).Select(encounter => encounter.Route).Order().ToArray();
+        var fights = new BeatMeasurer(_survey, progression).GroupFights();
+        int total = fights.Sum(fight => fight.Sum(encounter => encounter.HitPoints));
+        int[] big = fights.Where(fight => fight.Sum(encounter => encounter.HitPoints) >= BigFightShare * total).Select(fight => fight[0].Route).Order().ToArray();
         if (big.Length < 2)
         {
             return null;

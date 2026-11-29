@@ -74,6 +74,11 @@ public sealed class LayoutPlan
     public required IReadOnlySet<PlanRegion> SecondWing { get; init; }
 
     /// <summary>
+    /// Gets the rooms the building's program puts a fight in, with each fight's share of the level's hit points, or none when the fight planner chooses them.
+    /// </summary>
+    public required IReadOnlyDictionary<PlanRegion, float> FightShares { get; init; }
+
+    /// <summary>
     /// Gets the site rooms that are locked until the key, with some of the sites standing in them.
     /// </summary>
     public required IReadOnlySet<PlanRegion> LockedSiteRooms { get; init; }

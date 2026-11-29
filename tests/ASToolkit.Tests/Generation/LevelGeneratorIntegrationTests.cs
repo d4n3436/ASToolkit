@@ -290,7 +290,7 @@ public class LevelGeneratorIntegrationTests
     }
 
     [Fact]
-    public void Generate_BothStyles_StandEverySpawnTriggerWhereEveryWalkToTheEndCrossesIt()
+    public void Generate_BothStyles_StandEverySpawnTriggerWhereEveryWalkThroughTheKeyToTheEndCrossesIt()
     {
         var broken = new List<string>();
         foreach ((string style, int seed, int number, var level, _, _) in GetIndoorLevels())
@@ -306,15 +306,16 @@ public class LevelGeneratorIntegrationTests
 
             var start = layout.Cells.Where(pair => pair.Value == plan.Stations[0].Id).Select(pair => pair.Key);
             var end = layout.Cells.Where(pair => pair.Value == plan.Stations[^1].Id).Select(pair => pair.Key).ToHashSet();
-            int dodged = triggers.Count(trigger => WalksAround(layout, start, end, cell =>
+            var key = plan.KeyRoom is null ? null : layout.Cells.Where(pair => pair.Value == plan.KeyRoom.Id).Select(pair => pair.Key).ToHashSet();
+            int dodged = triggers.Count(trigger =>
             {
-                var center = layout.Lattice.GetCenter(cell);
-                return Distance(center, trigger.Center) < trigger.Radius;
-            }));
+                bool IsInside(Cell cell) => Distance(layout.Lattice.GetCenter(cell), trigger.Center) < trigger.Radius;
+                return WalksAround(layout, start, end, IsInside) && (key is null || WalksAround(layout, start, key, IsInside));
+            });
 
             if (dodged > 0)
             {
-                broken.Add($"{style} seed {seed} level {number}: {dodged} spawn triggers a walk to the end can go around");
+                broken.Add($"{style} seed {seed} level {number}: {dodged} spawn triggers a walk through the key to the end can go around");
             }
         }
 

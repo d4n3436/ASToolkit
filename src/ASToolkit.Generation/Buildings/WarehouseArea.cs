@@ -30,4 +30,6 @@ internal sealed record WarehouseArea(WarehouseShape Shape, ValueRange<int> Width
     public int Pillars { get; init; }
 
     public bool HasBay { get; init; }
+
+    public ValueRange<float> FightShare { get; init; }
 }

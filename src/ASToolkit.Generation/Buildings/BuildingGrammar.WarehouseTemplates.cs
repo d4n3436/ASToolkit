@@ -30,29 +30,29 @@ internal abstract partial class BuildingGrammar
     {
         var room = new WarehouseArea(WarehouseShape.Small, new(4, 6), new(3, 4));
         var nook = new WarehouseArea(WarehouseShape.Small, new(3, 4), new(3, 4));
-        var spine = new WarehouseNode(new(WarehouseShape.Hall, default, default)) { Size = WarehouseSize.Spine, BayChance = 0.3f };
+        var spine = new WarehouseNode(new(WarehouseShape.Hall, default, default) { Role = WarehouseRole.Fight, FightShare = new(0.25f, 0.31f) }) { Size = WarehouseSize.Spine, BayChance = 0.3f };
         HostPick<WarehouseNode> onSpine = new(HostKind.First, spine);
         var start = new WarehouseNode(nook with { HostSide = DoorSides.MinX, Type = RoomType.Bare, Role = WarehouseRole.Start }) { Host = onSpine, Reserve = 12 };
-        var depot = new WarehouseNode(new(WarehouseShape.Depot, new(7, 11), new(6, 8)) { DoorLengths = [2, 3] }) { Host = onSpine, Flanks = [Flank.First], Reserve = 63 };
-        var key = new WarehouseNode(room with { Role = WarehouseRole.Generator })
+        var depot = new WarehouseNode(new(WarehouseShape.Depot, new(7, 11), new(6, 8)) { DoorLengths = [2, 3], Role = WarehouseRole.Fight, FightShare = new(0.11f, 0.48f) }) { Host = onSpine, Flanks = [Flank.First], Reserve = 63 };
+        var key = new WarehouseNode(room with { Role = WarehouseRole.Generator | WarehouseRole.Fight, FightShare = new(0, 0.23f) })
         {
             Host = onSpine, Flanks = [Flank.Second], Pool = WarehousePool.Front, Count = new(2, 3), IsChain = true, DrawsType = true,
             Last = room with { Width = new(3, 5), Type = RoomType.MachineRoom }
         };
 
         var nooks = new WarehouseNode(nook) { Host = onSpine, Flanks = [Flank.First, Flank.Second], Pool = WarehousePool.Front, Count = new(1, 2) };
-        var chains = new WarehouseNode(room)
+        var chains = new WarehouseNode(room with { Role = WarehouseRole.Fight, FightShare = new(0.13f, 0.33f) })
         {
             Host = onSpine, Flanks = [Flank.First, Flank.Second], Pool = WarehousePool.Front, Count = new(1, 3), IsChain = true, Repeats = true, DrawsType = true
         };
 
-        var way = new WarehouseNode(room with { Role = WarehouseRole.End })
+        var way = new WarehouseNode(room with { Role = WarehouseRole.End, FightShare = new(0.03f, 0.06f) })
         {
             Host = onSpine, Flanks = [Flank.Second], Phase = 1, Pool = WarehousePool.Wing, Count = new(2, 4), IsChain = true, DrawsType = true,
             First = room with { Type = RoomType.Bare }, Last = room with { Type = RoomType.Office }
         };
 
-        var arena = new WarehouseNode(new(WarehouseShape.Hall, new(5, 6), new(14, 17)) { Role = WarehouseRole.Arena | WarehouseRole.End })
+        var arena = new WarehouseNode(new(WarehouseShape.Hall, new(5, 6), new(14, 17)) { Role = WarehouseRole.Arena | WarehouseRole.End, FightShare = new(0.03f, 0.06f) })
         {
             Host = new(HostKind.Last, way), NeedsCannons = true, Reserve = 85
         };
@@ -139,7 +139,7 @@ internal abstract partial class BuildingGrammar
             {
                 var area = i == 0 && drawn.First is not null ? drawn.First : i == length - 1 && drawn.Last is not null ? drawn.Last : drawn.Area;
                 AddRoom(walk, node, drawn, area, i == 0 ? ResolveHost(walk, node, drawn, chain) : walk.Areas.Count - 1, i == 0 ? GetFlank(drawn, chain) : Flank.None,
-                    i == length - 1 ? drawn.Area.Role : WarehouseRole.None);
+                    i == length - 1 && (chain == 0 || !drawn.Repeats) ? drawn.Area.Role : WarehouseRole.None);
             }
         }
     }
@@ -152,6 +152,7 @@ internal abstract partial class BuildingGrammar
             Host = host,
             Flank = flank,
             Role = role,
+            FightShare = role == WarehouseRole.None ? default : drawn.Area.FightShare,
             Phase = drawn.Phase ?? (host is null ? 0 : walk.Areas[host.Value].Phase),
             Type = drawn.DrawsType && ReferenceEquals(area, drawn.Area) ? Random.Weighted(CompactRoomTypes) : area.Type
         });

@@ -14,6 +14,7 @@ internal sealed class PlanWriter
 {
     private const float CenteredDoorShare = 0.93f;
     private const float WideDoorShare = 0.47f;
+    private const float LockedPhaseDoorShare = 0.28f;
     internal const float MinDoorGap = 146;
 
     private readonly Random _rng;
@@ -77,6 +78,12 @@ internal sealed class PlanWriter
                 .Where(link => result.PhaseOf[link.From] == 0 && result.PhaseOf[link.To] == 0)
                 .Select(link => new RoomPair(link.From, link.To)));
         }
+        else if (gate == GateKind.LockedDoors)
+        {
+            closing.UnionWith(result.Realized
+                .Where(link => result.PhaseOf[link.From] > 0 && result.PhaseOf[link.To] > 0 && _rng.NextSingle() < LockedPhaseDoorShare)
+                .Select(link => new RoomPair(link.From, link.To)));
+        }
 
         var open = building.OpenWalls.ToHashSet();
 
@@ -90,6 +97,11 @@ internal sealed class PlanWriter
         }
 
         _plan.SecondWing.UnionWith(building.SecondWing.Where(regionOf.ContainsKey).Select(room => _plan.Regions[regionOf[room]]));
+        foreach ((int room, float share) in building.FightShares.Where(pair => regionOf.ContainsKey(pair.Key)))
+        {
+            _plan.FightShares[_plan.Regions[regionOf[room]]] = share;
+        }
+
         _plan.LockedSiteRooms.UnionWith(building.LockedSiteRooms.Where(regionOf.ContainsKey).Select(room => _plan.Regions[regionOf[room]]));
         AddSideRooms(result, regionOf);
         _plan.SecondWing.UnionWith(_plan.Regions.Where(region => region.Kind is RegionKind.SpawnCloset or RegionKind.SecretCloset or RegionKind.SecretRoom
@@ -659,6 +671,8 @@ internal sealed class PlanWriter
 
         public HashSet<RegionDraft> SecondWing { get; } = [];
 
+        public Dictionary<RegionDraft, float> FightShares { get; } = [];
+
         public HashSet<RegionDraft> LockedSiteRooms { get; } = [];
 
         public RegionDraft AddRegion(RegionKind kind, UnitRect rect, int station, int? host, bool isHall)
@@ -718,6 +732,7 @@ internal sealed class PlanWriter
                 TriggerRoom = TriggerRoom is null ? null : regions[TriggerRoom.Id],
                 ArenaRoom = ArenaRoom is null ? null : regions[ArenaRoom.Id],
                 SecondWing = SecondWing.Select(region => regions[region.Id]).ToHashSet(),
+                FightShares = FightShares.ToDictionary(pair => regions[pair.Key.Id], pair => pair.Value),
                 LockedSiteRooms = LockedSiteRooms.Select(region => regions[region.Id]).ToHashSet()
             };
         }

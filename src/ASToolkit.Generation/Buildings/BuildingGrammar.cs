@@ -58,6 +58,8 @@ internal abstract partial class BuildingGrammar
 
     public HashSet<int> SecondWing => Draft.SecondWing;
 
+    public Dictionary<int, float> FightShares => Draft.FightShares;
+
     public HashSet<int> LockedSiteRooms => Draft.LockedSiteRooms;
 
     public int? End { get => Draft.End; protected set => Draft.End = value; }

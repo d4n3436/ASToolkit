@@ -149,6 +149,7 @@ public sealed class BuildingBuilder
                 .Select(pair => new RoomPair(idOf[pair.A], idOf[pair.B]))
                 .ToArray(),
             SecondWing = grammar.SecondWing.Where(idOf.ContainsKey).Select(Map).ToArray(),
+            FightShares = grammar.FightShares.Where(pair => idOf.ContainsKey(pair.Key)).ToDictionary(pair => Map(pair.Key), pair => pair.Value),
             LockedSiteRooms = grammar.LockedSiteRooms.Where(idOf.ContainsKey).Select(Map).ToArray()
         };
 

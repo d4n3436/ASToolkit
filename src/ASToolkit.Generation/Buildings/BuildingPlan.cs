@@ -54,6 +54,9 @@ public sealed record BuildingPlan
     /// <summary>Gets the walls two rooms share that the design opens along their whole length.</summary>
     public IReadOnlyList<RoomPair> OpenWalls { get; init; } = [];
 
+    /// <summary>Gets the rooms the program puts a fight in, with each fight's share of the level's hit points, or none when the fight planner chooses them.</summary>
+    public IReadOnlyDictionary<int, float> FightShares { get; init; } = new Dictionary<int, float>();
+
     /// <summary>Gets the rooms of a lab's second wing, the only ones monsters and dynamite sites stand in, any room when empty.</summary>
     public IReadOnlyList<int> SecondWing { get; init; } = [];
 
