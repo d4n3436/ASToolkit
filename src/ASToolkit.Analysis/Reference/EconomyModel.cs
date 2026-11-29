@@ -13,7 +13,6 @@ namespace ASToolkit.Analysis.Reference;
 public sealed record EconomyModel
 {
     private const float PileReach = 45;
-    private const int DefaultPileSize = 1;
     private const int DefaultClosetSize = 3;
     private const float DefaultOffTourWeight = 1;
     private const float DefaultSitePosition = 0.6f;
@@ -24,11 +23,6 @@ public sealed record EconomyModel
     /// Gets the share of each category's pickups that lie in crates.
     /// </summary>
     public required IReadOnlyDictionary<ItemCategory, FittedValue<float>> CrateShares { get; init; }
-
-    /// <summary>
-    /// Gets the sizes of the original piles of loose pickups.
-    /// </summary>
-    public required FittedValue<IReadOnlyList<int>> PileSizes { get; init; }
 
     /// <summary>
     /// Gets the walls around each category's original piles.
@@ -107,7 +101,6 @@ public sealed record EconomyModel
                 return items.Length < LinearFit.MinSamples ? new FittedValue<float>(0, items.Length, IsBackedOff: true)
                     : new FittedValue<float>(items.Count(entry => entry.Item.InCrate) / (float)items.Length, items.Length, IsBackedOff: false);
             }),
-            PileSizes = Sample(piles.Select(pile => pile.Size).Order().ToArray(), DefaultPileSize),
             PileSpots = Enum.GetValues<ItemCategory>().ToDictionary(category => category, category => Sample(piles.Where(pile => pile.Category == category).Select(pile => pile.Spot).ToArray(), PartSpot.Center)),
             OffTourWeight = FitOffTourWeight(levels),
             ClosetItems = Sample(stocked.SelectMany(closet => closet).Select(item => item.Category!.Value).Where(category => category != ItemCategory.Weapon).Order().ToArray(), ItemCategory.Money),
@@ -126,7 +119,7 @@ public sealed record EconomyModel
         ? new FittedValue<IReadOnlyList<T>>([parent], samples.Length, IsBackedOff: true)
         : new FittedValue<IReadOnlyList<T>>(samples, samples.Length, IsBackedOff: false);
 
-    private static IEnumerable<(ItemCategory Category, int Size, PartSpot Spot)> GetPiles(ReferenceLevel level)
+    private static IEnumerable<(ItemCategory Category, PartSpot Spot)> GetPiles(ReferenceLevel level)
     {
         var model = level.Model;
         var closets = level.Survey.Places.Where(place => place.Kind is PlaceKind.SecretCloset or PlaceKind.SpawnCloset).Select(place => place.Id).ToHashSet();
@@ -136,7 +129,7 @@ public sealed record EconomyModel
             {
                 var cell = model.Lattice.GetCell(pile[0].X, pile[0].Y);
                 var sides = model.Edges.GetWalledSides(cell, model.Cells.Contains, static kind => kind.IsClosed);
-                yield return (group.Key, pile.Count, sides.IsCorner ? PartSpot.Corner : sides != WallSides.None ? PartSpot.Wall : PartSpot.Center);
+                yield return (group.Key, sides.IsCorner ? PartSpot.Corner : sides != WallSides.None ? PartSpot.Wall : PartSpot.Center);
             }
         }
     }

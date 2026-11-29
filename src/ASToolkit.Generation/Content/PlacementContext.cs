@@ -15,14 +15,6 @@ namespace ASToolkit.Generation.Content;
 public sealed class PlacementContext
 {
     private const float SightStep = 6;
-    private static readonly SizeF ShadowSpread = new(12, 8);
-    private static readonly Dictionary<ItemCategory, float> ShadowsPerPickup = new()
-    {
-        [ItemCategory.Money] = 1.6f, [ItemCategory.Weapon] = 2.8f, [ItemCategory.Implant] = 0.6f, [ItemCategory.Ammo] = 0.3f, [ItemCategory.Armor] = 0.3f
-    };
-
-    private static readonly Dictionary<KnownObject, float> ShadowsPerItem = new() { [KnownObject.ExtraLife] = 2.3f, [KnownObject.Invulnerability] = 8, [KnownObject.Medkit] = 1.75f };
-
     private readonly Dictionary<Cell, List<CollisionBox>> _wallBoxes = [];
     private readonly Dictionary<int, float> _progress = [];
     private readonly IReadOnlySet<Cell> _blocked;
@@ -255,8 +247,10 @@ public sealed class PlacementContext
     /// <param name="payload">The payload bytes of the sprite.</param>
     /// <param name="army">The army of the object, or null for the army of its object ID.</param>
     /// <param name="take">Whether to mark the cell as taken.</param>
+    /// <param name="accepts">Returns whether the object may stand at a map point, or null to accept every free spot.</param>
     /// <returns>The position and the cell of the object, or null if no cell has room.</returns>
-    public (PointF Point, Cell Cell)? Place(IReadOnlyList<Cell> cells, KnownObject id, Angle? dir, ReadOnlyMemory<byte> payload = default, Army? army = null, bool take = true)
+    public (PointF Point, Cell Cell)? Place(IReadOnlyList<Cell> cells, KnownObject id, Angle? dir, ReadOnlyMemory<byte> payload = default, Army? army = null, bool take = true,
+        Func<PointF, bool>? accepts = null)
     {
         if (cells.Count == 0)
         {
@@ -269,7 +263,7 @@ public sealed class PlacementContext
         {
             var spot = FindSpot(cells[cellIndex]);
             float z = GetRestingHeight(id);
-            if (spot is null || !Occupancy.Fits(id, spot.Value, z))
+            if (spot is null || accepts?.Invoke(spot.Value) == false || !Occupancy.Fits(id, spot.Value, z))
             {
                 continue;
             }
@@ -282,31 +276,10 @@ public sealed class PlacementContext
             }
 
             Map.Add(id, spot.Value.X, spot.Value.Y, z, dir ?? Rng.NextAngle(), payload, army, unique: false);
-            ShadePickup(id, spot.Value.X, spot.Value.Y);
             return (spot.Value, cells[cellIndex]);
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Lays the shadows under a pickup at the count its kind carries, rounded at random.
-    /// </summary>
-    /// <param name="id">The object ID of the pickup.</param>
-    /// <param name="x">The map x of the pickup.</param>
-    /// <param name="y">The map y of the pickup.</param>
-    public void ShadePickup(KnownObject id, float x, float y)
-    {
-        var category = id.PickupCategory;
-        float rate = ShadowsPerItem.GetValueOrDefault(id, category is null ? 0 : ShadowsPerPickup.GetValueOrDefault(category.Value));
-        for (int shadow = (int)MathF.Floor(rate + Rng.NextSingle()); shadow > 0; shadow--)
-        {
-            float sx = x + (Rng.NextSingle() * 2 - 1) * ShadowSpread.Width, sy = y + (Rng.NextSingle() * 2 - 1) * ShadowSpread.Height;
-            if (Layout.Cells.ContainsKey(Layout.Lattice.GetCell(sx, sy)) && !IsInWall(new PointF(sx, sy), 0))
-            {
-                Map.Add(KnownObject.EmbeddedShadow, sx, sy, 0, 0, unique: false);
-            }
-        }
     }
 
     /// <summary>

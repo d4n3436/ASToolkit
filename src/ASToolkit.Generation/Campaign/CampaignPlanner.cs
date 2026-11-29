@@ -32,6 +32,9 @@ public sealed class CampaignPlanner
     private const int IntroLabMinRooms = 9;
     private const int IntroLabMaxRooms = 14;
 
+    private static readonly float[] LabOpenCash = [5.58f, 1.34f, 1.08f, 2.14f];
+    private static readonly float[] CashPerCloset = [2, 3, 2.75f, 3.27f];
+
     private static readonly Dictionary<LabWing, int> LabFloorPerRoom = new()
     {
         [LabWing.Suite] = 167_000,
@@ -59,6 +62,8 @@ public sealed class CampaignPlanner
     /// </summary>
     /// <param name="model">The campaign model.</param>
     public CampaignPlanner(CampaignModel model) => _model = model;
+
+    private static ReadOnlySpan<int> WarehouseCash => [10, 0, 0, 0, 0];
 
     /// <summary>
     /// Draws the briefs of a campaign, with threat and end money that never fall from one level to the next and weapons that come in price order.
@@ -110,6 +115,13 @@ public sealed class CampaignPlanner
             float rates = floors[level] / PixelsPerRate;
             counts[level] = _model.PickupRates.ToDictionary(pair => pair.Key, pair => (int)MathF.Round(DrawRate(rng, pair.Value.Value, level) * rates));
             closets[level] = wallSets[level] == WallSet.Basement ? (int)MathF.Round(DrawRate(rng, _model.SecretClosets.Value, level) * rates) : 0;
+            if (_model.Style == GenerationStyle.Campaign)
+            {
+                counts[level][ItemCategory.Money] = wallSets[level] == WallSet.Basement
+                    ? (int)MathF.Round(closets[level] * CashPerCloset[rng.Next(CashPerCloset.Length)] + LabOpenCash[rng.Next(LabOpenCash.Length)] * rates)
+                    : WarehouseCash[rng.Next(WarehouseCash.Length)];
+            }
+
             sites[level] = _model.DynamiteSites.TryGetValue(gates[level], out var siteRate)
                 ? Math.Min((int)MathF.Round(DrawRate(rng, siteRate.Value, level) * rates), _model.MaxDynamiteSites[gates[level]])
                 : 0;
