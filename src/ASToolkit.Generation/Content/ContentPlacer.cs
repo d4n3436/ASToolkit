@@ -55,13 +55,13 @@ internal static class ContentPlacer
         var gates = plan.Links.Where(link => plan.Regions[link.From].IsGated != plan.Regions[link.To].IsGated).ToArray();
         if (plan.Gate == GateKind.LockedDoors && gates.Length > 0 && walls.Length > 0)
         {
-            var doors = gates.SelectMany(link => layout.LinkEdges[link.Id]).Select(edge => StructureBuilder.GetBasementPosition(layout.Lattice, edge).Position).ToArray();
+            var doors = gates.SelectMany(link => layout.LinkEdges[link.Id]).Select(edge => LevelBuilder.GetBasementPosition(layout.Lattice, edge).Position).ToArray();
             float nearest = walls.Min(Reach);
             walls = walls.Where(wall => Reach(wall) <= Math.Max(BreakerGateReach, nearest + BreakerGateSlack)).ToArray();
 
             float Reach(EdgeKey wall)
             {
-                var point = StructureBuilder.GetBasementPosition(layout.Lattice, wall).Position;
+                var point = LevelBuilder.GetBasementPosition(layout.Lattice, wall).Position;
                 return doors.Min(door => point.DistanceTo(door));
             }
         }
@@ -72,7 +72,7 @@ internal static class ContentPlacer
         }
 
         var wall = walls[rng.Next(walls.Length)];
-        ((float wx, float wy), _) = StructureBuilder.GetBasementPosition(layout.Lattice, wall);
+        ((float wx, float wy), _) = LevelBuilder.GetBasementPosition(layout.Lattice, wall);
         return new BreakerSpot(wall, new PointF(wx + BreakerOffset.X, wy + BreakerOffset.Y));
     }
 

@@ -152,7 +152,7 @@ internal abstract partial class BuildingGrammar
 
     private void WriteAreas(IReadOnlyList<WarehouseArea> areas, List<DrawnArea> shapes, Dictionary<int, HashSet<Cell>> placed)
     {
-        var ids = new int[areas.Count];
+        int[] ids = new int[areas.Count];
         var open = new HashSet<RoomPair>();
         for (int i = 0; i < areas.Count; i++)
         {

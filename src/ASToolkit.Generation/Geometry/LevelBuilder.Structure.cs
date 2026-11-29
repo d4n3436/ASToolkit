@@ -8,47 +8,38 @@ using ASToolkit.Core;
 
 namespace ASToolkit.Generation.Geometry;
 
-/// <summary>
-/// Provides the floors, walls, fake doors, fences and roof of a level.
-/// </summary>
-public static class StructureBuilder
+public abstract partial class LevelBuilder
 {
+    internal const int BasementRoofZ = 90;
     private const int RaisedDoubleDoorZ = -70;
     private const int SunkenWallZ = -7;
     private const int RaisedSmallDoorZ = -63;
     private const float StuckDoorChance = 0.44f;
     private const float FramedShare = 0.68f;
-    internal const int BasementRoofZ = 90;
     private const int ConcreteRoofZ = 95;
     private const int BasementFloorReach = 2;
     private const int ConcreteFloorReach = 2;
     private const float RoofMargin = 300;
     private const int ConcreteEdgingSteps = 2;
-    private static readonly ValueRange<int> StuckDoorZ = (13, 35);
     private const float BigHoleShare = 0.67f;
+    private const float ClosetShadowShare = 0.8f;
+    private const float ClosetShadowDepth = 0.75f;
+    private const float HoleRubbleShare = 0.25f;
+    private const float RubbleZ = 25;
+    private const float RubbleSpread = 8;
+    private static readonly WallFinish BasementFinish = new(KnownObject.BasementWallSlash, KnownObject.BasementWallBack, KnownObject.BasementBeam, KnownObject.SmallDoorWall,
+        KnownObject.DoubleDoorWall, default, 0, KnownObject.BreakableWall);
+    private static readonly ValueRange<int> StuckDoorZ = (13, 35);
     private static readonly Dictionary<KnownObject, float> BrokenKeypadShares = new() { [KnownObject.SmallDoorFrame] = 0.97f, [KnownObject.DoubleDoorFrame] = 0.85f };
 
-    private static readonly Dictionary<KnownObject, Dictionary<Angle, WallSpot>> Keypads = new()
-    {
-        [KnownObject.SmallDoor] = new() { [0] = new(new PointF(0, 7), 6, 0), [128] = new(new PointF(3, 1), 6, 128) },
-        [KnownObject.DoubleDoor] = new() { [0] = new(new PointF(-2, 5), 4, 0), [64] = new(new PointF(0, 0), 4, 128) },
-        [KnownObject.SmallDoorFrame] = new() { [0] = new(new PointF(-1, 1), 4, 0), [128] = new(new PointF(5, 4), 10, 128) },
-        [KnownObject.DoubleDoorFrame] = new() { [0] = new(new PointF(-2, 6), 5, 0), [128] = new(new PointF(3, 2), 10, 128) }
-    };
 
     private static readonly Dictionary<KnownObject, DoorFixture> DoorFixtures = new()
     {
         [KnownObject.SmallDoorWall] = new(KnownObject.ElectricPanel, 0.12f, new() { [0] = new(new PointF(-24, 27), 0, 128), [128] = new(new PointF(-40, -19), 0, 0) }),
         [KnownObject.DoubleDoorWall] = new(KnownObject.WallObjects, 0.1f, new() { [0] = new(new PointF(35, -11), 45, 128), [128] = new(new PointF(21, 28), 55, 102) })
     };
-
-    private const float ClosetShadowShare = 0.8f;
     private static readonly ValueRange<int> ClosetShadows = (7, 27);
-    private const float ClosetShadowDepth = 0.75f;
-    private const float HoleRubbleShare = 0.25f;
     private static readonly ValueRange<int> HoleRubble = (25, 40);
-    private const float RubbleZ = 25;
-    private const float RubbleSpread = 8;
 
     private static readonly Angle[] BasementWallDirs = [0, 0, 0, 0, 0, 0, 128, 128, 128, 64, 64, 32];
     private static readonly Angle[] ConcreteWallDirs = [0, 0, 0, 0, 0, 85, 85, 170];
@@ -149,28 +140,6 @@ public static class StructureBuilder
         }
     }
 
-    private static void AddDoor(Random rng, MapBuilder map, FineLayout layout, WallClearanceTable clearance, IReadOnlyList<PointF> sites, KnownObject door, float x, float y, float z, bool slash, bool locked)
-    {
-        Angle dir = (byte)(door == KnownObject.DoubleDoor ? slash ? 0 : 64 : slash ? 0 : 128);
-        map.Add(door, x, y, z, dir);
-        var keypad = Keypads[door][dir];
-        bool working = door is KnownObject.SmallDoor or KnownObject.DoubleDoor;
-        if (working || rng.NextSingle() < BrokenKeypadShares[door])
-        {
-            map.Add(working ? locked ? KnownObject.KeypadOff : KnownObject.KeypadOn : KnownObject.BrokenKeypad, x + keypad.Offset.X, y + keypad.Offset.Y, keypad.Z, keypad.Direction);
-        }
-
-        var fixture = DoorFixtures[door is KnownObject.DoubleDoor or KnownObject.DoubleDoorFrame ? KnownObject.DoubleDoorWall : KnownObject.SmallDoorWall];
-        var spot = fixture.Spots[slash ? 0 : 128];
-        var fixturePoint = new PointF(x + spot.Offset.X, y + spot.Offset.Y);
-        if (rng.NextSingle() < fixture.Share && layout.Cells.ContainsKey(layout.Lattice.GetCell(x + spot.Offset.X, y + spot.Offset.Y))
-            && clearance.KeepsDrop(fixture.Id, layout.Lattice, layout.Edges, x + spot.Offset.X, y + spot.Offset.Y)
-            && !sites.Any(site => LevelOccupancy.IsInFrontOfSite(site, fixturePoint)))
-        {
-            map.Add(fixture.Id, x + spot.Offset.X, y + spot.Offset.Y, spot.Z, spot.Direction);
-        }
-    }
-
     /// <summary>
     /// Builds the basement floors, walls, monster holes, doors with their keypads and posts of the visible edges, then the walls that close the closets off from the void.
     /// </summary>
@@ -195,6 +164,8 @@ public static class StructureBuilder
         var floor = GetCellsWithin(layout.Cells.Keys, BasementFloorReach).Keys.OrderBy(c => c.U).ThenBy(c => c.V);
         AddTiles(rng, map, KnownObject.BasementFloor, 0, floor.Select(layout.Lattice.GetCenter));
 
+        bool canHang(PointF point, KnownObject id) => layout.Cells.ContainsKey(layout.Lattice.GetCell(point.X, point.Y)) && clearance.KeepsDrop(id, layout.Lattice, layout.Edges, point.X, point.Y)
+            && !holeSites.Any(site => LevelOccupancy.IsInFrontOfSite(site, point));
         var spawnWalls = new Dictionary<EdgeKey, int>();
         var skip = layout.FakeDoors
             .Where(p => p.Value)
@@ -205,69 +176,10 @@ public static class StructureBuilder
         {
             ((float x, float y), bool slash) = GetBasementPosition(layout.Lattice, piece);
             map.Add(isDouble ? KnownObject.DoubleDoorWall : KnownObject.SmallDoorWall, x, y, 0, slash ? Angle.North : Angle.South);
-            AddDoor(rng, map, layout, clearance, holeSites, isDouble ? KnownObject.DoubleDoorFrame : KnownObject.SmallDoorFrame, x, y, isDouble ? RaisedDoubleDoorZ : RaisedSmallDoorZ, slash, locked);
+            AddDoor(rng, map, canHang, DoorSet.Lab, isDouble ? KnownObject.DoubleDoorFrame : KnownObject.SmallDoorFrame, x, y, isDouble ? RaisedDoubleDoorZ : RaisedSmallDoorZ, slash, locked);
         }
 
-        foreach (var (edge, kind) in edges)
-        {
-            ((float x, float y), bool slash) = GetBasementPosition(layout.Lattice, edge);
-            if (kind is EdgeKind.DoubleDoorEnd or EdgeKind.Doorway || skip.Contains(edge))
-            {
-                continue;
-            }
-
-            switch (kind)
-            {
-                case EdgeKind.DoubleDoor:
-                    map.Add(KnownObject.DoubleDoorWall, x, y, 0, slash ? Angle.North : Angle.South);
-                    AddDoor(rng, map, layout, clearance, holeSites, KnownObject.DoubleDoor, x, y, 0, slash, locked);
-                    break;
-                case EdgeKind.Door:
-                    map.Add(KnownObject.SmallDoorWall, x, y, 0, slash ? Angle.North : Angle.South);
-                    AddDoor(rng, map, layout, clearance, holeSites, KnownObject.SmallDoor, x, y, 0, slash, locked);
-                    break;
-                case EdgeKind.SecretWall:
-                    map.Add(KnownObject.BreakableWall, x, y, 0, slash ? Angle.North : Angle.South);
-                    ShadeCloset(rng, map, layout.Lattice, edge, closets);
-                    break;
-                case EdgeKind.SpawnWall:
-                    spawnWalls[edge] = slash ? map.Add(KnownObject.SpawnWallSlash, x, y) : map.Add(KnownObject.SpawnWallBack, x, y, 0, 64);
-                    ShadeCloset(rng, map, layout.Lattice, edge, closets);
-                    break;
-                case EdgeKind.ShutDoor:
-                    map.Add(KnownObject.SmallDoorWall, x, y, 0, slash ? Angle.North : Angle.South);
-                    AddDoor(rng, map, layout, clearance, holeSites, KnownObject.SmallDoorFrame, x, y, 0, slash, locked);
-                    break;
-                default:
-                    if (layout.FakeDoors.TryGetValue(edge, out bool isDouble))
-                    {
-                        map.Add(isDouble ? KnownObject.DoubleDoorWall : KnownObject.SmallDoorWall, x, y, 0, slash ? Angle.North : Angle.South);
-                        int z = rng.NextSingle() < StuckDoorChance ? -rng.NextInclusive(StuckDoorZ) : 0;
-                        AddDoor(rng, map, layout, clearance, holeSites, isDouble ? KnownObject.DoubleDoorFrame : KnownObject.SmallDoorFrame, x, y, z, slash, locked);
-                    }
-                    else if (holes.Contains(edge))
-                    {
-                        map.Add(rng.NextSingle() < BigHoleShare ? KnownObject.BigMonsterHole : KnownObject.SmallMonsterHole, x, y, 0, slash ? Angle.North : Angle.South);
-                        for (int piece = rng.NextSingle() < HoleRubbleShare ? rng.NextInclusive(HoleRubble) : 0; piece > 0; piece--)
-                        {
-                            map.Add(KnownObject.RockDebris, x + (rng.NextSingle() * 2 - 1) * RubbleSpread, y + (rng.NextSingle() * 2 - 1) * RubbleSpread, RubbleZ, rng.NextAngle(),
-                                unique: false);
-                        }
-                    }
-                    else
-                    {
-                        map.Add(slash ? KnownObject.BasementWallSlash : KnownObject.BasementWallBack, x, y, 0, BasementWallDirs[rng.Next(BasementWallDirs.Length)]);
-                    }
-
-                    break;
-            }
-        }
-
-        foreach ((int a, int b) in FindPosts(edges))
-        {
-            (float x, float y) = layout.Lattice.ToWorld(a + 0.25f, b + 0.25f);
-            map.Add(KnownObject.BasementBeam, x, y, 0, BeamDirs[rng.Next(BeamDirs.Length)]);
-        }
+        LayWalls(rng, map, layout.Lattice, edges, BasementFinish, layout.FakeDoors, skip, canHang, locked, holes, closets, spawnWalls, 0);
 
         foreach (var edge in closetEdges.Where(p => p.Value == EdgeKind.Wall).Select(p => p.Key))
         {
@@ -386,6 +298,204 @@ public static class StructureBuilder
         }
     }
 
+    /// <summary>
+    /// Returns the map position of a basement wall piece on an edge and whether it runs along '/'.
+    /// </summary>
+    /// <param name="l">The lattice of the cells.</param>
+    /// <param name="k">The edge.</param>
+    /// <returns>The map position and whether the piece runs along '/'.</returns>
+    public static (PointF Position, bool Slash) GetBasementPosition(Lattice l, EdgeKey k) =>
+        k.Axis == 'v' ? (l.ToWorld(k.A + 0.25f, k.B + 0.25f), true) : (l.ToWorld(k.A - 0.25f, k.B + 0.75f), false);
+
+    /// <summary>
+    /// Returns the cells of the closed alcove behind a monster hole, which is three cells along its wall and two deep, grown by a margin on its sides and back.
+    /// </summary>
+    /// <param name="hole">The edge of the monster hole.</param>
+    /// <param name="margin">The number of cells to grow the alcove by on its sides and back.</param>
+    /// <returns>The cells of the alcove.</returns>
+    public static Cell[] GetHoleAlcove(EdgeKey hole, int margin = 0)
+    {
+        var outside = hole.Axis == 'v' ? hole.Cells.First : hole.Cells.Second;
+        var (along, away) = hole.Axis == 'v' ? (new Cell(1, 0), new Cell(0, -1)) : (new Cell(0, 1), new Cell(1, 0));
+        return Enumerable.Range(-1 - margin, 3 + 2 * margin)
+            .SelectMany(offset => Enumerable.Range(0, 2 + margin).Select(depth => outside + along * offset + away * depth))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Returns the edges that wall a monster hole's alcove off from the void, without the room's own wall.
+    /// </summary>
+    /// <param name="hole">The edge of the monster hole.</param>
+    /// <returns>The edges of the alcove walls.</returns>
+    public static IEnumerable<EdgeKey> GetHoleAlcoveWalls(EdgeKey hole)
+    {
+        var alcove = GetHoleAlcove(hole).ToHashSet();
+        var front = new[] { GetPreviousEdge(hole), hole, hole.Axis == 'v' ? new EdgeKey('v', hole.A + 1, hole.B) : new EdgeKey('u', hole.A, hole.B + 1) };
+        foreach (var cell in alcove)
+        {
+            foreach (var (neighbor, edge) in EdgeKey.GetNeighbors(cell))
+            {
+                if (!alcove.Contains(neighbor) && !front.Contains(edge))
+                {
+                    yield return edge;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the edge before an edge along its own direction.
+    /// </summary>
+    /// <param name="k">The edge.</param>
+    /// <returns>The previous edge.</returns>
+    public static EdgeKey GetPreviousEdge(EdgeKey k) => k.Axis == 'v' ? new EdgeKey('v', k.A - 1, k.B) : new EdgeKey('u', k.A, k.B - 1);
+
+    /// <summary>
+    /// Adds roof tiles over the cells that are not shown, out to a margin around the layout.
+    /// </summary>
+    /// <param name="rng">The random source.</param>
+    /// <param name="wallSet">The wall set.</param>
+    /// <param name="layout">The fine layout.</param>
+    /// <param name="shown">The cells that are shown.</param>
+    /// <param name="map">The map builder.</param>
+    public static void BuildRoof(Random rng, WallSet wallSet, FineLayout layout, IReadOnlySet<Cell> shown, MapBuilder map)
+    {
+        int z = wallSet == WallSet.Basement ? BasementRoofZ : ConcreteRoofZ;
+        var lattice = layout.Lattice;
+        var centers = layout.Cells.Keys.Select(lattice.GetCenter).ToArray();
+        var area = RectangleF.FromLTRB(centers.Min(center => center.X) - RoofMargin, centers.Min(center => center.Y) - RoofMargin,
+            centers.Max(center => center.X) + RoofMargin, centers.Max(center => center.Y) + RoofMargin + z);
+        
+        var corners = new[] { lattice.GetCell(area.Left, area.Top), lattice.GetCell(area.Right, area.Top), lattice.GetCell(area.Left, area.Bottom), lattice.GetCell(area.Right, area.Bottom) };
+        var hidden = Enumerable.Range(corners.Min(corner => corner.U), corners.Max(corner => corner.U) - corners.Min(corner => corner.U) + 1)
+            .SelectMany(u => Enumerable.Range(corners.Min(corner => corner.V), corners.Max(corner => corner.V) - corners.Min(corner => corner.V) + 1).Select(v => new Cell(u, v)))
+            .Where(cell => !shown.Contains(cell) && area.Contains(lattice.GetCenter(cell)))
+            .ToArray();
+        
+        if (wallSet == WallSet.Basement)
+        {
+            AddTiles(rng, map, KnownObject.Earth, z, hidden.Select(cell => lattice.GetCenter(cell) + BasementRoofShift));
+            return;
+        }
+
+        var steps = GetCellsWithin(shown, ConcreteEdgingSteps);
+        var edging = hidden.Where(steps.ContainsKey).SelectMany(cell => ConcreteCellFill.Select(offset => lattice.GetCenter(cell) + offset));
+        int left = (int)MathF.Floor(area.Left / Lattice.BasementStep.X);
+        int right = (int)MathF.Ceiling(area.Right / Lattice.BasementStep.X);
+        int top = (int)MathF.Floor(area.Top / Lattice.BasementStep.Y);
+        int bottom = (int)MathF.Ceiling(area.Bottom / Lattice.BasementStep.Y);
+        var far = Enumerable.Range(left, right - left + 1)
+            .SelectMany(column => Enumerable.Range(top, bottom - top + 1).Where(row => ((column + row) & 1) == 1).Select(row => new PointF(Lattice.BasementStep.X * column, Lattice.BasementStep.Y * row)))
+            .Where(spot => !steps.TryGetValue(lattice.GetCell(spot), out int step) || step == ConcreteEdgingSteps);
+        
+        AddTiles(rng, map, KnownObject.Earth, z, edging.Concat(far));
+    }
+
+    private protected static void LayPosts(Random rng, MapBuilder map, Lattice lattice, WallFinish finish, IEnumerable<Point> posts, float z)
+    {
+        foreach ((int a, int b) in posts)
+        {
+            (float x, float y) = lattice.ToWorld(a + 0.25f, b + 0.25f);
+            map.Add(finish.Beam, x, y, z, BeamDirs[rng.Next(BeamDirs.Length)]);
+        }
+    }
+
+    private protected static void LayWalls(Random rng, MapBuilder map, Lattice lattice, IReadOnlyDictionary<EdgeKey, EdgeKind> edges, WallFinish finish,
+        IReadOnlyDictionary<EdgeKey, bool> fakeDoors, IReadOnlySet<EdgeKey> skip, Func<PointF, KnownObject, bool> canHang, bool locked, IReadOnlySet<EdgeKey> holes,
+        IReadOnlySet<Cell> closets, Dictionary<EdgeKey, int> spawnWalls, float z)
+    {
+        foreach (var (edge, kind) in edges)
+        {
+            ((float x, float y), bool slash) = GetBasementPosition(lattice, edge);
+            if (kind is EdgeKind.DoubleDoorEnd or EdgeKind.Doorway || skip.Contains(edge))
+            {
+                continue;
+            }
+
+            switch (kind)
+            {
+                case EdgeKind.DoubleDoor:
+                    map.Add(finish.DoubleDoorWall, x, y, z, slash ? Angle.North : Angle.South);
+                    AddDoor(rng, map, canHang, finish.Doors ?? DoorSet.Lab, KnownObject.DoubleDoor, x, y, z, slash, locked);
+                    break;
+                case EdgeKind.Door:
+                    map.Add(finish.SmallDoorWall, x, y, z, slash ? Angle.North : Angle.South);
+                    AddDoor(rng, map, canHang, finish.Doors ?? DoorSet.Lab, KnownObject.SmallDoor, x, y, z, slash, locked);
+                    break;
+                case EdgeKind.SecretWall:
+                    map.Add(finish.Breakable, x, y, z, slash ? Angle.North : Angle.South);
+                    ShadeCloset(rng, map, lattice, edge, closets);
+                    break;
+                case EdgeKind.SpawnWall:
+                    spawnWalls[edge] = slash ? map.Add(KnownObject.SpawnWallSlash, x, y, z) : map.Add(KnownObject.SpawnWallBack, x, y, z, 64);
+                    ShadeCloset(rng, map, lattice, edge, closets);
+                    break;
+                case EdgeKind.ShutDoor:
+                    map.Add(finish.SmallDoorWall, x, y, z, slash ? Angle.North : Angle.South);
+                    AddDoor(rng, map, canHang, finish.Doors ?? DoorSet.Lab, KnownObject.SmallDoorFrame, x, y, z, slash, locked);
+                    break;
+                default:
+                    if (fakeDoors.ContainsKey(edge) && finish.DoorLeaf is not null)
+                    {
+                        map.Add(finish.SmallDoorWall, x, y, z, slash ? Angle.North : Angle.East);
+                        (float leafX, float leafY) = slash ? lattice.ToWorld(edge.A + 0.25f, edge.B + 0.32f) : lattice.ToWorld(edge.A - 0.32f, edge.B + 0.72f);
+                        map.Add(finish.DoorLeaf.Value, leafX, leafY, z, slash ? Angle.East : Angle.North);
+                    }
+                    else if (fakeDoors.TryGetValue(edge, out bool isDouble))
+                    {
+                        map.Add(isDouble ? finish.DoubleDoorWall : finish.SmallDoorWall, x, y, z, slash ? Angle.North : Angle.South);
+                        float lift = rng.NextSingle() < StuckDoorChance ? -rng.NextInclusive(StuckDoorZ) : 0;
+                        AddDoor(rng, map, canHang, finish.Doors ?? DoorSet.Lab, isDouble ? KnownObject.DoubleDoorFrame : KnownObject.SmallDoorFrame, x, y, z + lift, slash, locked);
+                    }
+                    else if (holes.Contains(edge))
+                    {
+                        map.Add(rng.NextSingle() < BigHoleShare ? KnownObject.BigMonsterHole : KnownObject.SmallMonsterHole, x, y, z, slash ? Angle.North : Angle.South);
+                        for (int piece = rng.NextSingle() < HoleRubbleShare ? rng.NextInclusive(HoleRubble) : 0; piece > 0; piece--)
+                        {
+                            map.Add(KnownObject.RockDebris, x + (rng.NextSingle() * 2 - 1) * RubbleSpread, y + (rng.NextSingle() * 2 - 1) * RubbleSpread, RubbleZ, rng.NextAngle(),
+                                unique: false);
+                        }
+                    }
+                    else
+                    {
+                        map.Add(slash ? finish.SlashWall : finish.BackWall, x, y, z, BasementWallDirs[rng.Next(BasementWallDirs.Length)]);
+                    }
+
+                    break;
+            }
+        }
+
+        LayPosts(rng, map, lattice, finish, FindPosts(edges), z);
+    }
+
+    private protected static void AddTiles(Random rng, MapBuilder map, KnownObject id, float z, IEnumerable<PointF> spots)
+    {
+        foreach (var spot in spots)
+        {
+            map.Add(id, spot.X, spot.Y, z, rng.NextAngle(), unique: false);
+        }
+    }
+
+    private static void AddDoor(Random rng, MapBuilder map, Func<PointF, KnownObject, bool> canHang, DoorSet doors, KnownObject door, float x, float y, float z, bool slash, bool locked)
+    {
+        Angle dir = slash ? Angle.North : door == KnownObject.DoubleDoor ? Angle.East : door is KnownObject.SmallDoorFrame or KnownObject.DoubleDoorFrame ? doors.BackFrame : Angle.South;
+        map.Add(door, x, y, z, dir);
+        var keypad = doors.Keypads[door][dir];
+        bool working = door is KnownObject.SmallDoor or KnownObject.DoubleDoor;
+        if (working || rng.NextSingle() < BrokenKeypadShares[door])
+        {
+            map.Add(working ? locked ? KnownObject.KeypadOff : KnownObject.KeypadOn : KnownObject.BrokenKeypad, x + keypad.Offset.X, y + keypad.Offset.Y, keypad.Z, keypad.Direction);
+        }
+
+        var fixture = DoorFixtures[door is KnownObject.DoubleDoor or KnownObject.DoubleDoorFrame ? KnownObject.DoubleDoorWall : KnownObject.SmallDoorWall];
+        var spot = fixture.Spots[slash ? 0 : 128];
+        var fixturePoint = new PointF(x + spot.Offset.X, y + spot.Offset.Y);
+        if (rng.NextSingle() < fixture.Share && canHang(fixturePoint, fixture.Id))
+        {
+            map.Add(fixture.Id, x + spot.Offset.X, y + spot.Offset.Y, spot.Z, spot.Direction);
+        }
+    }
+
     // Frame most arches one wall piece wide with walls on both sides
     private static void AddFrame(Random rng, MapBuilder map, HashSet<EdgeKey> arches, char axis, int a, int b, float x, float y, Angle dir)
     {
@@ -462,15 +572,6 @@ public static class StructureBuilder
     private static PointF GetEdgeCenter(Lattice lattice, EdgeKey edge) =>
         edge.Axis == 'v' ? lattice.ToWorld(edge.A + 0.5f, edge.B) : lattice.ToWorld(edge.A, edge.B + 0.5f);
 
-    /// <summary>
-    /// Returns the map position of a basement wall piece on an edge and whether it runs along '/'.
-    /// </summary>
-    /// <param name="l">The lattice of the cells.</param>
-    /// <param name="k">The edge.</param>
-    /// <returns>The map position and whether the piece runs along '/'.</returns>
-    public static (PointF Position, bool Slash) GetBasementPosition(Lattice l, EdgeKey k) =>
-        k.Axis == 'v' ? (l.ToWorld(k.A + 0.25f, k.B + 0.25f), true) : (l.ToWorld(k.A - 0.25f, k.B + 0.75f), false);
-
     private static void ShadeCloset(Random rng, MapBuilder map, Lattice lattice, EdgeKey edge, IReadOnlySet<Cell> closets)
     {
         float side = closets.Contains(edge.Cells.First) ? -1 : 1;
@@ -481,49 +582,6 @@ public static class StructureBuilder
             map.Add(KnownObject.EmbeddedShadow, x, y, unique: false);
         }
     }
-
-    /// <summary>
-    /// Returns the cells of the closed alcove behind a monster hole, which is three cells along its wall and two deep, grown by a margin on its sides and back.
-    /// </summary>
-    /// <param name="hole">The edge of the monster hole.</param>
-    /// <param name="margin">The number of cells to grow the alcove by on its sides and back.</param>
-    /// <returns>The cells of the alcove.</returns>
-    public static Cell[] GetHoleAlcove(EdgeKey hole, int margin = 0)
-    {
-        var outside = hole.Axis == 'v' ? hole.Cells.First : hole.Cells.Second;
-        var (along, away) = hole.Axis == 'v' ? (new Cell(1, 0), new Cell(0, -1)) : (new Cell(0, 1), new Cell(1, 0));
-        return Enumerable.Range(-1 - margin, 3 + 2 * margin)
-            .SelectMany(offset => Enumerable.Range(0, 2 + margin).Select(depth => outside + along * offset + away * depth))
-            .ToArray();
-    }
-
-    /// <summary>
-    /// Returns the edges that wall a monster hole's alcove off from the void, without the room's own wall.
-    /// </summary>
-    /// <param name="hole">The edge of the monster hole.</param>
-    /// <returns>The edges of the alcove walls.</returns>
-    public static IEnumerable<EdgeKey> GetHoleAlcoveWalls(EdgeKey hole)
-    {
-        var alcove = GetHoleAlcove(hole).ToHashSet();
-        var front = new[] { GetPreviousEdge(hole), hole, hole.Axis == 'v' ? new EdgeKey('v', hole.A + 1, hole.B) : new EdgeKey('u', hole.A, hole.B + 1) };
-        foreach (var cell in alcove)
-        {
-            foreach (var (neighbor, edge) in EdgeKey.GetNeighbors(cell))
-            {
-                if (!alcove.Contains(neighbor) && !front.Contains(edge))
-                {
-                    yield return edge;
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Returns the edge before an edge along its own direction.
-    /// </summary>
-    /// <param name="k">The edge.</param>
-    /// <returns>The previous edge.</returns>
-    public static EdgeKey GetPreviousEdge(EdgeKey k) => k.Axis == 'v' ? new EdgeKey('v', k.A - 1, k.B) : new EdgeKey('u', k.A, k.B - 1);
 
     private static bool IsEven(int value) => (value & 1) == 0;
 
@@ -576,47 +634,6 @@ public static class StructureBuilder
         return posts.ToArray();
     }
 
-    /// <summary>
-    /// Adds roof tiles over the cells that are not shown, out to a margin around the layout.
-    /// </summary>
-    /// <param name="rng">The random source.</param>
-    /// <param name="wallSet">The wall set.</param>
-    /// <param name="layout">The fine layout.</param>
-    /// <param name="shown">The cells that are shown.</param>
-    /// <param name="map">The map builder.</param>
-    public static void BuildRoof(Random rng, WallSet wallSet, FineLayout layout, IReadOnlySet<Cell> shown, MapBuilder map)
-    {
-        int z = wallSet == WallSet.Basement ? BasementRoofZ : ConcreteRoofZ;
-        var lattice = layout.Lattice;
-        var centers = layout.Cells.Keys.Select(lattice.GetCenter).ToArray();
-        var area = RectangleF.FromLTRB(centers.Min(center => center.X) - RoofMargin, centers.Min(center => center.Y) - RoofMargin,
-            centers.Max(center => center.X) + RoofMargin, centers.Max(center => center.Y) + RoofMargin + z);
-        
-        var corners = new[] { lattice.GetCell(area.Left, area.Top), lattice.GetCell(area.Right, area.Top), lattice.GetCell(area.Left, area.Bottom), lattice.GetCell(area.Right, area.Bottom) };
-        var hidden = Enumerable.Range(corners.Min(corner => corner.U), corners.Max(corner => corner.U) - corners.Min(corner => corner.U) + 1)
-            .SelectMany(u => Enumerable.Range(corners.Min(corner => corner.V), corners.Max(corner => corner.V) - corners.Min(corner => corner.V) + 1).Select(v => new Cell(u, v)))
-            .Where(cell => !shown.Contains(cell) && area.Contains(lattice.GetCenter(cell)))
-            .ToArray();
-        
-        if (wallSet == WallSet.Basement)
-        {
-            AddTiles(rng, map, KnownObject.Earth, z, hidden.Select(cell => lattice.GetCenter(cell) + BasementRoofShift));
-            return;
-        }
-
-        var steps = GetCellsWithin(shown, ConcreteEdgingSteps);
-        var edging = hidden.Where(steps.ContainsKey).SelectMany(cell => ConcreteCellFill.Select(offset => lattice.GetCenter(cell) + offset));
-        int left = (int)MathF.Floor(area.Left / Lattice.BasementStep.X);
-        int right = (int)MathF.Ceiling(area.Right / Lattice.BasementStep.X);
-        int top = (int)MathF.Floor(area.Top / Lattice.BasementStep.Y);
-        int bottom = (int)MathF.Ceiling(area.Bottom / Lattice.BasementStep.Y);
-        var far = Enumerable.Range(left, right - left + 1)
-            .SelectMany(column => Enumerable.Range(top, bottom - top + 1).Where(row => ((column + row) & 1) == 1).Select(row => new PointF(Lattice.BasementStep.X * column, Lattice.BasementStep.Y * row)))
-            .Where(spot => !steps.TryGetValue(lattice.GetCell(spot), out int step) || step == ConcreteEdgingSteps);
-        
-        AddTiles(rng, map, KnownObject.Earth, z, edging.Concat(far));
-    }
-
     private static Dictionary<Cell, int> GetCellsWithin(IEnumerable<Cell> cells, int reach)
     {
         var steps = cells.ToDictionary(cell => cell, _ => 0);
@@ -641,16 +658,4 @@ public static class StructureBuilder
 
         return steps;
     }
-
-    private static void AddTiles(Random rng, MapBuilder map, KnownObject id, int z, IEnumerable<PointF> spots)
-    {
-        foreach (var spot in spots)
-        {
-            map.Add(id, spot.X, spot.Y, z, rng.NextAngle(), unique: false);
-        }
-    }
 }
-
-internal readonly record struct WallSpot(PointF Offset, float Z, Angle Direction);
-
-internal sealed record DoorFixture(KnownObject Id, float Share, Dictionary<int, WallSpot> Spots);

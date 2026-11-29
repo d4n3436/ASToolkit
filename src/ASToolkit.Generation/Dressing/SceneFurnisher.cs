@@ -266,7 +266,7 @@ internal sealed class SceneFurnisher
 
     private int DrawModules(Arrangement arrangement)
     {
-        var weights = arrangement.Family is null ? null : _grammar.Families.GetValueOrDefault(arrangement.Family.Value)?.RunWeights;
+        float[]? weights = arrangement.Family is null ? null : _grammar.Families.GetValueOrDefault(arrangement.Family.Value)?.RunWeights;
         return weights is not null && arrangement.Kind is ArrangementKind.Far or ArrangementKind.Near
             ? 1 + _rng.NextWeighted(weights)
             : _rng.Next(arrangement.Modules[0], arrangement.Modules[1] + 1);
@@ -554,7 +554,7 @@ internal sealed class SceneFurnisher
 
     private Cell[] GetOpenCells()
     {
-        var steps = _program.OpenSteps;
+        float[]? steps = _program.OpenSteps;
         if (steps is null)
         {
             return _room.Interior;

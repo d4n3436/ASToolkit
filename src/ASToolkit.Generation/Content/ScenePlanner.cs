@@ -106,7 +106,7 @@ internal sealed class ScenePlanner
         {
             var cells = _layout.GetRegionCells(room.Id).ToHashSet();
             var walls = visibleEdges.Keys
-                .Where(edge => IsHoleWall(edge) && IsHoleWall(StructureBuilder.GetPreviousEdge(edge)) && IsHoleWall(edge.Axis == 'v' ? new EdgeKey('v', edge.A + 1, edge.B) : new EdgeKey('u', edge.A, edge.B + 1)))
+                .Where(edge => IsHoleWall(edge) && IsHoleWall(LevelBuilder.GetPreviousEdge(edge)) && IsHoleWall(edge.Axis == 'v' ? new EdgeKey('v', edge.A + 1, edge.B) : new EdgeKey('u', edge.A, edge.B + 1)))
                 .Where(edge => plan.Holes.Keys.All(other => other.Axis != edge.Axis || Math.Abs(other.A - edge.A) + Math.Abs(other.B - edge.B) > HoleGap)
                                && KeepsDrop(GetHoleSite(edge))
                                && !doorways.Any(doorway => LevelOccupancy.IsInDoorFront(doorway, GetHoleSite(edge), siteHalf))
@@ -120,8 +120,8 @@ internal sealed class ScenePlanner
 
             bool HasRoomForAlcove(EdgeKey edge)
             {
-                var taken = plan.Holes.Keys.SelectMany(StructureBuilder.GetHoleAlcove).ToHashSet();
-                return StructureBuilder.GetHoleAlcove(edge, 1).All(cell => !_layout.Cells.ContainsKey(cell) && !taken.Contains(cell));
+                var taken = plan.Holes.Keys.SelectMany(LevelBuilder.GetHoleAlcove).ToHashSet();
+                return LevelBuilder.GetHoleAlcove(edge, 1).All(cell => !_layout.Cells.ContainsKey(cell) && !taken.Contains(cell));
             }
 
             bool IsHoleWall(EdgeKey edge)
@@ -242,7 +242,7 @@ internal sealed class ScenePlanner
         int left = sites.Holes.Count;
         foreach (var (edge, room) in sites.Holes)
         {
-            ((float hx, float hy), bool slash) = StructureBuilder.GetBasementPosition(_layout.Lattice, edge);
+            ((float hx, float hy), bool slash) = LevelBuilder.GetBasementPosition(_layout.Lattice, edge);
             int side = slash ? 1 : -1;
             var hole = GetHoleSite(edge);
             map.Add(KnownObject.DynamiteSite, hole.X, hole.Y, unique: false);
@@ -301,7 +301,7 @@ internal sealed class ScenePlanner
 
     private PointF GetHoleSite(EdgeKey edge)
     {
-        ((float x, float y), bool slash) = StructureBuilder.GetBasementPosition(_layout.Lattice, edge);
+        ((float x, float y), bool slash) = LevelBuilder.GetBasementPosition(_layout.Lattice, edge);
         return new PointF(x + _grammar.Site.X * (slash ? 1 : -1), y + _grammar.Site.Y);
     }
 

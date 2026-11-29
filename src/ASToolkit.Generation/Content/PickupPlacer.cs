@@ -253,7 +253,7 @@ internal sealed class PickupPlacer
             }
         }
 
-        var byWeight = Enumerable.Range(0, rooms.Length).OrderByDescending(index => weights[index]).ToArray();
+        int[] byWeight = Enumerable.Range(0, rooms.Length).OrderByDescending(index => weights[index]).ToArray();
         return byWeight.Any(index => PlacePile(rooms[index], heap, spot, scale)) || byWeight.Any(index => PlacePile(rooms[index], heap, null, scale));
     }
 

@@ -66,7 +66,7 @@ internal sealed class EncounterPlacer
         _waved = fights.Where(fight => fight.Wave > 0).Select(fight => fight.Region).ToHashSet();
         foreach (var fight in fights.Where(fight => fight.Trigger is null || !Release(fight)))
         {
-            var rooms = GetSpawnRooms(fight);
+            int[] rooms = GetSpawnRooms(fight);
             foreach (var group in fight.Groups)
             {
                 Stand(group, rooms);

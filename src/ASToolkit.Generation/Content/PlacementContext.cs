@@ -204,7 +204,7 @@ public sealed class PlacementContext
     {
         (float x, float y) = point;
         var previous = Layout.Lattice.GetCell(x, y);
-        for (float d = 0; d <= StructureBuilder.BasementRoofZ; d += SightStep)
+        for (float d = 0; d <= LevelBuilder.BasementRoofZ; d += SightStep)
         {
             var cell = Layout.Lattice.GetCell(x, y + d);
             if (!Layout.Cells.TryGetValue(cell, out int region) || Plan.Regions[region].Kind is RegionKind.SecretCloset or RegionKind.SpawnCloset

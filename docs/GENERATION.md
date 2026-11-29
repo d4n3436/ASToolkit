@@ -40,7 +40,7 @@ Each generated level is one level of a campaign drawn from the style's campaign 
  |  1  budget                          BudgetPlanner                          |
  |  2  building, doors, layout plan    BuildingBuilder, DoorStage, PlanWriter |
  |     fights                          FightPlanner                           |
- |  3  cells, walls, floors, roof      FineLayout, StructureBuilder           |
+ |  3  cells, walls, floors, roof      FineLayout, LevelBuilder               |
  |  4  breaker spot                    ContentPlacer.ChooseBreakerSpot        |
  |  5  furniture, set pieces and gore  SceneFurnisher                         |
  |  6  player start, content, script   PlacementContext, ContentPlacer        |
@@ -263,7 +263,7 @@ The doors of every building keep every room reachable and every gate lock seen b
 
 Every other border of a region is a `Wall`.
 
-- **Placement.** `StructureBuilder.PlaceLattice` keeps every cell 500 px into the map, on the basement floor tiles' parity. `AddFakeDoors` turns 2 to 5 far walls of hall stations into doors that lead nowhere.
+- **Placement.** `LevelBuilder.PlaceLattice` keeps every cell 500 px into the map, on the basement floor tiles' parity. `AddFakeDoors` turns 2 to 5 far walls of hall stations into doors that lead nowhere.
 - **Basement.** `BuildBasement` places floor 500, doors 605 to 608, breakable walls 609, spawn walls 618 and 619, doorway frames 611 and 617, walls 601 and 602 and beams 604. Closets get sunk outer walls. Basement site walls become monster holes (616 or 612). Working doors get keypads, off on locked-door levels; jammed frames mostly get broken ones.
 - **Concrete.** `BuildConcrete` places walls 650 and 651, frames 653, posts 652 and floor 503; `BuildFence` places fence emitters and fences on fence links.
 - **Roof.** `BuildRoof` covers every cell not shown with tile 501.
@@ -278,7 +278,7 @@ Every other border of a region is a `Wall`.
 
 Every piece goes through the level's occupancy ([Keeping the way clear](#keeping-the-way-clear)).
 
-1. `StructureBuilder` hangs an electric panel beside some small doors and wall objects beside some double doors, scatters shadows over the closet side of breakable and spawn walls and piles rubble at some monster holes.
+1. `LevelBuilder` hangs an electric panel beside some small doors and wall objects beside some double doors, scatters shadows over the closet side of breakable and spawn walls and piles rubble at some monster holes.
 2. `SceneFurnisher.Furnish` furnishes each room from the furniture grammar, a set of C# tables. For each room type they hold its arrangements with their shares, the counts per area and the modules per run, the type's signature family and whether its far walls stay covered. For the families they hold the pieces, wall distances and steps, each piece's companions by room type and direction, and how close two families stand. Rooms that hold a set piece are furnished first, and each room is furnished in this order:
    - Set pieces stand first with their whole module ([Set pieces](#set-pieces)).
    - The signature follows with its full module (a desk with its computer and chair, a lab bench with its labware).

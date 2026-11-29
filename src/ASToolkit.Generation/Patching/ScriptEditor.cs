@@ -1,4 +1,3 @@
-using System.Text;
 using ASToolkit.Formats;
 
 namespace ASToolkit.Generation.Patching;
