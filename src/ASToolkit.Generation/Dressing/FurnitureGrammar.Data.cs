@@ -1,6 +1,5 @@
 using ASToolkit.Formats;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
 using static ASToolkit.Formats.KnownObject;
 using A = ASToolkit.Generation.Dressing.ArrangementKind;
 using F = ASToolkit.Analysis.Levels.PieceFamily;
@@ -378,48 +377,39 @@ internal sealed partial record FurnitureGrammar
         [F.Plant] = new(
             [Plant],
             new() { [Plant] = 30 },
-            new() { [Plant] = 30 },
-            0, 0, 0.69f, 1.5f, 3.95f, 2, 1.4f, [0.91f, 1, 0.96f, 1, 0.82f], 0.56f, 0.92f, 80, 80),
+            0, 0, 0.69f, 1.5f, 3.95f, 2, 1.4f, [0.91f, 1, 0.96f, 1, 0.82f], 0.56f, 0.92f, 80),
         [F.Cabinet] = new(
             [Cabinet],
-            new() { [Cabinet] = 102 },
             new() { [Cabinet] = 57 },
-            0, 0, 0.64f, 0.89f, 1.53f, 0.5f, 0.35f, [1, 1, 0.95f, 0.99f, 0.78f], 0.5f, 0.27f, 48, 48),
+            0, 0, 0.64f, 0.89f, 1.53f, 0.5f, 0.35f, [1, 1, 0.95f, 0.99f, 0.78f], 0.5f, 0.27f, 48),
         [F.Table] = new(
             [Table],
-            new() { [Table] = 94 },
             new() { [Table] = 48 },
-            0, 0, 0.77f, 1.66f, 2.11f, 0.5f, 0.67f, [0.86f, 0.72f, 0.28f, 0.37f, 0.17f], 0.62f, 0.77f, 48, 48),
+            0, 0, 0.77f, 1.66f, 2.11f, 0.5f, 0.67f, [0.86f, 0.72f, 0.28f, 0.37f, 0.17f], 0.62f, 0.77f, 48),
         [F.Container] = new(
             [Container2Alt, Container, Container2],
-            new() { [Container2Alt] = 52, [Container] = 21, [Container2] = 12 },
             new() { [Container2Alt] = 19, [Container] = 11, [Container2] = 2 },
-            0.45f, 0.33f, 0.82f, 1.72f, 1.8f, 0.5f, 1.23f, [0.91f, 0.9f, 0.72f, 0.75f, 0.52f], 0.83f, 0.59f, 64, 64),
+            0.45f, 0.33f, 0.82f, 1.72f, 1.8f, 0.5f, 1.23f, [0.91f, 0.9f, 0.72f, 0.75f, 0.52f], 0.83f, 0.59f, 64),
         [F.Crate] = new(
             [Crate],
-            new() { [Crate] = 93 },
             new() { [Crate] = 37 },
-            0, 0, 0.73f, 1.16f, 1.31f, 0.5f, 0.49f, [0.81f, 0.61f, 0.37f, 0.49f, 0.36f], 0.56f, 1.04f, 60, 60),
+            0, 0, 0.73f, 1.16f, 1.31f, 0.5f, 0.49f, [0.81f, 0.61f, 0.37f, 0.49f, 0.36f], 0.56f, 1.04f, 60),
         [F.Barrel] = new(
             [Barrel, RadioactiveBarrel],
-            new() { [Barrel] = 50, [RadioactiveBarrel] = 24 },
             new() { [Barrel] = 26, [RadioactiveBarrel] = 7 },
-            0.09f, 0.45f, 0.72f, 0.77f, 1.26f, 0.5f, 0.53f, [0.9f, 0.67f, 0.46f, 0.42f, 0.48f], 0.62f, 0.68f, 96, 96),
+            0.09f, 0.45f, 0.72f, 0.77f, 1.26f, 0.5f, 0.53f, [0.9f, 0.67f, 0.46f, 0.42f, 0.48f], 0.62f, 0.68f, 96),
         [F.Cylinder] = new(
             [Cylinder],
-            new() { [Cylinder] = 38 },
             new() { [Cylinder] = 25 },
-            0, 0, 0.79f, 0.98f, 1.5f, 1, 0.27f, [0.86f, 0.73f, 0.68f, 0.67f, 0.59f], 0.43f, 0.57f, 80, 80),
+            0, 0, 0.79f, 0.98f, 1.5f, 1, 0.27f, [0.86f, 0.73f, 0.68f, 0.67f, 0.59f], 0.43f, 0.57f, 80),
         [F.WaterCylinder] = new(
             [WaterCylinder],
-            new() { [WaterCylinder] = 35 },
             new() { [WaterCylinder] = 8 },
-            0, 0, 0.62f, 1.5f, 1.5f, 1, 0.95f, [1, 1, 1, 1, 1], 0.52f, 0.7f, 64, 64),
+            0, 0, 0.62f, 1.5f, 1.5f, 1, 0.95f, [1, 1, 1, 1, 1], 0.52f, 0.7f, 64),
         [F.Console] = new(
             [BigComputer],
-            new() { [BigComputer] = 17 },
             new() { [BigComputer] = 8 },
-            0, 0, 0.24f, 1.2f, 3.84f, 0.5f, 0.88f, [0.6f, 0.77f, 0.9f, 0.68f, 0.78f], 0.13f, 0.67f, 240, 240,
+            0, 0, 0.24f, 1.2f, 3.84f, 0.5f, 0.88f, [0.6f, 0.77f, 0.9f, 0.68f, 0.78f], 0.13f, 0.67f, 240,
             Sequences: new()
             {
                 [PlusU] =
@@ -432,35 +422,29 @@ internal sealed partial record FurnitureGrammar
         [F.Bank] = new(
             [BioContainer],
             new() { [BioContainer] = 24 },
-            new() { [BioContainer] = 24 },
-            0, 0, 0.92f, 1.5f, 4, 5.5f, 2.2f, [0.26f, 0.67f, 0, 0.55f, 0.15f], 0.93f, 0.48f, 260, 904, IsSymmetricGroup: true),
+            0, 0, 0.92f, 1.5f, 4, 5.5f, 2.2f, [0.26f, 0.67f, 0, 0.55f, 0.15f], 0.93f, 0.48f, 904, IsSymmetricGroup: true),
         [F.Shelf] = new(
             [Shelves],
-            new() { [Shelves] = 90 },
             new() { [Shelves] = 58 },
-            0, 0, 0.65f, 1.6f, 2.2f, 0.5f, 1.52f, [0.98f, 0.84f, 0.84f, 0.98f, 0.87f], 0.44f, 0.53f, 60, 60),
+            0, 0, 0.65f, 1.6f, 2.2f, 0.5f, 1.52f, [0.98f, 0.84f, 0.84f, 0.98f, 0.87f], 0.44f, 0.53f, 60),
         [F.Missile] = new(
             [Missile],
             new() { [Missile] = 16 },
-            new() { [Missile] = 16 },
-            0, 0, 0.75f, 0.46f, 2.47f, 1, 0.39f, [1, 1, 1, 1, 1], 0.47f, 0.59f, 320, 320),
-        [F.Generator] = new([Generator], new() { [Generator] = 1 }, new() { [Generator] = 1 }, 0, 0, 0.7f, 1, 1, 1, 1, [1, 1, 1, 1, 1], 0.5f, 0.9f, 0, 0),
-        [F.Site] = new([DynamiteSite], new() { [DynamiteSite] = 1 }, new() { [DynamiteSite] = 1 }, 0, 0, 1, 3, 3, 3, 4.5f, [1, 1, 1, 1, 1], 1.5f, 2, 0, 0),
+            0, 0, 0.75f, 0.46f, 2.47f, 1, 0.39f, [1, 1, 1, 1, 1], 0.47f, 0.59f, 320),
+        [F.Generator] = new([Generator], new() { [Generator] = 1 }, 0, 0, 0.7f, 1, 1, 1, 1, [1, 1, 1, 1, 1], 0.5f, 0.9f, 0),
+        [F.Site] = new([DynamiteSite], new() { [DynamiteSite] = 1 }, 0, 0, 1, 3, 3, 3, 4.5f, [1, 1, 1, 1, 1], 1.5f, 2, 0),
         [F.Truck] = new(
             [Truck],
-            new() { [Truck] = 31 },
             new() { [Truck] = 15 },
-            0, 0, 0.92f, 1.5f, 3.07f, 1, 0, [0.35f, 0.38f, 0.12f, 0.7f, 0.28f], 0.9f, 1.31f, 264, 264),
+            0, 0, 0.92f, 1.5f, 3.07f, 1, 0, [0.35f, 0.38f, 0.12f, 0.7f, 0.28f], 0.9f, 1.31f, 264),
         [F.Household] = new(
             [GymEquipment, Boards, StreetLamp, TrashCan, Toilet],
             new() { [Boards] = 8, [GymEquipment] = 4, [TrashCan] = 3, [Toilet] = 1, [StreetLamp] = 1 },
-            new() { [Boards] = 8, [GymEquipment] = 4, [TrashCan] = 3, [Toilet] = 1, [StreetLamp] = 1 },
-            0.44f, 0.33f, 0.62f, 0.8f, 3.16f, 0.5f, 0.71f, [0.67f, 0.67f, 0.56f, 0.89f, 0.55f], 0.36f, 0.95f, 240, 240),
+            0.44f, 0.33f, 0.62f, 0.8f, 3.16f, 0.5f, 0.71f, [0.67f, 0.67f, 0.56f, 0.89f, 0.55f], 0.36f, 0.95f, 240),
         [F.Machine] = new(
             [ElectricPanel, PetrolGenerator],
-            new() { [ElectricPanel] = 17, [PetrolGenerator] = 1 },
             new() { [ElectricPanel] = 13 },
-            0, 0, 0.43f, 1.5f, 3.8f, 0.5f, 0, [1, 0.55f, 0.55f, 0.27f, 0.55f], 0.39f, 0.43f, 60, 60)
+            0, 0, 0.43f, 1.5f, 3.8f, 0.5f, 0, [1, 0.55f, 0.55f, 0.27f, 0.55f], 0.39f, 0.43f, 60)
     };
 
     private static readonly ScopedModule[] CampaignModules =
@@ -850,7 +834,7 @@ internal sealed partial record FurnitureGrammar
 
     public static FurnitureGrammar CampaignConcrete { get; } = WithWallSet(Campaign, ConcretePrograms, ConcreteHeap, ConcreteIds);
 
-    public static FurnitureGrammar For(GenerationStyle style, WallSet wallSet) => style != GenerationStyle.Campaign ? Default : wallSet switch
+    public static FurnitureGrammar For(WallSet wallSet) => wallSet switch
     {
         WallSet.Basement => CampaignBasement,
         WallSet.Concrete => CampaignConcrete,
@@ -862,7 +846,7 @@ internal sealed partial record FurnitureGrammar
         Types = grammar.Types.ToDictionary(pair => pair.Key, pair => programs.TryGetValue(pair.Key, out var own) ? own with { Companions = pair.Value.Companions } : pair.Value),
         Heap = heap,
         Families = grammar.Families.ToDictionary(pair => pair.Key, pair => ids.TryGetValue(pair.Key, out var own)
-            ? pair.Value with { CampaignIds = own.Ids, MixShare = own.MixShare, MinorityShare = own.MinorityShare }
+            ? pair.Value with { Ids = own.Ids, MixShare = own.MixShare, MinorityShare = own.MinorityShare }
             : pair.Value)
     };
 

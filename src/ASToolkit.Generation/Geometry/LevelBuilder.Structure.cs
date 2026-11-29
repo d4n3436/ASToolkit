@@ -4,6 +4,7 @@ using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Core;
+using ASToolkit.Generation.Style;
 // ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
 
 namespace ASToolkit.Generation.Geometry;

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using ASToolkit.Formats;
 using ASToolkit.Analysis.Levels;
 using ASToolkit.Core;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Generation.Geometry;
 

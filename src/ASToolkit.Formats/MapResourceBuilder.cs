@@ -46,11 +46,6 @@ public sealed class MapResourceBuilder
     public IReadOnlyList<int> PlayerHandles { get; init; } = [];
 
     /// <summary>
-    /// Gets the gamma of the ambient light written over the template's, or null to keep the template's light.
-    /// </summary>
-    public Gamma? Ambient { get; init; }
-
-    /// <summary>
     /// Gets the version of the map file's format, or 0 for a new map.
     /// </summary>
     public int Version { get; init; }
@@ -123,7 +118,7 @@ public sealed class MapResourceBuilder
     {
         bool isInteger = Version < MapHeader.FloatVersion;
         var file = new ResContainerBuilder { Magic = "RES "u8.ToArray(), Kind = "MAP "u8.ToArray() };
-        var graphics = Ambient is null ? Graphics : new MapGraphics(Graphics.Environment, Ambient.Value, Graphics.Direction, Graphics.DirectionLength);
+        var graphics = Graphics;
         AddChunk(file, "GRPH", [MemoryMarshal.AsBytes(new ReadOnlySpan<MapGraphics>(in graphics)).ToArray()]);
         var head = isInteger
             ? new MapHeader(new Size((int)Size.Width, (int)Size.Height), new Point((int)Scroll.X, (int)Scroll.Y), Tick, Version)
@@ -170,54 +165,6 @@ public sealed class MapResourceBuilder
 
         groups.Add(EndHandle);
         AddChunk(file, "GROU", [MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(groups)).ToArray()]);
-
-        return file.Build();
-    }
-
-    /// <summary>
-    /// Writes the map to a file and takes every chunk other than the objects and the header from a template map.
-    /// </summary>
-    /// <param name="path">The path to write the map to.</param>
-    /// <param name="templatePath">The path of the template map file.</param>
-    public void Write(string path, string templatePath) => File.WriteAllBytes(path, ToBytes(File.ReadAllBytes(templatePath)));
-
-    /// <summary>
-    /// Builds the bytes of the map and takes every chunk other than the objects and the header from the bytes of a template map.
-    /// </summary>
-    /// <param name="template">The bytes of the template map.</param>
-    /// <returns>The bytes of the map.</returns>
-    public byte[] ToBytes(ReadOnlyMemory<byte> template)
-    {
-        var file = ResContainerBuilder.Parse(template);
-        byte[] entries = new byte[Sprites.Count * EntrySize + 4];
-        var payloads = new List<byte[]>(Sprites.Count + 1);
-        for (int spriteIndex = 0; spriteIndex < Sprites.Count; spriteIndex++)
-        {
-            var sprite = Sprites[spriteIndex];
-            MemoryMarshal.Write(entries.AsSpan(spriteIndex * EntrySize), new OldMapSprite(sprite.Handle, sprite.Id, sprite.Position, sprite.Direction, sprite.Army)); // TODO: Handle AS2 map sprites and avoid hardcoding the size
-            byte[] payload = new byte[4 + sprite.Payload.Length];
-            MemoryMarshal.Write(payload, sprite.Handle);
-            sprite.Payload.CopyTo(payload, 4);
-            payloads.Add(payload);
-        }
-
-        EndMarker.CopyTo(entries, entries.Length - 4);
-        payloads.Add(EndMarker);
-        file.GetChunk("SPR ").Records = [entries];
-        file.GetChunk("SPRD").Records = payloads;
-        var head = new MapHeader(Size, Scroll, 1999, 12);
-        file.GetChunk("HEAD").Records = [MemoryMarshal.AsBytes(new ReadOnlySpan<MapHeader>(in head)).ToArray()];
-        if (Ambient is not null)
-        {
-            byte[] record = file.GetChunk("GRPH").Records[0].ToArray();
-            ref readonly var graphics = ref MemoryMarshal.AsRef<MapGraphics>(record);
-            MemoryMarshal.Write(record, new MapGraphics(graphics.Environment, Ambient.Value, graphics.Direction, graphics.DirectionLength));
-            file.GetChunk("GRPH").Records = [record];
-        }
-
-        // Drop the template's groups since they reference its sprite handles
-        var groups = file.FindChunk("GROU");
-        groups?.Records = [EndMarker];
 
         return file.Build();
     }

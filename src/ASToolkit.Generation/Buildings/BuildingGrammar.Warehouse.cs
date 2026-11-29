@@ -12,7 +12,6 @@ internal abstract partial class BuildingGrammar
     {
         for (int draw = 0; draw < WarehouseDraws; draw++)
         {
-            Count(BuildingTally.WarehouseDraws);
             var areas = DrawAreas(Request.WarehouseKind == WarehouseKind.Compact ? CompactWarehouse : LargeWarehouse);
             var shapes = DrawShapes(areas);
             if (shapes.Count == 0)
@@ -28,7 +27,6 @@ internal abstract partial class BuildingGrammar
             }
         }
 
-        Count(BuildingTally.WarehouseUnsolved);
         throw new InvalidOperationException("Cannot lay the warehouse.");
     }
 

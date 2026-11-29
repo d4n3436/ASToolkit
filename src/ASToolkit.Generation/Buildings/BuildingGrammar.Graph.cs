@@ -127,7 +127,6 @@ internal abstract partial class BuildingGrammar
                 bool isClear = rects.All(rect => !_grammar.Grid.LeavesSlit(rect) && rect.Units.All(cell => _grammar.Grid.GetOwner(cell) is null));
                 if (!isClear)
                 {
-                    _grammar.Count(BuildingTally.WingCollides);
                     continue;
                 }
 
@@ -291,8 +290,6 @@ internal abstract partial class BuildingGrammar
             {
                 return ids.Select(id => map[id]).ToList();
             }
-
-            Count(BuildingTally.RoomsMoved);
         }
 
         return [];

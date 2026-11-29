@@ -5,10 +5,6 @@ namespace ASToolkit.Generation.Buildings;
 
 internal sealed class BuildingDraft
 {
-    private static readonly string[] TallyNames = Enum.GetValues<BuildingTally>()
-        .Select(tally => string.Concat(tally.ToString().Select((letter, index) => index > 0 && char.IsUpper(letter) ? $"_{char.ToLowerInvariant(letter)}" : $"{char.ToLowerInvariant(letter)}")))
-        .ToArray();
-
     private int _group;
 
     public BuildingDraft(BuildingRequest request, GrammarRandom random)
@@ -22,8 +18,6 @@ internal sealed class BuildingDraft
     public GrammarRandom Random { get; }
 
     public BuildingGrid Grid { get; } = new();
-
-    public Dictionary<string, int> Counts { get; } = [];
 
     public List<(int From, int To)> Locks { get; } = [];
 
@@ -71,10 +65,6 @@ internal sealed class BuildingDraft
 
     public HashSet<int> WingPods { get; } = [];
 
-    public void Count(BuildingTally tally, int amount = 1) => Add(TallyNames[(int)tally], amount);
-
-    public void Count(BuildingTally tally, LabWing wing, int amount = 1) => Add($"{TallyNames[(int)tally]}_{wing}", amount);
-
     public int NewGroup() => ++_group;
 
     public int AddArm(int owner, UnitRect rect, bool alongU)
@@ -93,5 +83,4 @@ internal sealed class BuildingDraft
 
     public RoomType DrawType(IReadOnlyList<(RoomType Type, float Weight)> types, RoomType main) => Random.Next() < 0.6f ? main : Random.Weighted(types);
 
-    private void Add(string name, int amount) => Counts[name] = Counts.GetValueOrDefault(name) + amount;
 }

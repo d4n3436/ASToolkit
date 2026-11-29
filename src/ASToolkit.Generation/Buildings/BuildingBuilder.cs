@@ -1,7 +1,5 @@
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Rooms;
-using ASToolkit.Analysis.Survey;
 
 namespace ASToolkit.Generation.Buildings;
 
@@ -10,25 +8,16 @@ namespace ASToolkit.Generation.Buildings;
 /// </summary>
 public sealed class BuildingBuilder
 {
-
     private readonly Random _rng;
-    private readonly IReadOnlyList<RoomFootprint> _footprints;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BuildingBuilder"/> class.
     /// </summary>
     /// <param name="rng">The random source.</param>
-    /// <param name="footprints">The footprints the rooms are drawn from.</param>
-    public BuildingBuilder(Random rng, IReadOnlyList<RoomFootprint> footprints)
+    public BuildingBuilder(Random rng)
     {
         _rng = rng;
-        _footprints = footprints;
     }
-
-    /// <summary>
-    /// Gets the counts of the fallbacks and built parts of the last building.
-    /// </summary>
-    public IReadOnlyDictionary<string, int> Counts { get; private set; } = new Dictionary<string, int>();
 
     /// <summary>
     /// Builds the building a level asks for.
@@ -39,11 +28,8 @@ public sealed class BuildingBuilder
     {
         BuildingGrammar grammar = request.Building switch
         {
-            Building.Warehouse when request.Style == GenerationStyle.Campaign => new WarehouseGrammar(request, _rng),
-            Building.OfficeBlock when request.Gate == LevelStyle.Blackout => new OfficeGrammar(request, _rng),
-            // Lay the add-on buildings and add-on warehouses as labs until their templates exist
-            Building.UndergroundLab or Building.Warehouse or Building.Prison or Building.OfficeBlock or Building.ConferenceBuilding or Building.School
-                or Building.TrainingComplex => new LabGrammar(request, _rng),
+            Building.UndergroundLab => new LabGrammar(request, _rng),
+            Building.Warehouse => new WarehouseGrammar(request, _rng),
             _ => throw new ArgumentOutOfRangeException(nameof(request), request.Building, "Expected an indoor building.")
         };
 
@@ -52,18 +38,15 @@ public sealed class BuildingBuilder
         {
             // Lay a building its own grammar left unlaid as a lab
             grammar = new LabGrammar(request, _rng);
-            grammar.Count(BuildingTally.BuildingUnlaid);
             grammar.Build();
         }
 
-        grammar.CountRoomsPastWings();
         if (request.Building == Building.UndergroundLab)
         {
-            new RoomShaper(grammar.Draft).ShapeRooms(_footprints);
+            new RoomShaper(grammar.Draft).ShapeRooms();
         }
 
         grammar.PlaceSideRooms();
-        Counts = grammar.Counts;
         return Write(grammar, request);
     }
 

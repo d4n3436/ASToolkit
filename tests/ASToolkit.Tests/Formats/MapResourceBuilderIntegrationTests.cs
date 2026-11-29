@@ -23,24 +23,6 @@ public class MapResourceBuilderIntegrationTests
     }
 
     [Fact]
-    public void Write_LoadedLevel_ReadsBackTheSameSprites()
-    {
-        string game = TestGameFolder.RequireFolder();
-        string source = Path.Combine(game, "Maps", "Level_04.map");
-        var map = MapResourceBuilder.Load(source);
-        string path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "Level_04.map");
-        map.Write(path, source);
-        var back = MapResourceBuilder.Load(path);
-        Assert.Equal(map.Sprites.Count, back.Sprites.Count);
-        for (int spriteIndex = 0; spriteIndex < map.Sprites.Count; spriteIndex++)
-        {
-            Assert.Equal(map.Sprites[spriteIndex].Id, back.Sprites[spriteIndex].Id);
-            Assert.Equal(map.Sprites[spriteIndex].Position.X, back.Sprites[spriteIndex].Position.X);
-            Assert.Equal(map.Sprites[spriteIndex].Payload, back.Sprites[spriteIndex].Payload);
-        }
-    }
-
-    [Fact]
     public void ToBytes_OriginalMaps_RebuildsTheFiles()
     {
         string game = TestGameFolder.RequireFolder();

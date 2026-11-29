@@ -3,7 +3,7 @@ using ASToolkit.Formats;
 using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Rooms;
 using static ASToolkit.Generation.Dressing.FurnitureGrammar;
 using static ASToolkit.Generation.Dressing.RoomGeometry;
@@ -33,7 +33,6 @@ internal sealed class SceneFurnisher
 
     private readonly FurnitureGrammar _grammar;
     private readonly ObjectTable _objects;
-    private readonly bool _campaign;
     private readonly Random _rng;
     private readonly FineLayout _layout;
     private readonly LevelOccupancy _occupancy;
@@ -56,14 +55,13 @@ internal sealed class SceneFurnisher
     private bool _force;
     private bool _inScene;
 
-    public SceneFurnisher(FurnitureGrammar grammar, ObjectTable objects, GenerationStyle style, Random rng, FineLayout layout, LevelOccupancy occupancy,
+    public SceneFurnisher(FurnitureGrammar grammar, ObjectTable objects, Random rng, FineLayout layout, LevelOccupancy occupancy,
         IReadOnlySet<Cell> reserved, WallSet wallSet, WallClearanceTable clearance, bool rubble)
     {
         _wallSet = wallSet;
         _rubble = rubble;
         _grammar = grammar;
         _objects = objects;
-        _campaign = style == GenerationStyle.Campaign;
         _rng = rng;
         _layout = layout;
         _occupancy = occupancy;
@@ -111,6 +109,36 @@ internal sealed class SceneFurnisher
 
         AddGibs();
         return _placed;
+    }
+
+    private static float GetRate(Arrangement arrangement) => arrangement.Share * arrangement.PerHundredCells.Sum();
+
+    private static int GetSharedSide(LinedSpot first, LinedSpot second) =>
+        new[] { PlusU, MinusV, MinusU, PlusV }.FirstOrDefault(face => (first.Faces & second.Faces & face) != 0 && Across(first.Cell, face) == Across(second.Cell, face));
+
+    private static bool IsPair(LinedSpot first, LinedSpot second)
+    {
+        int shared = GetSharedSide(first, second);
+        return shared != 0 && (first.Faces ^ second.Faces) == (shared is PlusU or MinusU ? MinusV | PlusV : PlusU | MinusU)
+            || (first.Faces | second.Faces) is (PlusU | MinusU) or (MinusV | PlusV) && MathF.Abs(first.Along - second.Along) < MiddleSlack;
+    }
+
+    private static int GetSpan(WallLine side) => Along(side.Cells[^1], side.Face) - Along(side.Cells[0], side.Face) + 1;
+
+    private static float GetLiningDistance(Lining lining, int face) => (face & FarFaces) != 0 ? lining.FarDistance : lining.NearDistance;
+
+    private static bool Overlaps(RectangleF first, RectangleF second) => RectangleF.Intersect(first, second) is { Width: > 0.02f, Height: > 0.02f };
+
+    private static PointF FromPartner(PointF partner, Seat seat, PointF offset)
+    {
+        var normal = GetNormal(seat.Face);
+        return new PointF(partner.X - normal.X * offset.X - normal.Y * offset.Y, partner.Y - normal.Y * offset.X - normal.X * offset.Y);
+    }
+
+    private static float GetPairValue(Dictionary<FamilyPair, float> table, KnownObject first, KnownObject second, float fallback)
+    {
+        var pair = FamilyPair.FromPieces(first, second);
+        return pair is null ? fallback : table.GetValueOrDefault(pair.Value, fallback);
     }
 
     private List<SceneRequest> FurnishRoom(RoomGeometry room, RoomProgram program, SceneRequest[] scenes, RoomType? type)
@@ -262,8 +290,6 @@ internal sealed class SceneFurnisher
         }
     }
 
-    private static float GetRate(Arrangement arrangement) => arrangement.Share * arrangement.PerHundredCells.Sum();
-
     private int DrawModules(Arrangement arrangement)
     {
         float[]? weights = arrangement.Family is null ? null : _grammar.Families.GetValueOrDefault(arrangement.Family.Value)?.RunWeights;
@@ -275,7 +301,7 @@ internal sealed class SceneFurnisher
     private bool IsRoomLargeEnough(Arrangement arrangement)
     {
         var family = arrangement.Family is null ? null : _grammar.Families.GetValueOrDefault(arrangement.Family.Value);
-        return family is null || _room.HalfCells >= (_campaign ? family.CampaignMinCells : family.MinCells);
+        return family is null || _room.HalfCells >= family.MinCells;
     }
 
     private bool Place(Arrangement arrangement, bool force)
@@ -421,16 +447,6 @@ internal sealed class SceneFurnisher
             GetModules(id)[first.Direction].Length == GetModules(id)[second.Direction].Length && !GetBox(id, first.Point).IntersectsWith(GetBox(id, second.Point));
     }
 
-    private static int GetSharedSide(LinedSpot first, LinedSpot second) =>
-        new[] { PlusU, MinusV, MinusU, PlusV }.FirstOrDefault(face => (first.Faces & second.Faces & face) != 0 && Across(first.Cell, face) == Across(second.Cell, face));
-
-    private static bool IsPair(LinedSpot first, LinedSpot second)
-    {
-        int shared = GetSharedSide(first, second);
-        return shared != 0 && (first.Faces ^ second.Faces) == (shared is PlusU or MinusU ? MinusV | PlusV : PlusU | MinusU)
-            || (first.Faces | second.Faces) is (PlusU | MinusU) or (MinusV | PlusV) && MathF.Abs(first.Along - second.Along) < MiddleSlack;
-    }
-
     private LinedSpot[] GetLinedSpots(KnownObject id, Lining lining, bool includeMiddles)
     {
         var sides = new[] { PlusU, MinusV, MinusU, PlusV }
@@ -499,10 +515,6 @@ internal sealed class SceneFurnisher
                 return MathF.Abs((pad.U - first.U) * normal.X + (pad.V - first.V) * normal.Y) > 0.01f || (_room.Faces.GetValueOrDefault(_room.GetCell(probe)) & wall) != 0;
             }));
     }
-
-    private static int GetSpan(WallLine side) => Along(side.Cells[^1], side.Face) - Along(side.Cells[0], side.Face) + 1;
-
-    private static float GetLiningDistance(Lining lining, int face) => (face & FarFaces) != 0 ? lining.FarDistance : lining.NearDistance;
 
     private void PlaceGrid(PieceFamily family, int modules)
     {
@@ -758,8 +770,6 @@ internal sealed class SceneFurnisher
 
     private bool IsFree(RectangleF box) => _floor.All(piece => !Overlaps(piece.Box, box));
 
-    private static bool Overlaps(RectangleF first, RectangleF second) => RectangleF.Intersect(first, second) is { Width: > 0.02f, Height: > 0.02f };
-
     private void StandCompanions(KnownObject id, PointF point, Angle dir)
     {
         var slots = GetModules(id).GetValueOrDefault(dir, []).GroupBy(companion => (companion.Id.Family, companion.Slot)).ToArray();
@@ -815,7 +825,7 @@ internal sealed class SceneFurnisher
         footprint = z > 0 ? [] : CollisionBox.GetFootprint(_layout.Lattice, _objects, id, world.X, world.Y);
         footprint.IntersectWith(_room.Cells);
         bool standing = IsStanding(id, z);
-        return !(_campaign && _grammar.AddOnOnly.Contains(id) || !_room.Cells.Contains(cell) || standing && lining < 0 && !IsInside(id, point, dir, 0) || _reserved.Contains(cell) && (standing || !_inScene)
+        return !(_grammar.AddOnOnly.Contains(id) || !_room.Cells.Contains(cell) || standing && lining < 0 && !IsInside(id, point, dir, 0) || _reserved.Contains(cell) && (standing || !_inScene)
             || footprint.Overlaps(_room.Openings) || standing && _floor.Any(other => IsTooClose(other, id, point, dir, lining >= 0)) || !IsJoinedWithout(footprint)
             || standing && _placed.Any(piece => piece.Id.IsCorpse && IsInFront(point, new PointF(piece.U, piece.V)))
             || !_occupancy.Fits(id, world, z, _inScene));
@@ -1000,12 +1010,6 @@ internal sealed class SceneFurnisher
         return face.Where(offset => MathF.Abs(offset.Y) < GetExtent(id) / 2).ToArray();
     }
 
-    private static PointF FromPartner(PointF partner, Seat seat, PointF offset)
-    {
-        var normal = GetNormal(seat.Face);
-        return new PointF(partner.X - normal.X * offset.X - normal.Y * offset.Y, partner.Y - normal.Y * offset.X - normal.X * offset.Y);
-    }
-
     // Wall sides share the face bits
     private bool IsSeated(CorpsePose pose, Seat seat, PointF point)
     {
@@ -1161,12 +1165,6 @@ internal sealed class SceneFurnisher
 
     private int GetBand(int[] bands) => Array.FindLastIndex(bands, band => band <= _room.HalfCells);
 
-    private static float GetPairValue(Dictionary<FamilyPair, float> table, KnownObject first, KnownObject second, float fallback)
-    {
-        var pair = FamilyPair.FromPieces(first, second);
-        return pair is null ? fallback : table.GetValueOrDefault(pair.Value, fallback);
-    }
-
     private IEnumerable<PointF> GetHeapOffsets(KnownObject basis, KnownObject piece)
     {
         var pair = FamilyPair.FromPieces(basis, piece);
@@ -1190,7 +1188,7 @@ internal sealed class SceneFurnisher
         if (!_palette.TryGetValue(family.Value, out var palette))
         {
             var rule = _grammar.Families.GetValueOrDefault(family.Value);
-            var weights = rule is null ? [] : _campaign ? rule.CampaignIds : rule.MainIds;
+            var weights = rule is null ? [] : rule.Ids;
             var main = Draw(weights);
             var second = rule is null || _rng.NextSingle() >= rule.MixShare ? null : Draw(weights.Where(pair => pair.Key != main).ToDictionary(pair => pair.Key, pair => pair.Value));
             _palette[family.Value] = palette = (main, second, rule?.MinorityShare ?? 0);
@@ -1201,7 +1199,7 @@ internal sealed class SceneFurnisher
 
     private KnownObject? Draw(Dictionary<KnownObject, float> weights)
     {
-        var allowed = weights.Where(pair => !_campaign || !_grammar.AddOnOnly.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var allowed = weights.Where(pair => !_grammar.AddOnOnly.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
         return allowed.Count == 0 ? null : _rng.NextWeighted(allowed);
     }
 

@@ -1,5 +1,4 @@
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
 using ASToolkit.Analysis.Survey;
 
 namespace ASToolkit.Generation.Buildings;
@@ -26,9 +25,6 @@ public sealed record BuildingRequest
 
     /// <summary>Gets the mounted cannons the level stands.</summary>
     public int MountedCannons { get; init; }
-
-    /// <summary>Gets the generation style of the level.</summary>
-    public required GenerationStyle Style { get; init; }
 
     /// <summary>Gets a value indicating whether the level is the first of its style with its gate.</summary>
     public required bool IsIntro { get; init; }

@@ -1,6 +1,6 @@
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Generation.Content;
 

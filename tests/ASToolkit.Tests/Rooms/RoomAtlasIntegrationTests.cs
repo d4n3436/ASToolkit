@@ -72,7 +72,7 @@ public class RoomAtlasIntegrationTests
 
     private static (RoomAtlas Atlas, LevelSurvey Survey) ReadLevel(string level)
     {
-        var reference = TestGameFolder.References.GetLevel(level);
+        var reference = TestGameFolder.Originals.GetLevel(level);
         return (reference.Atlas, reference.Survey);
     }
 }

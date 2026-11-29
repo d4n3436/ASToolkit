@@ -318,7 +318,6 @@ internal abstract partial class BuildingGrammar
         var map = wing.Lay(joint, []);
         if (map.Count == 0)
         {
-            Count(BuildingTally.WingUnsolved);
             return [];
         }
 

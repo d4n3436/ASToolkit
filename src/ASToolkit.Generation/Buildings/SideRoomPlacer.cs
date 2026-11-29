@@ -39,10 +39,7 @@ internal sealed class SideRoomPlacer
 
         int along = Math.Max(4, _draft.Size(0.6f, 0.85f));
         int depth = Math.Max(4, _draft.Size(0.5f, 0.7f));
-        if (!TryPlaceBeside(_draft.Random.Shuffled(hosts), GridKind.SecretRoom, _ => (along, depth), () => _draft.DrawType(_backTypes, RoomType.Storage)))
-        {
-            _draft.Count(BuildingTally.SecretRoomUnplaced);
-        }
+        TryPlaceBeside(_draft.Random.Shuffled(hosts), GridKind.SecretRoom, _ => (along, depth), () => _draft.DrawType(_backTypes, RoomType.Storage));
     }
 
     public void PlaceClosets() => PlaceClosets(_draft.Request.SpawnClosets);
@@ -62,10 +59,7 @@ internal sealed class SideRoomPlacer
                     .ToArray();
 
                 var ordered = _draft.Random.Shuffled(hosts).OrderBy(room => room.Kind == GridKind.Hall != shouldUseHall);
-                if (!TryPlaceBeside(ordered, kind, side => side.IsAlongU ? (width, height) : (height, width), () => null))
-                {
-                    _draft.Count(BuildingTally.ClosetUnplaced);
-                }
+                TryPlaceBeside(ordered, kind, side => side.IsAlongU ? (width, height) : (height, width), () => null);
             }
         }
     }

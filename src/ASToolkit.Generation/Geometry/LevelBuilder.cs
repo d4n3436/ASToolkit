@@ -1,4 +1,4 @@
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Output;
 

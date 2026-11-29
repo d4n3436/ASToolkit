@@ -82,9 +82,9 @@ internal enum ArrangementKind
     Lined
 }
 
-internal sealed record FurnitureFamily(KnownObject[] Pieces, Dictionary<KnownObject, float> MainIds, Dictionary<KnownObject, float> CampaignIds,
+internal sealed record FurnitureFamily(KnownObject[] Pieces, Dictionary<KnownObject, float> Ids,
     float MixShare, float MinorityShare, float WallDistance, float Step, float GridStep, float GridAcross, float Extent, float[] WallShare, float FarWallMin,
-    float NearWallMin, int MinCells, int CampaignMinCells, bool IsSymmetricGroup = false, Dictionary<int, RunSequence[]>? Sequences = null, float[]? RunWeights = null, float RunGap = 0);
+    float NearWallMin, int MinCells, bool IsSymmetricGroup = false, Dictionary<int, RunSequence[]>? Sequences = null, float[]? RunWeights = null, float RunGap = 0);
 
 internal sealed record Module(KnownObject Anchor, Angle Direction, Companion[] Pieces);
 

@@ -10,9 +10,7 @@ namespace ASToolkit.Generation.Buildings;
 internal abstract partial class BuildingGrammar
 {
     protected const int MinHall = 14;
-
     protected const int NeckDepth = 2;
-
     private const int GateHallMax = 40;
     private const int SecondWingMaxRooms = 14;
     private const int SecondWingMinRooms = 7;
@@ -21,7 +19,26 @@ internal abstract partial class BuildingGrammar
     private const float BigRoomPassageEntry = 0.2f;
 
     private static readonly (RoomType Type, float Weight)[] DepotTypes = [(RoomType.Depot, 0.7f), (RoomType.Storage, 0.3f)];
-    
+
+    // Holds the wings that can stand behind a locked gate, none of which has a breaker of its own
+    private static readonly LabWing[] GatedWings = [LabWing.Gallery, LabWing.Echelon, LabWing.Airlock, LabWing.Research, LabWing.BigRoomHalls];
+
+    private static readonly LabWing[] DepotWings = [LabWing.DepotSections, LabWing.Dock, LabWing.ServiceCorridor];
+
+    private static readonly RoomShape[] OfficeRooms =
+    [
+        WingSolver.Box(5, 5), WingSolver.Box(6, 5), WingSolver.Box(6, 6), WingSolver.Box(7, 5), WingSolver.Box(6, 4), WingSolver.Box(5, 4),
+        OfficeL(7, 6, 3, 3), OfficeL(6, 7, 2, 3), OfficeL(7, 7, 3, 3), OfficeL(6, 6, 3, 2)
+    ];
+
+    private static readonly RoomShape[] RingHallRooms = [WingSolver.Box(6, 6), WingSolver.Box(7, 6), WingSolver.Box(6, 8), WingSolver.Box(7, 8)];
+    private static readonly RoomShape[] SmallRooms = [WingSolver.Box(4, 5)];
+    private static readonly RoomShape[] BigOfficeRooms = [WingSolver.Box(8, 7), OfficeL(8, 8, 3, 2), OfficeL(9, 7, 3, 2)];
+    private static readonly RoomShape[] BigRingHallRooms = [WingSolver.Box(7, 8), WingSolver.Box(8, 7)];
+
+    // Draws the office pods for about the given number of rooms and for the hub length that their longer side needs, locks a pod on a dark level and jams the second hall door of a ring on a lit one
+    private static readonly DoorSides[] HubSides = [DoorSides.MinY, DoorSides.MaxY];
+
     protected BuildingGrammar(BuildingRequest request, Random rng)
     {
         Draft = new BuildingDraft(request, new GrammarRandom(rng));
@@ -31,8 +48,6 @@ internal abstract partial class BuildingGrammar
     public BuildingDraft Draft { get; }
 
     public BuildingGrid Grid => Draft.Grid;
-
-    public Dictionary<string, int> Counts => Draft.Counts;
 
     public List<(int From, int To)> Locks => Draft.Locks;
 
@@ -89,19 +104,17 @@ internal abstract partial class BuildingGrammar
 
     public abstract void Build();
 
-    public void Count(BuildingTally tally, int amount = 1) => Draft.Count(tally, amount);
+    public virtual void PlaceSideRooms() => new SideRoomPlacer(Draft, BackTypes).PlaceClosets();
 
-    public void Count(BuildingTally tally, LabWing wing, int amount = 1) => Draft.Count(tally, wing, amount);
-
-    // Counts the rooms the program asked for that the wings left unbuilt
-    public void CountRoomsPastWings()
+    internal static IReadOnlyList<LabWing> GetSecondWings(LevelStyle gate, bool isIntro) => gate switch
     {
-        int built = CountRegularRooms();
-        if (Request.Rooms > built)
-        {
-            Count(BuildingTally.RoomsPastWings, Request.Rooms - built);
-        }
-    }
+        LevelStyle.LockedDoors => isIntro ? [LabWing.Suite] : GatedWings,
+        LevelStyle.Blackout => DepotWings,
+        LevelStyle.Ungated => [BigRoomHalls.Kind],
+        _ => []
+    };
+
+    protected static int FloorDivide(int value, int divisor) => (int)MathF.Floor(value / (float)divisor);
 
     protected void GrowCrossPassages()
     {
@@ -129,6 +142,263 @@ internal abstract partial class BuildingGrammar
                 grown++;
             }
         }
+    }
+
+    protected void BuildSequence(int rooms)
+    {
+        // Ring both sides, one jammed and one open for the hub's loop
+        var plan = PlanOffices(Math.Min(FirstWingRooms(), Math.Max(4, rooms - 3)) - 1, false, true, HubSides, 2);
+        (int hub, int joint) = AddHub(0, plan.Length);
+        Start = AddEndRoom(hub, Side.West, 0, viaNeck: false);
+        var (built, _) = LayOffices(hub, plan, IsPacked, 0);
+        int wing = Grid.Rooms.Count + 1;
+        var rest = rooms - 1 - built.Count > 0 ? LayWing(BigRoomHalls, joint, rooms - 1 - built.Count, 0) : [];
+        MarkSecondWing(wing);
+        if (End is null)
+        {
+            EndFarthest(rest.Count > 0 ? rest : built);
+        }
+    }
+
+    protected void EndFarthest(IReadOnlyList<int> rooms)
+    {
+        if (Start is null || rooms.Count == 0)
+        {
+            return;
+        }
+
+        int[] walkable = Grid.Rooms
+            .Where(room => room.Kind is GridKind.Room or GridKind.Hall && room.Id != Start)
+            .Select(room => room.Id)
+            .Prepend(Start.Value)
+            .ToArray();
+
+        var depths = DoorDepths(walkable);
+        End = rooms.Where(room => room != Start).DefaultIfEmpty(rooms[0]).MaxBy(depths.GetValueOrDefault);
+    }
+
+    protected void BuildLockedOffices(int rooms)
+    {
+        var plan = PlanOffices(FirstWingRooms() - 1, true, false, HubSides);
+        (int hub, int joint) = AddHub(1, plan.Length);
+        Start = AddEndRoom(hub, Side.West, 0, viaNeck: false);
+        Locks.Add((hub, joint));
+        GateRoom = joint;
+        (var built, int? key) = LayOffices(hub, plan, IsPacked && !IsIntro, 1);
+        key ??= built.DefaultIfEmpty(Start.Value).Last();
+        Grid[key.Value].Type = RoomType.MachineRoom;
+        Keys.Add(key.Value);
+        int left = IsIntro ? Math.Clamp(rooms - 1 - built.Count, 2, IntroSuiteMaxRooms) : rooms - 1 - built.Count;
+        int wing = Grid.Rooms.Count + 1;
+        var gatedRooms = BuildGated(joint, left, 1);
+        if (gatedRooms.Count == 0 && left > 4)
+        {
+            gatedRooms = BuildGated(joint, left - 2, 1);
+        }
+
+        MarkSecondWing(wing);
+
+        if (End is null)
+        {
+            EndFarthest(gatedRooms);
+        }
+    }
+
+    protected void BuildDarkOffices(int rooms)
+    {
+        var plan = PlanOffices(FirstWingRooms() - 1, false, true, HubSides);
+        (int hub, _) = AddHub(null, plan.Length);
+        Start = AddEndRoom(hub, Side.West, 0, viaNeck: true);
+        var (built, _) = LayOffices(hub, plan, true, 2);
+        int second = Math.Clamp(rooms - 1 - built.Count, 6, SecondWingMaxRooms);
+        int last = Math.Max(2, GrammarRandom.Round(second * 0.35f));
+        var named = Request.SecondWing;
+        var kind = named is not null && DepotWings.Contains(named.Value)
+            ? named.Value
+            : Random.Weighted([(LabWing.DepotSections, 4), (LabWing.ServiceCorridor, 1), (LabWing.Dock, 1)]);
+
+        int wing = Grid.Rooms.Count + 1;
+        var (depots, nested) = BuildDepotLoop(hub, Math.Max(second - last, DepotWing.GetMinSlots(kind)), 1, 2, last, kind);
+        if (depots.Count == 0)
+        {
+            return;
+        }
+
+        Trigger = Run[0];
+        MarkSecondWing(wing);
+        LockedSiteRooms.UnionWith(nested.Where(SecondWing.Contains));
+        Keys.Add(Run[^1]);
+        Grid[Run[^1]].Type = RoomType.MachineRoom;
+    }
+
+    protected (List<int> Rooms, List<int> Nested) BuildDepotLoop(int from, int slots, int phase, int nestedPhase, int nested, LabWing kind)
+    {
+        slots = Math.Min(slots, 11);
+        var baseRect = RectOf(from);
+        DepotWingLayout? layout = null;
+        Func<Cell, Cell>? place = null;
+        for (int attempt = 0; attempt < 6 && layout is null; attempt++)
+        {
+            var drawnKind = attempt < 4 ? kind : LabWing.DepotSections;
+            var drawn = new DepotWing(Random).Draw(drawnKind, slots, nested, baseRect.H);
+            place = drawn is null ? null : Place(drawn, baseRect, from);
+            layout = place is null ? null : drawn;
+        }
+
+        if (layout is null || place is null)
+        {
+            return ([], []);
+        }
+
+        var ids = new Dictionary<int, int>();
+        var open = new HashSet<RoomPair>();
+        var nestedRooms = new List<int>();
+        var groups = new Dictionary<int, int> { [0] = NewGroup(), [1] = NewGroup() };
+        var order = layout.Run
+            .Concat(layout.Rooms.Select(room => room.Id).Where(id => !layout.Run.Contains(id)))
+            .Select(id => layout.Rooms[id])
+            .ToArray();
+
+        foreach (var room in order)
+        {
+            bool isNested = room.Role is not (DepotRole.Entry or DepotRole.Run or DepotRole.Passage or DepotRole.Breaker);
+            int roomPhase = isNested ? nestedPhase : phase;
+            int group = room.Section >= 0 ? groups[room.Section] : NewGroup();
+            var type = room.Role switch
+            {
+                DepotRole.Entry => RoomType.Depot,
+                DepotRole.Run => room.Id == layout.Run[1] ? RoomType.Depot : DrawType(DepotTypes, RoomType.Depot),
+                DepotRole.Passage or DepotRole.Link or DepotRole.Corridor => RoomType.Passage,
+                DepotRole.Breaker => RoomType.MachineRoom,
+                DepotRole.Office => RoomType.Office,
+                _ => RoomType.Storage
+            };
+
+            var neck = room.Neck is null ? [] : room.Neck.Value.Units.ToHashSet();
+            var body = room.Cells.Where(cell => !neck.Contains(cell)).Select(place).ToHashSet();
+            // Grow the entry strip out of the gate's passage into one entrance depot
+            bool isJoiningGate = room.Id == layout.Run[0] && Grid[from].IsJoint && room.Neck is null;
+            int id = isJoiningGate ? from : AddDepot(body.ToRects(), type, roomPhase, group);
+            if (isJoiningGate)
+            {
+                foreach (var rect in body.ToRects())
+                {
+                    AddArm(from, rect, rect.W >= rect.H);
+                }
+
+                Grid[from].Type = RoomType.Depot;
+                Draft.KeepsOutline.Add(from);
+            }
+
+            ids[room.Id] = id;
+            if (room.Neck is not null)
+            {
+                var neckRect = neck.Select(place).ToHashSet().ToRects()[0];
+                Grid.Add(neckRect, GridKind.Neck, group, roomPhase, owner: id);
+                Draft.Shapes[id].Add(neckRect);
+            }
+
+            if (isNested)
+            {
+                nestedRooms.Add(id);
+            }
+        }
+
+        var doors = layout.Doors
+            .Select(pair => (ids[pair.A], ids[pair.B]))
+            .Prepend((from, ids[layout.Run[0]]))
+            .Where(pair => pair.Item1 != pair.Item2)
+            .ToArray();
+
+        foreach ((int roomA, int roomB) in doors)
+        {
+            AddDesignedDoor(roomA, roomB, open);
+        }
+
+        foreach ((int a, int b) in layout.Shortcuts)
+        {
+            open.Add(new RoomPair(ids[a], ids[b]));
+            Shortcuts.Add(new RoomPair(ids[a], ids[b]));
+        }
+
+        JammedWalls.AddRange(layout.Jammed.Select(pair => new RoomPair(ids[pair.A], ids[pair.B])));
+        CloseWing(ids.Values.ToArray(), open, new HashSet<int>());
+        var run = layout.Run
+            .Select(id => ids[id])
+            .ToList();
+
+        Run = run;
+        return (run.ToList(), nestedRooms);
+    }
+
+    protected (int Hub, int Joint) AddHub(int? jointPhase, int length)
+    {
+        int width = length >= 25 ? Random.Choice((int[])[6, 8]) : 6;
+        int hub = AddHall(new UnitRect(0, 0, length, width), 0, true);
+        var hubRect = RectOf(hub);
+        int joint = jointPhase is null ? hub : AddRoom(hubRect.Beside(Side.East, 4, 4, hubRect.V + (width - 4) / 2), RoomType.Passage, jointPhase.Value, isJoint: true);
+        return (hub, joint);
+    }
+
+    protected int AddHall(UnitRect rect, int phase, bool alongU)
+    {
+        int id = Grid.Add(rect, GridKind.Hall, 0, phase, alongU: alongU);
+        Draft.Shapes[id] = [rect];
+        return id;
+    }
+
+    protected int AddArm(int owner, UnitRect rect, bool alongU) => Draft.AddArm(owner, rect, alongU);
+
+    protected int AddRoom(UnitRect rect, RoomType type, int phase, bool isJoint = false, int group = 0)
+    {
+        int id = Grid.Add(rect, GridKind.Room, group == 0 ? NewGroup() : group, phase, type, isJoint: isJoint);
+        Draft.Shapes[id] = [rect];
+        return id;
+    }
+
+    protected int AddEndRoom(int hall, Side end, int phase, bool viaNeck)
+    {
+        var rect = RectOf(hall);
+        int along = Math.Max(viaNeck ? 5 : 4, Size(0.9f, 1.1f));
+        (int low, int high) = rect.GetSpan(end);
+        int span = high - low;
+        if (!viaNeck)
+        {
+            return AddRoom(rect.Beside(end, along, Size(0.9f, 1.1f), low + FloorDivide(span - along, 2)), RoomType.Bare, phase);
+        }
+
+        var neck = rect.Beside(end, 3, NeckDepth, low + FloorDivide(span - 3, 2));
+        int id = AddRoom(neck.Beside(end, along, Size(0.9f, 1.1f), low + FloorDivide(span - along, 2)), RoomType.Bare, phase);
+        Grid.Add(neck, GridKind.Neck, Grid[id].Group, phase, owner: id);
+        Draft.Shapes[id].Add(neck);
+        return id;
+    }
+
+    protected UnitRect RectOf(int id) => Draft.RectOf(id);
+
+    protected int NewGroup() => Draft.NewGroup();
+
+    protected Dictionary<int, int> DoorDepths(IReadOnlyList<int> ids) => ids
+        .ToDictionary(room => room, room => ids.Where(other => Shapes(room).Any(rect => Shapes(other).Any(part => rect.SharesWall(part)))).ToList())
+        .MeasureHops([ids[0]]);
+
+    protected int Size(float low, float high) => Draft.Size(low, high);
+
+    protected RoomType DrawType(IReadOnlyList<(RoomType Type, float Weight)> types, RoomType main) => Draft.DrawType(types, main);
+
+    private static int MinRoomsOf(LabWing kind) => kind == LabWing.Research ? 7 : SolvedWings.First(wing => wing.Kind == kind).MinRooms;
+
+    private static int MaxRoomsOf(LabWing kind) => kind == LabWing.Research ? 12 : SolvedWings.First(wing => wing.Kind == kind).MaxRooms;
+
+    private static RoomShape OfficeL(int width, int height, int notchWidth, int notchHeight) =>
+        new(RoomShape.Polygon(new(0, 0), new(0, height), new(width - notchWidth, height), new(width - notchWidth, height - notchHeight), new(width, height - notchHeight), new(width, 0)),
+            WingSolver.Doors, RoomShape.AllTurns);
+
+    private static UnitRect Transformed(UnitRect rect, Func<Cell, Cell> map)
+    {
+        var a = map(new Cell(rect.U, rect.V));
+        var b = map(new Cell(rect.U + rect.W - 1, rect.V + rect.H - 1));
+        return new UnitRect(Math.Min(a.U, b.U), Math.Min(a.V, b.V), Math.Abs(a.U - b.U) + 1, Math.Abs(a.V - b.V) + 1);
     }
 
     // Grows arms off a passage into the free gaps around it, opening first those that end against an unjoined room of its phase, and returns how
@@ -185,8 +455,6 @@ internal abstract partial class BuildingGrammar
         return reaching;
     }
 
-    public virtual void PlaceSideRooms() => new SideRoomPlacer(Draft, BackTypes).PlaceClosets();
-
     private List<int> BuildGated(int joint, int rooms, int phase)
     {
         var kinds = new List<LabWing>();
@@ -208,7 +476,6 @@ internal abstract partial class BuildingGrammar
 
         foreach (var kind in Random.Shuffled(kinds).Concat(Random.Shuffled(GatedWings)).Distinct())
         {
-            int before = CountRegularRooms();
             var built = kind switch
             {
                 LabWing.Suite => LayWing(Suite, joint, rooms, phase),
@@ -221,144 +488,18 @@ internal abstract partial class BuildingGrammar
 
             if (built.Count > 0)
             {
-                Count(BuildingTally.Wing, kind);
-                int missing = rooms - (CountRegularRooms() - before);
-                Count(BuildingTally.Short, kind, Math.Max(0, missing));
                 return built;
             }
-
-            Count(BuildingTally.Fail, kind);
         }
 
         return [];
     }
 
-    internal static IReadOnlyList<LabWing> GetSecondWings(LevelStyle gate, bool isIntro) => gate switch
-    {
-        LevelStyle.LockedDoors => isIntro ? [LabWing.Suite] : GatedWings,
-        LevelStyle.Blackout => DepotWings,
-        LevelStyle.Ungated => [BigRoomHalls.Kind],
-        _ => []
-    };
-
     private int CountRegularRooms() => Grid.Rooms.Count(room => room is { Kind: GridKind.Room, IsJoint: false } && room.Type != RoomType.Passage);
-
-    // Holds the wings that can stand behind a locked gate, none of which has a breaker of its own
-    private static readonly LabWing[] GatedWings = [LabWing.Gallery, LabWing.Echelon, LabWing.Airlock, LabWing.Research, LabWing.BigRoomHalls];
-
-    private static readonly LabWing[] DepotWings = [LabWing.DepotSections, LabWing.Dock, LabWing.ServiceCorridor];
-
-    private static int MinRoomsOf(LabWing kind) => kind == LabWing.Research ? 7 : SolvedWings.First(wing => wing.Kind == kind).MinRooms;
-
-    private static int MaxRoomsOf(LabWing kind) => kind == LabWing.Research ? 12 : SolvedWings.First(wing => wing.Kind == kind).MaxRooms;
-
-    protected void BuildSequence(int rooms)
-    {
-        // Ring both sides, one jammed and one open for the hub's loop
-        var plan = PlanOffices(Math.Min(FirstWingRooms(), Math.Max(4, rooms - 3)) - 1, false, true, HubSides, 2);
-        (int hub, int joint) = AddHub(0, plan.Length);
-        Start = AddEndRoom(hub, Side.West, 0, viaNeck: false);
-        var (built, _) = LayOffices(hub, plan, IsPacked, 0);
-        int wing = Grid.Rooms.Count + 1;
-        var rest = rooms - 1 - built.Count > 0 ? LayWing(BigRoomHalls, joint, rooms - 1 - built.Count, 0) : [];
-        MarkSecondWing(wing);
-        if (End is null)
-        {
-            EndFarthest(rest.Count > 0 ? rest : built);
-        }
-    }
 
     private void MarkSecondWing(int first) => SecondWing.UnionWith(Grid.Rooms
         .Where(room => room.Id >= first && room.Kind is GridKind.Room or GridKind.Hall)
         .Select(room => room.Id));
-
-    protected void EndFarthest(IReadOnlyList<int> rooms)
-    {
-        if (Start is null || rooms.Count == 0)
-        {
-            return;
-        }
-
-        int[] walkable = Grid.Rooms
-            .Where(room => room.Kind is GridKind.Room or GridKind.Hall && room.Id != Start)
-            .Select(room => room.Id)
-            .Prepend(Start.Value)
-            .ToArray();
-
-        var depths = DoorDepths(walkable);
-        End = rooms.Where(room => room != Start).DefaultIfEmpty(rooms[0]).MaxBy(depths.GetValueOrDefault);
-    }
-
-    private static readonly RoomShape[] OfficeRooms =
-    [
-        WingSolver.Box(5, 5), WingSolver.Box(6, 5), WingSolver.Box(6, 6), WingSolver.Box(7, 5), WingSolver.Box(6, 4), WingSolver.Box(5, 4),
-        OfficeL(7, 6, 3, 3), OfficeL(6, 7, 2, 3), OfficeL(7, 7, 3, 3), OfficeL(6, 6, 3, 2)
-    ];
-
-    private static readonly RoomShape[] RingHallRooms = [WingSolver.Box(6, 6), WingSolver.Box(7, 6), WingSolver.Box(6, 8), WingSolver.Box(7, 8)];
-    private static readonly RoomShape[] SmallRooms = [WingSolver.Box(4, 5)];
-    private static readonly RoomShape[] BigOfficeRooms = [WingSolver.Box(8, 7), OfficeL(8, 8, 3, 2), OfficeL(9, 7, 3, 2)];
-    private static readonly RoomShape[] BigRingHallRooms = [WingSolver.Box(7, 8), WingSolver.Box(8, 7)];
-
-    private static RoomShape OfficeL(int width, int height, int notchWidth, int notchHeight) =>
-        new(RoomShape.Polygon(new(0, 0), new(0, height), new(width - notchWidth, height), new(width - notchWidth, height - notchHeight), new(width, height - notchHeight), new(width, 0)),
-            WingSolver.Doors, RoomShape.AllTurns);
-
-    protected void BuildLockedOffices(int rooms)
-    {
-        var plan = PlanOffices(FirstWingRooms() - 1, true, false, HubSides);
-        (int hub, int joint) = AddHub(1, plan.Length);
-        Start = AddEndRoom(hub, Side.West, 0, viaNeck: false);
-        Locks.Add((hub, joint));
-        GateRoom = joint;
-        (var built, int? key) = LayOffices(hub, plan, IsPacked && !IsIntro, 1);
-        key ??= built.DefaultIfEmpty(Start.Value).Last();
-        Grid[key.Value].Type = RoomType.MachineRoom;
-        Keys.Add(key.Value);
-        int left = IsIntro ? Math.Clamp(rooms - 1 - built.Count, 2, IntroSuiteMaxRooms) : rooms - 1 - built.Count;
-        int wing = Grid.Rooms.Count + 1;
-        var gatedRooms = BuildGated(joint, left, 1);
-        if (gatedRooms.Count == 0 && left > 4)
-        {
-            Count(BuildingTally.GatedRetry);
-            gatedRooms = BuildGated(joint, left - 2, 1);
-        }
-
-        MarkSecondWing(wing);
-
-        if (End is null)
-        {
-            EndFarthest(gatedRooms);
-        }
-    }
-
-    protected void BuildDarkOffices(int rooms)
-    {
-        var plan = PlanOffices(FirstWingRooms() - 1, false, true, HubSides);
-        (int hub, _) = AddHub(null, plan.Length);
-        Start = AddEndRoom(hub, Side.West, 0, viaNeck: true);
-        var (built, _) = LayOffices(hub, plan, true, 2);
-        int second = Math.Clamp(rooms - 1 - built.Count, 6, SecondWingMaxRooms);
-        int last = Math.Max(2, GrammarRandom.Round(second * 0.35f));
-        var named = Request.SecondWing;
-        var kind = named is not null && DepotWings.Contains(named.Value)
-            ? named.Value
-            : Random.Weighted([(LabWing.DepotSections, 4), (LabWing.ServiceCorridor, 1), (LabWing.Dock, 1)]);
-
-        int wing = Grid.Rooms.Count + 1;
-        var (depots, nested) = BuildDepotLoop(hub, Math.Max(second - last, DepotWing.GetMinSlots(kind)), 1, 2, last, kind);
-        if (depots.Count == 0)
-        {
-            Count(BuildingTally.DarkBlockUnplaced);
-            return;
-        }
-
-        Trigger = Run[0];
-        MarkSecondWing(wing);
-        LockedSiteRooms.UnionWith(nested.Where(SecondWing.Contains));
-        Keys.Add(Run[^1]);
-        Grid[Run[^1]].Type = RoomType.MachineRoom;
-    }
 
     private int FirstWingRooms() => IsIntro ? Math.Clamp(Request.Rooms - IntroSuiteMaxRooms, 6, 10) : Math.Clamp(Request.Rooms - SecondWingMaxRooms + 2, 12, 14);
 
@@ -390,9 +531,6 @@ internal abstract partial class BuildingGrammar
                 pod = LayOfficePod(hub, pods[i].Side, size, false, phase, packed, false, i == keyAt);
             }
 
-            Count(pod.Count == 0 ? BuildingTally.OfficePodUnplaced : BuildingTally.OfficePod);
-            Count(pods[i].IsRing ? BuildingTally.OfficeRingAsked : BuildingTally.OfficeClumpAsked, pods[i].Rooms);
-            Count(pods[i].IsRing ? BuildingTally.OfficeRingBuilt : BuildingTally.OfficeClumpBuilt, pod.Count);
             if (i == keyAt && pod.Count > 0)
             {
                 key = pod[^1];
@@ -435,9 +573,6 @@ internal abstract partial class BuildingGrammar
         Draft.OfficeWing.UnionWith(built);
         return (built, key);
     }
-
-    // Draws the office pods for about the given number of rooms and for the hub length that their longer side needs, locks a pod on a dark level and jams the second hall door of a ring on a lit one
-    private static readonly DoorSides[] HubSides = [DoorSides.MinY, DoorSides.MaxY];
 
     private OfficePlan PlanOffices(int rooms, bool hasKey, bool isLit, IReadOnlyList<DoorSides> sides, int leastRings = 1)
     {
@@ -501,10 +636,6 @@ internal abstract partial class BuildingGrammar
         bool isCrowded = pods.GroupBy(pod => pod.Side).Any(side => side.Any(pod => pod.IsRing) && side.Any(pod => !pod.IsRing));
         return new OfficePlan(pods, keyAt, locked, jammedAt, Math.Clamp(along + 4, 16, isCrowded ? 40 : 32));
     }
-
-    private readonly record struct OfficePod(DoorSides Side, bool IsRing, int Rooms);
-
-    private readonly record struct OfficePlan(IReadOnlyList<OfficePod> Pods, int KeyAt, IReadOnlySet<int> Locked, int JammedAt, int Length);
 
     private List<int> LayOfficePod(int hub, DoorSides side, int rooms, bool isRing, int phase, bool packed, bool jam, bool isKey)
     {
@@ -593,7 +724,6 @@ internal abstract partial class BuildingGrammar
                 var map = wing.Lay(hub, [EndStrip(hub)], isFolded ? 1 : 2);
                 if (map.Count == 0)
                 {
-                    Count(isFolded ? BuildingTally.OfficeFoldUnsolved : BuildingTally.OfficeClumpUnsolved);
                     continue;
                 }
 
@@ -613,112 +743,6 @@ internal abstract partial class BuildingGrammar
         int AddOffice(GraphWing wing, RoomShape[] templates) => wing.AddRoom(DrawType(FrontTypes, RoomType.Office), phase, group, templates);
     }
 
-    protected (List<int> Rooms, List<int> Nested) BuildDepotLoop(int from, int slots, int phase, int nestedPhase, int nested, LabWing kind)
-    {
-        slots = Math.Min(slots, 11);
-        var baseRect = RectOf(from);
-        DepotWingLayout? layout = null;
-        Func<Cell, Cell>? place = null;
-        for (int attempt = 0; attempt < 6 && layout is null; attempt++)
-        {
-            var drawnKind = attempt < 4 ? kind : LabWing.DepotSections;
-            var drawn = new DepotWing(Random).Draw(drawnKind, slots, nested, baseRect.H);
-            place = drawn is null ? null : Place(drawn, baseRect, from);
-            Count(drawn is null ? BuildingTally.DepotWingUndrawn : place is null ? BuildingTally.DepotWingCollides : BuildingTally.DepotWing);
-            if (drawn is not null && place is not null)
-            {
-                Count(BuildingTally.DepotWing, drawn.Kind);
-            }
-            layout = place is null ? null : drawn;
-        }
-
-        if (layout is null || place is null)
-        {
-            Count(BuildingTally.DepotWingUnplaced);
-            return ([], []);
-        }
-
-        var ids = new Dictionary<int, int>();
-        var open = new HashSet<RoomPair>();
-        var nestedRooms = new List<int>();
-        var groups = new Dictionary<int, int> { [0] = NewGroup(), [1] = NewGroup() };
-        var order = layout.Run
-            .Concat(layout.Rooms.Select(room => room.Id).Where(id => !layout.Run.Contains(id)))
-            .Select(id => layout.Rooms[id])
-            .ToArray();
-
-        foreach (var room in order)
-        {
-            bool isNested = room.Role is not (DepotRole.Entry or DepotRole.Run or DepotRole.Passage or DepotRole.Breaker);
-            int roomPhase = isNested ? nestedPhase : phase;
-            int group = room.Section >= 0 ? groups[room.Section] : NewGroup();
-            var type = room.Role switch
-            {
-                DepotRole.Entry => RoomType.Depot,
-                DepotRole.Run => room.Id == layout.Run[1] ? RoomType.Depot : DrawType(DepotTypes, RoomType.Depot),
-                DepotRole.Passage or DepotRole.Link or DepotRole.Corridor => RoomType.Passage,
-                DepotRole.Breaker => RoomType.MachineRoom,
-                DepotRole.Office => RoomType.Office,
-                _ => RoomType.Storage
-            };
-
-            var neck = room.Neck is null ? [] : room.Neck.Value.Units.ToHashSet();
-            var body = room.Cells.Where(cell => !neck.Contains(cell)).Select(place).ToHashSet();
-            // Grow the entry strip out of the gate's passage into one entrance depot
-            bool isJoiningGate = room.Id == layout.Run[0] && Grid[from].IsJoint && room.Neck is null;
-            int id = isJoiningGate ? from : AddDepot(body.ToRects(), type, roomPhase, group);
-            if (isJoiningGate)
-            {
-                foreach (var rect in body.ToRects())
-                {
-                    AddArm(from, rect, rect.W >= rect.H);
-                }
-
-                Grid[from].Type = RoomType.Depot;
-                Draft.KeepsOutline.Add(from);
-            }
-
-            ids[room.Id] = id;
-            if (room.Neck is not null)
-            {
-                var neckRect = neck.Select(place).ToHashSet().ToRects()[0];
-                Grid.Add(neckRect, GridKind.Neck, group, roomPhase, owner: id);
-                Draft.Shapes[id].Add(neckRect);
-            }
-
-            if (isNested)
-            {
-                nestedRooms.Add(id);
-            }
-        }
-
-        var doors = layout.Doors
-            .Select(pair => (ids[pair.A], ids[pair.B]))
-            .Prepend((from, ids[layout.Run[0]]))
-            .Where(pair => pair.Item1 != pair.Item2)
-            .ToArray();
-
-        foreach ((int roomA, int roomB) in doors)
-        {
-            AddDesignedDoor(roomA, roomB, open);
-        }
-
-        foreach ((int a, int b) in layout.Shortcuts)
-        {
-            open.Add(new RoomPair(ids[a], ids[b]));
-            Shortcuts.Add(new RoomPair(ids[a], ids[b]));
-        }
-
-        JammedWalls.AddRange(layout.Jammed.Select(pair => new RoomPair(ids[pair.A], ids[pair.B])));
-        CloseWing(ids.Values.ToArray(), open, new HashSet<int>());
-        var run = layout.Run
-            .Select(id => ids[id])
-            .ToList();
-
-        Run = run;
-        return (run.ToList(), nestedRooms);
-    }
-
     private List<int> BuildResearchWing(int joint, int rooms, int phase)
     {
         var baseRect = RectOf(joint);
@@ -726,7 +750,6 @@ internal abstract partial class BuildingGrammar
         {
             var layout = new ResearchWing(Random).Draw(rooms);
             var map = layout is null ? null : PlaceResearch(layout, baseRect, joint);
-            Count(layout is null ? BuildingTally.ResearchUndrawn : map is null ? BuildingTally.ResearchCollides : BuildingTally.ResearchWing);
             if (layout is null || map is null)
             {
                 continue;
@@ -821,13 +844,6 @@ internal abstract partial class BuildingGrammar
         return null;
     }
 
-    private static UnitRect Transformed(UnitRect rect, Func<Cell, Cell> map)
-    {
-        var a = map(new Cell(rect.U, rect.V));
-        var b = map(new Cell(rect.U + rect.W - 1, rect.V + rect.H - 1));
-        return new UnitRect(Math.Min(a.U, b.U), Math.Min(a.V, b.V), Math.Abs(a.U - b.U) + 1, Math.Abs(a.V - b.V) + 1);
-    }
-
     private UnitRect[] GetObstacles(int from) => Grid.Rooms
         .Where(room => room.Id != from && room.Owner != from)
         .Select(room => room.Rect)
@@ -905,62 +921,9 @@ internal abstract partial class BuildingGrammar
         }
     }
 
-    protected (int Hub, int Joint) AddHub(int? jointPhase, int length)
-    {
-        int width = length >= 25 ? Random.Choice((int[])[6, 8]) : 6;
-        int hub = AddHall(new UnitRect(0, 0, length, width), 0, true);
-        var hubRect = RectOf(hub);
-        int joint = jointPhase is null ? hub : AddRoom(hubRect.Beside(Side.East, 4, 4, hubRect.V + (width - 4) / 2), RoomType.Passage, jointPhase.Value, isJoint: true);
-        return (hub, joint);
-    }
-
-    protected int AddHall(UnitRect rect, int phase, bool alongU)
-    {
-        int id = Grid.Add(rect, GridKind.Hall, 0, phase, alongU: alongU);
-        Draft.Shapes[id] = [rect];
-        return id;
-    }
-
-    protected int AddArm(int owner, UnitRect rect, bool alongU) => Draft.AddArm(owner, rect, alongU);
-
-    protected int AddRoom(UnitRect rect, RoomType type, int phase, bool isJoint = false, int group = 0)
-    {
-        int id = Grid.Add(rect, GridKind.Room, group == 0 ? NewGroup() : group, phase, type, isJoint: isJoint);
-        Draft.Shapes[id] = [rect];
-        return id;
-    }
-
-    protected int AddEndRoom(int hall, Side end, int phase, bool viaNeck)
-    {
-        var rect = RectOf(hall);
-        int along = Math.Max(viaNeck ? 5 : 4, Size(0.9f, 1.1f));
-        (int low, int high) = rect.GetSpan(end);
-        int span = high - low;
-        if (!viaNeck)
-        {
-            return AddRoom(rect.Beside(end, along, Size(0.9f, 1.1f), low + FloorDivide(span - along, 2)), RoomType.Bare, phase);
-        }
-
-        var neck = rect.Beside(end, 3, NeckDepth, low + FloorDivide(span - 3, 2));
-        int id = AddRoom(neck.Beside(end, along, Size(0.9f, 1.1f), low + FloorDivide(span - along, 2)), RoomType.Bare, phase);
-        Grid.Add(neck, GridKind.Neck, Grid[id].Group, phase, owner: id);
-        Draft.Shapes[id].Add(neck);
-        return id;
-    }
-
-    protected UnitRect RectOf(int id) => Draft.RectOf(id);
-
-    protected int NewGroup() => Draft.NewGroup();
-
     private IReadOnlyList<UnitRect> Shapes(int id) => Draft.GetShapes(id);
 
-    protected Dictionary<int, int> DoorDepths(IReadOnlyList<int> ids) => ids
-        .ToDictionary(room => room, room => ids.Where(other => Shapes(room).Any(rect => Shapes(other).Any(part => rect.SharesWall(part)))).ToList())
-        .MeasureHops([ids[0]]);
+    private readonly record struct OfficePod(DoorSides Side, bool IsRing, int Rooms);
 
-    protected int Size(float low, float high) => Draft.Size(low, high);
-
-    protected RoomType DrawType(IReadOnlyList<(RoomType Type, float Weight)> types, RoomType main) => Draft.DrawType(types, main);
-
-    protected static int FloorDivide(int value, int divisor) => (int)MathF.Floor(value / (float)divisor);
+    private readonly record struct OfficePlan(IReadOnlyList<OfficePod> Pods, int KeyAt, IReadOnlySet<int> Locked, int JammedAt, int Length);
 }

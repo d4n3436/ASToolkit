@@ -4,7 +4,7 @@ using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Analysis.Survey;
 using ASToolkit.Core;
@@ -186,7 +186,7 @@ internal sealed class EncounterPlacer
 
         foreach ((int i, var point) in best)
         {
-            _ctx.Map.Add(group[i], point.X, point.Y, 0, _ctx.Rng.NextAngle(), MapBuilder.MonsterPayload, Army.Monsters, unique: false, source: SpriteSource.Model);
+            _ctx.Map.Add(group[i], point.X, point.Y, 0, _ctx.Rng.NextAngle(), MapBuilder.MonsterPayload, Army.Monsters, unique: false);
             _ctx.Occupancy.Add(group[i], point, 0);
         }
 
@@ -283,7 +283,7 @@ internal sealed class EncounterPlacer
                 point = placed?.Point ?? ordered[0].Point;
                 if (placed is null)
                 {
-                    _ctx.Map.Add(KnownObject.Spawner, point.Value.X, point.Value.Y, 0, 0, payload, Army.Monsters, unique: false, source: SpriteSource.Model);
+                    _ctx.Map.Add(KnownObject.Spawner, point.Value.X, point.Value.Y, 0, 0, payload, Army.Monsters, unique: false);
                 }
             }
 
@@ -471,8 +471,7 @@ internal sealed class EncounterPlacer
         {
             var point = spots[i % spots.Length];
             _spawners.Add(point);
-            _ctx.Map.Add(KnownObject.Spawner, point.X, point.Y, 0, 0, SpawnerProgram.Create(fight.Groups[i], new TriggerArea(Point.Truncate(center), radius), [center]).ToPayload(), Army.Monsters, unique: false,
-                source: SpriteSource.Model);
+            _ctx.Map.Add(KnownObject.Spawner, point.X, point.Y, 0, 0, SpawnerProgram.Create(fight.Groups[i], new TriggerArea(Point.Truncate(center), radius), [center]).ToPayload(), Army.Monsters, unique: false);
         }
 
         // Break the wall when the player enters the trigger

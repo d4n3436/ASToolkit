@@ -1,5 +1,5 @@
 using System.Numerics;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Analysis;
 using ASToolkit.Bot;
 using ASToolkit.Engine;
 using ASToolkit.Formats;

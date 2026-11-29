@@ -3,7 +3,7 @@ using ASToolkit.Generation.Geometry;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Rooms;
 using ASToolkit.Core;
 

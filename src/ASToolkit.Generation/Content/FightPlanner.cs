@@ -3,7 +3,7 @@ using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Survey;
 using ASToolkit.Core;
 
@@ -551,8 +551,4 @@ internal sealed class FightPlanner
 internal sealed record FightRule(float[] OpeningRanks, float OpeningAmbushShare, float PureShare, float MixedVariantMax)
 {
     public static readonly FightRule Campaign = new([0.17f, 0.4f, 0.5f, 0.67f, 0.8f, 0.8f, 0.83f, 1, 1, 1], 0.7f, 0.29f, 0.82f);
-
-    public static readonly FightRule AddOn = new([0.67f, 0.88f, 1, 1, 1, 1, 1], 1, 0.28f, 0.82f);
-
-    public static FightRule For(GenerationStyle style) => style == GenerationStyle.Campaign ? Campaign : AddOn;
 }

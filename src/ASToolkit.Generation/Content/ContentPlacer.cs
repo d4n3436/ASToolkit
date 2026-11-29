@@ -5,7 +5,7 @@ using ASToolkit.Generation.Geometry;
 using ASToolkit.Generation.Layout;
 using ASToolkit.Generation.Output;
 using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Reference;
+using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Core;
 
