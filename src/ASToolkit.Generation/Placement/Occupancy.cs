@@ -52,6 +52,7 @@ internal sealed class Occupancy
     private readonly List<Piece> _raised = [];
     private readonly List<Vector2> _units = [];
     private readonly List<Vector2> _pickups = [];
+    private readonly List<Vector2> _switches = [];
     private readonly List<Vector2> _sites = [];
     private readonly List<Box> _obstacles = [];
     private readonly List<Box> _blockers = [];
@@ -181,6 +182,8 @@ internal sealed class Occupancy
     public bool IsFloor(Point cell) => _structure.Cells.ContainsKey(cell);
 
     public void ReserveCells(IEnumerable<Point> cells) => _reserved.UnionWith(cells);
+
+    public void AddSwitch(Vector2 point) => _switches.Add(point);
 
     public void KeepClear(Vector2 center, float reach) => _keepClear.Add(new KeptClearCircle(center, reach));
 
@@ -336,7 +339,7 @@ internal sealed class Occupancy
         var walkerBoxes = GetWalkerBoxes(id, in gameObject, point, direction);
         var cells = GetCells(in gameObject, point, walkerBoxes);
         return (isInScene || !cells.Overlaps(_reserved)) &&
-            (!IsFloorBlocker(in gameObject, z) || IsFloorJoinedWithout(cells) && (z >= HeadHeight || CanPassAround(walkerBoxes) && CanReachPickups(walkerBoxes)));
+            (!IsFloorBlocker(in gameObject, z) || IsFloorJoinedWithout(cells) && (z >= HeadHeight || CanPassAround(walkerBoxes) && CanReachPoints(_pickups, walkerBoxes) && CanReachPoints(_switches, walkerBoxes)));
     }
 
     public void AddObject(KnownObject id, Vector2 point, float z, Angle direction = default)
@@ -736,13 +739,13 @@ internal sealed class Occupancy
         return true;
     }
 
-    private bool CanReachPickups(ReadOnlySpan<Box> walkerBoxes)
+    private bool CanReachPoints(List<Vector2> points, ReadOnlySpan<Box> walkerBoxes)
     {
-        foreach (var pickup in _pickups)
+        foreach (var point in points)
         {
             foreach (var box in walkerBoxes)
             {
-                if (box.GetDistance(pickup) < PickupSpotReach && !HasSpotNear(pickup, walkerBoxes))
+                if (box.GetDistance(point) < PickupSpotReach && !HasSpotNear(point, walkerBoxes))
                 {
                     return false;
                 }

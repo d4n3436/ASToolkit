@@ -38,6 +38,7 @@ public class LevelPipelineIntegrationTests
     private const float SpacingSlack = 1;
     private const float UnderShare = 0.33f;
     private const float DoorPanelReach = 50;
+    private const int BreakerWallTraps = 16;
 
     [Fact]
     public void Generate_BothStyles_LayOutEveryLevel()
@@ -452,6 +453,22 @@ public class LevelPipelineIntegrationTests
                 {
                     broken.Add($"{generated.Name}: closet {closet.Id} opens only into other closets");
                 }
+            }
+        }
+
+        Assert.True(broken.Count == 0, string.Join(Environment.NewLine, broken));
+    }
+
+    [Fact]
+    public void Generate_BothStyles_KeepBreakableWallsWithinTheBreakerScriptsArray()
+    {
+        var broken = new List<string>();
+        foreach (var generated in GeneratedLevels.GetInteriorCases().Where(level => level.Level.Map.Sprites.Any(sprite => sprite.Id == KnownObject.BreakerOff)))
+        {
+            int walls = generated.Level.Map.Sprites.Count(sprite => sprite.Id == KnownObject.BreakableWall);
+            if (walls > BreakerWallTraps)
+            {
+                broken.Add($"{generated.Name}: {walls} breakable walls");
             }
         }
 

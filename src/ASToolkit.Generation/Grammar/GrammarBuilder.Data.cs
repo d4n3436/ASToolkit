@@ -148,15 +148,11 @@ internal sealed partial class GrammarBuilder
     public static readonly Rule[] BigRoomHalls =
     [
         new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2), Max: new(0, -2)),
-        MakeEdge(X, 0, 0), MakeEdge(X, 34, 40), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6), MakeBox(Label.H1, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.H1, Label.Joint),
+        MakeEdge(X, 0, 0), MakeEdge(X, 24, 30), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6), MakeBox(Label.H1, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.H1, Label.Joint),
         new(Operation.Frame, Label.H1, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3), MakeEdge(X, 0, 0), MakeEdge(X, 6, 6), MakeEdge(Y, 0, 0), MakeEdge(Y, 6, 6), MakeBox(Label.Cross, Passage, 0, 0, 1, 1), MakeDoor(Label.Cross, Label.H1),
-        new(Operation.Frame, Label.Cross, Role: RoomRole.SecondWing, Sides: Sides.North | Sides.South), MakeEdge(X, 0, 0), MakeEdge(X, 24, 32), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6),
+        new(Operation.Frame, Label.Cross, Role: RoomRole.SecondWing, Sides: Sides.North | Sides.South), MakeEdge(X, 0, 0), MakeEdge(X, 56, 64), MakeEdge(Y, 0, 0), MakeEdge(Y, 7, 8),
         MakeBox(Label.H2, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.H2, Label.Cross),
-        new(Operation.Frame, Label.H2, Role: RoomRole.SecondWing, Sides: Sides.East | Sides.West, Clear: 2, Odds: 95, Min: new(0, 10), Max: new(0, 20)), MakeEdge(X, 0, 0), MakeEdge(X, 6, 6), MakeEdge(Y, 0, 0), MakeEdge(Y, 6, 6),
-        MakeBox(Label.Cross2, Passage, 0, 0, 1, 1), MakeDoor(Label.Cross2, Label.H2),
-        new(Operation.Frame, Label.Cross2, Role: RoomRole.SecondWing, Odds: 95), MakeEdge(X, 0, 0), MakeEdge(X, 22, 30), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6),
-        MakeBox(Label.H3, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.H3, Label.Cross2),
-        new(Operation.Frame, Clear: 2, Phase: 0), new(Operation.Attach, Label.Big, Pick.Of(Label.H1, Label.H2, Label.H3), Min: new(10, 12), Max: new(14, 16), Times: new(6, 9), Type: ComputerRoom, Phase: -2, Clear: 2, Odds: 99, Via: new(15, 3)),
+        new(Operation.Frame, Clear: 2, Phase: 0), new(Operation.Attach, Label.Big, Pick.Of(Label.H1, Label.H2), Min: new(10, 12), Max: new(14, 16), Times: new(6, 9), Type: ComputerRoom, Phase: -2, Clear: 2, Odds: 99, Via: new(15, 3)),
         new(Operation.Notch, Label.Big, Chance: 40)
     ];
 

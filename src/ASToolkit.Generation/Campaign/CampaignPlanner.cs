@@ -18,6 +18,8 @@ public sealed class CampaignPlanner
     private const int CannonLevelMin = 7;
     private const int CannonLevelMax = 8;
     private const int MinRooms = 4;
+    private const int MaxBreakableWalls = 16;
+    private const int MaxSecretClosets = MaxBreakableWalls - 1;
     private const int FirstLevelMaxRooms = 12;
     private const int LabMaxRooms = 28;
     private const int LockedLabMaxRooms = 24;
@@ -43,7 +45,7 @@ public sealed class CampaignPlanner
         [LabWing.Dock] = 226_000
     };
 
-    private static readonly LabWing[] GatedWings = [LabWing.Gallery, LabWing.Echelon, LabWing.Airlock, LabWing.Research, LabWing.BigRoomHalls];
+    private static readonly LabWing[] GatedWings = [LabWing.Gallery, LabWing.Echelon, LabWing.Airlock, LabWing.Research];
     private static readonly LabWing[] DepotWings = [LabWing.DepotSections, LabWing.Dock];
     private static readonly LevelStyle[] OpeningGates = [LevelStyle.LockedDoors, LevelStyle.LockedDoors, LevelStyle.Blackout];
 
@@ -245,6 +247,7 @@ public sealed class CampaignPlanner
     {
         var wings = new LabWing?[buildings.Length];
         var used = new HashSet<LabWing>();
+        int lastLab = buildings.LastIndexOf(Building.UndergroundLab);
         var levels = Enumerable.Range(0, buildings.Length)
             .Where(level => GetChoices(level).Count > 0)
             .OrderBy(level => GetChoices(level).Count)
@@ -264,13 +267,13 @@ public sealed class CampaignPlanner
         return wings;
 
         IReadOnlyList<LabWing> GetChoices(int level) => buildings[level] == Building.UndergroundLab
-            ? GetSecondWings(gates[level], IsIntro(level, gates[level]))
+            ? GetSecondWings(gates[level], IsIntro(level, gates[level]), level == lastLab)
             : [];
     }
 
-    private static LabWing[] GetSecondWings(LevelStyle gate, bool isIntro) => gate switch
+    private static LabWing[] GetSecondWings(LevelStyle gate, bool isIntro, bool isLastLab) => gate switch
     {
-        LevelStyle.LockedDoors => isIntro ? [LabWing.Suite] : GatedWings,
+        LevelStyle.LockedDoors => isIntro ? [LabWing.Suite] : isLastLab ? [LabWing.BigRoomHalls] : GatedWings,
         LevelStyle.Blackout => DepotWings,
         LevelStyle.Ungated => [LabWing.BigRoomHalls],
         _ => []
@@ -300,9 +303,9 @@ public sealed class CampaignPlanner
         }
 
         rooms = SizeLab(rooms, wallSet, IsIntro(level, gate), gate);
-        if (wing is LabWing labWing)
+        if (wing is not null)
         {
-            floor = rooms * LabFloorPerRoom[labWing];
+            floor = rooms * LabFloorPerRoom[wing.Value];
         }
 
         var draft = new LevelDraft
@@ -319,7 +322,7 @@ public sealed class CampaignPlanner
         }
 
         bool isBasement = wallSet == WallSet.Basement;
-        draft.SecretClosets = isBasement ? (int)MathF.Round(DrawRate(rng, _model.SecretClosets, level) * rates) : 0;
+        draft.SecretClosets = isBasement ? Math.Min(MaxSecretClosets, (int)MathF.Round(DrawRate(rng, _model.SecretClosets, level) * rates)) : 0;
         draft.PickupCounts[ItemCategory.Money] = isBasement
             ? (int)MathF.Round(draft.SecretClosets * CashPerCloset[rng.Next(CashPerCloset.Length)] + LabOpenCash[rng.Next(LabOpenCash.Length)] * rates)
             : WarehouseCash[rng.Next(WarehouseCash.Length)];

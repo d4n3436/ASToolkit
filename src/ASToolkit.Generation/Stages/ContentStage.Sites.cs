@@ -231,6 +231,7 @@ internal sealed partial class ContentStage
         var pick = reserved.Value.ScaleCoordinates(scale).MoveAlong(_rng.Next(scale));
         _structure.Writer.Add(KnownObject.BreakerOff, _structure.Grid.GetPiecePosition(pick) + BreakerOffset, 0, default, false);
         _occupancy.Taken.Add(pick.First);
+        _occupancy.AddSwitch(_structure.Grid.GetPiecePosition(pick) + BreakerOffset);
         _breaker = new BreakerSpot(_structure.Cells.GetValueOrDefault(pick.First, -1), _structure.Grid.GetPiecePosition(pick) + BreakerOffset);
         var trigger = FindRoom(RoomRole.Trigger);
         _script.DoorsOpen = trigger is not null;
