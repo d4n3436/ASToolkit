@@ -5,7 +5,7 @@ using ASToolkit.Engine.IO;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents a picture read from a Z file, which holds a 16-bit depth value for each pixel, with the empty runs of every row compressed.
+/// Represents a picture read from a Z file of 16-bit depth values.
 /// </summary>
 public sealed class ZImage : PictureImage
 {
@@ -62,7 +62,7 @@ public sealed class ZImage : PictureImage
     }
 
     /// <summary>
-    /// Goes to the next frame, which is read from the file, and back to the first frame after the last one.
+    /// Reads the next frame from the file, going back to the first frame after the last one.
     /// </summary>
     [EngineRoutine(0x004288c0)]
     public override void Advance()

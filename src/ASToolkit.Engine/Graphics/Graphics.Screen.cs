@@ -210,7 +210,7 @@ public sealed partial class Graphics
     internal void DrawDeviceText(Vector2 position, uint color, ReadOnlySpan<byte> text)
     {
         IsDepthLocked = false;
-        if (DeviceFont is null || Screen is null)
+        if (DeviceFont is null || Screen is null || _session.Map!.IsDrawingSkipped)
             return;
 
         DeviceFont.Draw(Screen, position, color, text);

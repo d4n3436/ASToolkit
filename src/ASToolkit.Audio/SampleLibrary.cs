@@ -8,8 +8,6 @@ namespace ASToolkit.Audio;
 
 internal sealed unsafe class SampleLibrary : ISampleSource
 {
-    private static ReadOnlySpan<byte> OggExtension => ".ogg"u8;
-
     private readonly string _gameFolder;
     private readonly IReadOnlyList<SfxRecord> _records;
     private readonly int _rate;
@@ -24,6 +22,8 @@ internal sealed unsafe class SampleLibrary : ISampleSource
         _samples = new MixedSample[records.Count * SfxRecord.MaxSamples];
         _isLoaded = new bool[_samples.Length];
     }
+
+    private static ReadOnlySpan<byte> OggExtension => ".ogg"u8;
 
     public bool TryGetSample(int sound, int variant, out MixedSample sample)
     {
@@ -51,21 +51,13 @@ internal sealed unsafe class SampleLibrary : ISampleSource
     {
         string? path = relative.IsEmpty ? null : GamePath.Resolve(_gameFolder, GameTextEncoding.Cyrillic.GetString(relative));
 
-        if (path is null)
+        if (path is null || !File.Exists(path))
             return default;
 
-        try
-        {
-            byte[] data = File.ReadAllBytes(path);
-            return IsOgg(relative) ? LoadOgg(data) : LoadWave(data);
-        }
-        catch (Exception)
-        {
-            return default;
-        }
+        return IsOgg(relative) ? LoadOgg(path) : LoadWave(File.ReadAllBytes(path));
     }
 
-    private MixedSample LoadWave(byte[] data)
+    private MixedSample LoadWave(ReadOnlySpan<byte> data)
     {
         SDL_AudioSpec spec;
         byte* audio;
@@ -88,9 +80,9 @@ internal sealed unsafe class SampleLibrary : ISampleSource
         }
     }
 
-    private MixedSample LoadOgg(byte[] data)
+    private MixedSample LoadOgg(string path)
     {
-        using var reader = new VorbisReader(new MemoryStream(data));
+        using var reader = new VorbisReader(File.OpenRead(path));
         float[] decoded = new float[reader.TotalSamples * reader.Channels];
         int read = 0;
         while (read < decoded.Length)

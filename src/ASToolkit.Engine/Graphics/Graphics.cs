@@ -29,7 +29,7 @@ public sealed partial class Graphics
     private const uint SquallEnd = 0x1000;
     private readonly ushort[] _colorTable = new ushort[ColorTableLength];
     private readonly GameSession _session;
-    private bool _areBuffersCreated;
+    private bool _buffersCreated;
     private IWindowDevice? _window;
 
     [EngineRoutine(0x004018f0)]
@@ -69,7 +69,7 @@ public sealed partial class Graphics
     public bool IsFullScreen => Flags.HasFlag(GraphicsFlags.FullScreen);
 
     /// <summary>
-    /// Gets a value indicating whether the screen holds 32-bit pixels.
+    /// Gets a value indicating whether the screen has 32-bit pixels.
     /// </summary>
     public bool IsColor32 => Flags.HasFlag(GraphicsFlags.Color32);
 
@@ -90,7 +90,7 @@ public sealed partial class Graphics
                 EnsureBuffers();
             }
 
-            return _areBuffersCreated ? _colorTable : DefaultColorTable;
+            return _buffersCreated ? _colorTable : DefaultColorTable;
         }
     }
 
@@ -105,7 +105,7 @@ public sealed partial class Graphics
     public RectangleF Viewport { get; private set; }
 
     /// <summary>
-    /// Gets or sets the shift a scroll effect starts from.
+    /// Gets or sets the starting shift of a scroll effect.
     /// </summary>
     public Vector2 ScrollFrom { get; set; }
 
@@ -120,7 +120,7 @@ public sealed partial class Graphics
     public int[] EffectSecond { get; } = new int[EffectCount];
 
     /// <summary>
-    /// Gets the real time each effect started at, or zero for an effect that isn't running.
+    /// Gets the starting real time of each effect, or zero for an effect that isn't running.
     /// </summary>
     public uint[] EffectStartTimes { get; } = new uint[EffectCount];
 
@@ -130,7 +130,7 @@ public sealed partial class Graphics
     public int[] EffectDurations { get; } = new int[EffectCount];
 
     /// <summary>
-    /// Gets or sets the gamma a gamma shift starts from.
+    /// Gets or sets the starting gamma of a gamma shift.
     /// </summary>
     public Gamma GammaFrom { get; set; }
 
@@ -160,12 +160,12 @@ public sealed partial class Graphics
     public IGraphicsDevice? Device { get; set; }
 
     /// <summary>
-    /// Gets the copy of the screen that an alpha appearance fades from.
+    /// Gets the starting copy of the screen for an alpha appearance.
     /// </summary>
     public Screen? Capture { get; private set; }
 
     /// <summary>
-    /// Gets the font that the device draws text with.
+    /// Gets the font used by the device to draw text.
     /// </summary>
     public D3DFont? DeviceFont { get; private set; }
 

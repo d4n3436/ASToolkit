@@ -12,7 +12,7 @@ namespace ASToolkit.Engine;
 public sealed class Region : Sprite
 {
     /// <summary>
-    /// Represents the number of object ID pairs a region changes.
+    /// Represents the number of object ID pairs changed by a region.
     /// </summary>
     public const int Pairs = 6;
 
@@ -34,8 +34,8 @@ public sealed class Region : Sprite
     /// <param name="vid">The shared data and frames of the sprite's object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, or null.</param>
-    /// <param name="map">The map the sprite belongs to.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height, or null.</param>
+    /// <param name="map">The map of the sprite.</param>
     [EngineRoutine(0x00449640)]
     public Region(Vid vid, Vector3 position, Angle direction, Sprite? parent, Map map)
         : base(vid, position, direction, parent, map)
@@ -69,6 +69,8 @@ public sealed class Region : Sprite
     internal Span<Vid?> From => _from;
 
     internal Span<Vid?> To => _to;
+
+    internal override bool IsDrawnWhenSkipped => true;
 
     /// <summary>
     /// Returns the left edge of the region on screen.

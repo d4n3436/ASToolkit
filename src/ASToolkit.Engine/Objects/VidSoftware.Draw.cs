@@ -136,7 +136,7 @@ public partial class VidSoftware
     [EngineRoutine(0x00416860)]
     public override void Draw(Screen screen, Sprite sprite)
     {
-        if (IsHidden)
+        if (IsHidden || _map.IsDrawingSkipped && IsDepthFree)
             return;
 
         var origin = GetScreenOrigin(sprite);

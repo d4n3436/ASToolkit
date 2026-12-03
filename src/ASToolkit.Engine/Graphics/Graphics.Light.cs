@@ -32,7 +32,7 @@ public sealed partial class Graphics
     public void DrawLightSource(Screen screen, Vector3 position, Vector2 size, uint color)
     {
         _session.LightPhase ^= 1;
-        if ((color & ColorMask) == 0)
+        if ((color & ColorMask) == 0 || _session.Map!.IsDrawingSkipped)
             return;
 
         int sizeX = (int)size.X;

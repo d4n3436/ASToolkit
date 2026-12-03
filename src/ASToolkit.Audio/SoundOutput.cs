@@ -8,7 +8,7 @@ using static SDL.SDL3;
 namespace ASToolkit.Audio;
 
 /// <summary>
-/// Plays the sound effects and music of a game session on the default audio device.
+/// Represents the audio output that plays the sound effects and music of a game session.
 /// </summary>
 /// <remarks>
 /// The output plays whatever the session's sound state is playing. Nothing is played if there's no audio device or the SDL library isn't available.
@@ -16,6 +16,7 @@ namespace ASToolkit.Audio;
 public sealed unsafe class SoundOutput : IDisposable
 {
     private const int SampleRate = 44100;
+    private const string SdlLibrary = "SDL3";
 
     private readonly Lock _syncGate = new();
     private readonly Lock _mixGate = new();
@@ -42,15 +43,12 @@ public sealed unsafe class SoundOutput : IDisposable
         _samples = new SampleLibrary(gameFolder, records, SampleRate);
         _mixer = new SoundMixer(SampleRate, _samples);
 
-        try
-        {
-            if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO))
-                return;
-        }
-        catch (DllNotFoundException)
-        {
+        if (!NativeLibrary.TryLoad(SdlLibrary, typeof(SDL3).Assembly, null, out nint library))
             return;
-        }
+
+        NativeLibrary.Free(library);
+        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO))
+            return;
 
         _handle = GCHandle.Alloc(this);
         var spec = new SDL_AudioSpec { format = SDL_AudioFormat.SDL_AUDIO_F32LE, channels = SoundMixer.Channels, freq = SampleRate };
@@ -85,7 +83,7 @@ public sealed unsafe class SoundOutput : IDisposable
     /// </summary>
     /// <param name="sound">The session's sound state.</param>
     /// <param name="realTime">The session's real time in milliseconds.</param>
-    /// <param name="isQuiet"><see langword="true"/> to resume only looping sounds and music, such as after a seek; <see langword="false"/> to also start sounds that play once.</param>
+    /// <param name="isQuiet"><see langword="true"/> to resume only looping sounds and music; <see langword="false"/> to also start sounds that play once.</param>
     /// <param name="generation">The playback number that <see cref="Silence"/> returned. Calls with an older number are ignored.</param>
     public void Sync(Sound sound, uint realTime, bool isQuiet, int generation)
     {
@@ -187,15 +185,9 @@ public sealed unsafe class SoundOutput : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnAudioNeeded(nint userdata, SDL_AudioStream* stream, int additionalAmount, int totalAmount)
     {
-        try
+        if (GCHandle.FromIntPtr(userdata).Target is SoundOutput output)
         {
-            if (GCHandle.FromIntPtr(userdata).Target is SoundOutput output)
-            {
-                output.Fill(stream, additionalAmount);
-            }
-        }
-        catch (Exception)
-        {
+            output.Fill(stream, additionalAmount);
         }
     }
 
@@ -213,17 +205,10 @@ public sealed unsafe class SoundOutput : IDisposable
 
         var mix = _mix.AsSpan(0, count);
         mix.Clear();
-        try
+        lock (_mixGate)
         {
-            lock (_mixGate)
-            {
-                _mixer.Mix(mix);
-                _music?.Mix(mix);
-            }
-        }
-        catch (Exception)
-        {
-            mix.Clear();
+            _mixer.Mix(mix);
+            _music?.Mix(mix);
         }
 
         fixed (float* samples = mix)
@@ -238,15 +223,7 @@ public sealed unsafe class SoundOutput : IDisposable
             return null;
 
         string? file = GamePath.Resolve(_gameFolder, state.Path);
-        MusicTrack? opened;
-        try
-        {
-            opened = file is null ? null : MusicTrack.Open(file, state.Path, state.StartedAt, realTime, SampleRate);
-        }
-        catch (Exception)
-        {
-            opened = null;
-        }
+        var opened = file is null ? null : MusicTrack.Open(file, state.Path, state.StartedAt, realTime, SampleRate);
 
         if (opened is null)
         {

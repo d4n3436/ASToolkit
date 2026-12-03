@@ -29,7 +29,7 @@ public readonly record struct HighColorFormat(int RedMask, int GreenMask, int Re
     public static HighColorFormat Rgb555 => new(0x7c00, 0x3e0, 7, 2);
 
     /// <summary>
-    /// Gets a value indicating whether the layout holds five bits of green.
+    /// Gets a value indicating whether the layout has five bits of green.
     /// </summary>
     public bool IsRgb555 => GreenShift == Rgb555.GreenShift;
 

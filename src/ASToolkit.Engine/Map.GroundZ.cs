@@ -31,7 +31,7 @@ public partial class Map
     }
 
     /// <summary>
-    /// Returns the height of the ground that a point on the screen shows, found by looking down the map from the point.
+    /// Returns the height of the ground shown at a point on the screen, found by looking down the map from the point.
     /// </summary>
     /// <param name="point">The point.</param>
     /// <returns>The height, or 0 if no cell within reach is tall enough.</returns>
@@ -96,7 +96,7 @@ public partial class Map
     public bool CanStandOnGround(Vid walker, Vector3 point) => CanStandOnGround(walker, point, out _);
 
     /// <summary>
-    /// Determines whether a point is at or above the ground an object stands on.
+    /// Determines whether a point is at or above the ground under an object.
     /// </summary>
     /// <param name="walker">The shared data of the walker's object ID.</param>
     /// <param name="point">The point.</param>
@@ -104,7 +104,7 @@ public partial class Map
     public bool IsAboveGround(Vid walker, Vector3 point) => point.Z >= GetGroundZForMoveTo(walker, point.AsVector2());
 
     /// <summary>
-    /// Returns the ground height an object stands at over its footprint.
+    /// Returns the ground height under an object over its footprint.
     /// </summary>
     /// <param name="walker">The shared data of the walker's object ID.</param>
     /// <param name="point">The point.</param>

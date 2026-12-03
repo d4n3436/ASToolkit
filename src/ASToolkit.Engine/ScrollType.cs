@@ -32,7 +32,7 @@ public enum ScrollType
     ToFlagmanWithDirection = 1 << 3,
 
     /// <summary>
-    /// The view keeps the player in the center of the screen.
+    /// The view centers on the player.
     /// </summary>
     FlagmanInCenter = 1 << 4,
 

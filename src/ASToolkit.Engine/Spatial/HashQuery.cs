@@ -1,11 +1,11 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents an enumeration, row by row, of the sprites in the buckets of a <see cref="SpriteCollector"/> that a box covers.
+/// Represents an enumeration, row by row, of the sprites in the buckets of a <see cref="SpriteCollector"/> covered by a box.
 /// </summary>
 public struct HashQuery
 {
-    private readonly SpriteList[] _buckets;
+    private readonly HashBucket[] _buckets;
     private readonly int _columns;
     private readonly int _firstColumn;
     private readonly int _lastColumn;
@@ -14,7 +14,7 @@ public struct HashQuery
     private int _row;
     private int _index;
 
-    internal HashQuery(SpriteList[] buckets, int columns, int firstColumn, int lastColumn, int firstRow, int lastRow)
+    internal HashQuery(HashBucket[] buckets, int columns, int firstColumn, int lastColumn, int firstRow, int lastRow)
     {
         _buckets = buckets;
         _columns = columns;

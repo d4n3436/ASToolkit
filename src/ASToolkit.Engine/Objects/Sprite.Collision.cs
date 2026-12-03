@@ -205,21 +205,7 @@ public partial class Sprite
             return Map.Mouse;
         }
 
-        var collector = Map.Sprites;
-        var half = vid.Half;
-        float height = vid.Size.Z;
-        for (var other = collector.FirstHashInBox(position.AsVector2() - half, position.AsVector2() + half); other is not null; other = collector.NextHashInBox())
-        {
-            var otherVid = other.Vid;
-            if (other != this && other.Animation < SpriteAnimation.Death && MathF.Abs(other.Position.X - position.X) < otherVid.Half.X + half.X &&
-                MathF.Abs(other.Position.Y - position.Y) < otherVid.Half.Y + half.Y && position.Z <= otherVid.Size.Z + other.Position.Z &&
-                other.Position.Z <= position.Z + height && (vid.MoveMask & otherVid.MoveMask) != 0)
-            {
-                return other;
-            }
-        }
-
-        return null;
+        return Map.Sprites.FindOverlap(this, vid, position);
     }
 
     private bool FindCollision(Vector3 position, [NotNullWhen(true)] out Sprite? collision)

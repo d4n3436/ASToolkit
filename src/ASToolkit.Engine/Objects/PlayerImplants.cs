@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents the implants the player carries, up to three of each.
+/// Represents the implants the player has, up to three of each.
 /// </summary>
 /// <param name="Life">The number of life implants.</param>
 /// <param name="Strength">The number of strength implants.</param>
@@ -18,7 +18,7 @@ public readonly record struct PlayerImplants(int Life, int Strength, int Speed, 
     /// Scales the rounds of an ammunition pickup by the strength implants, 13/10 for each one.
     /// </summary>
     /// <param name="ammo">The rounds of the pickup.</param>
-    /// <returns>The rounds the player gets.</returns>
+    /// <returns>The rounds given to the player.</returns>
     public int ScaleAmmo(int ammo) => Repeat(ammo, Strength, 13, 10);
 
     private static int Repeat(int value, int count, int numerator, int denominator)

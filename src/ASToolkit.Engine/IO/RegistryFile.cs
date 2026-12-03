@@ -12,7 +12,7 @@ namespace ASToolkit.Engine.IO;
 public sealed class RegistryFile
 {
     /// <summary>
-    /// Represents the name of the file that holds the values.
+    /// Represents the name of the file that has the values.
     /// </summary>
     public const string FileName = "Registry.json";
 
@@ -32,8 +32,8 @@ public sealed class RegistryFile
     /// <summary>
     /// Initializes a new instance of the <see cref="RegistryFile"/> class with the values stored in a file system.
     /// </summary>
-    /// <param name="fileSystem">The file system that holds the file.</param>
-    /// <exception cref="JsonException">The file is not a JSON object of keys that each map value names to text.</exception>
+    /// <param name="fileSystem">The file system that has the file.</param>
+    /// <exception cref="JsonException">The file is not a JSON object of keys mapping value names to text.</exception>
     public RegistryFile(IGameFileSystem fileSystem)
     {
         _fileSystem = fileSystem;

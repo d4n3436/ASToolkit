@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace ASToolkit.Engine.IO;
@@ -59,10 +58,10 @@ internal static class MyLib
         CRuntime.Format(format, isText, text, number);
 
     [EngineRoutine(0x004067a0)]
-    public static string GetTimeString(TimeProvider time) => time.GetLocalNow().ToString(TimeFormat, CultureInfo.InvariantCulture);
+    public static string GetTimeString(TimeProvider time) => time.GetLocalNow().ToString(TimeFormat);
 
     [EngineRoutine(0x00406850)]
-    public static string GetDateString(TimeProvider time) => time.GetLocalNow().ToString(DateFormat, CultureInfo.InvariantCulture);
+    public static string GetDateString(TimeProvider time) => time.GetLocalNow().ToString(DateFormat);
 
     private static uint[] CreateChecksumTable()
     {

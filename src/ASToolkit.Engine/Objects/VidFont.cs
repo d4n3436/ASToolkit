@@ -17,7 +17,7 @@ public sealed class VidFont : Vid
     /// <param name="map">The map.</param>
     /// <param name="id">The object ID.</param>
     /// <param name="weapons">The weapon table.</param>
-    /// <param name="maxTextureSize">The largest texture width and height the device accepts.</param>
+    /// <param name="maxTextureSize">The largest texture width and height accepted by the device.</param>
     public VidFont(Map map, KnownObject id, AlienShooterWeaponRecord[] weapons, int maxTextureSize)
         : base(map, weapons)
     {
@@ -53,7 +53,7 @@ public sealed class VidFont : Vid
     public D3DFontStyle Style { get; private set; }
 
     /// <summary>
-    /// Gets the largest texture width and height the device accepts.
+    /// Gets the largest texture width and height accepted by the device.
     /// </summary>
     public int MaxTextureSize { get; }
 
@@ -69,7 +69,7 @@ public sealed class VidFont : Vid
     [EngineRoutine(0x00415200)]
     public override void Draw(Screen screen, Sprite sprite)
     {
-        if (Font is null)
+        if (Font is null || _map.IsDrawingSkipped)
             return;
 
         var position = sprite.Position;

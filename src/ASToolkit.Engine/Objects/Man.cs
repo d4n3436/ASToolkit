@@ -31,8 +31,8 @@ public sealed class Man : Unit
     /// <param name="vid">The shared data and frames of the sprite's object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, or null.</param>
-    /// <param name="map">The map the sprite belongs to.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height, or null.</param>
+    /// <param name="map">The map of the sprite.</param>
     [EngineRoutine(0x004545e0)]
     public Man(Vid vid, Vector3 position, Angle direction, Sprite? parent, Map map)
         : base(vid, position, direction, parent, map)
@@ -41,7 +41,7 @@ public sealed class Man : Unit
     }
 
     /// <summary>
-    /// Gets the ammunition the player's body keeps for the slots it does not hold.
+    /// Gets the ammunition the player's body has for the slots it doesn't use.
     /// </summary>
     public Span<int> SlotAmmo => _slotAmmo;
 

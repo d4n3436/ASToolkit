@@ -11,7 +11,7 @@ public enum FlcMagic : ushort
     Fli = 0xaf11,
 
     /// <summary>
-    /// The file is an FLC animation, whose speed is counted in milliseconds and which holds the offset of its first frame.
+    /// The file is an FLC animation, with its speed in milliseconds and the offset of its first frame.
     /// </summary>
     Flc = 0xaf12
 }

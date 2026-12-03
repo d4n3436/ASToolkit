@@ -5,15 +5,15 @@ namespace ASToolkit.Engine;
 /// </summary>
 public sealed class GameRandom : Random
 {
-    private const int Multiplier = 214013;
-    private const int Increment = 2531011;
-    private const int ValueShift = 16;
-    private const int MaximumValue = 32767;
-
     /// <summary>
     /// Represents the factor that maps a random value onto the range from 0 to 1.
     /// </summary>
     public const float UnitScale = 1f / MaximumValue;
+
+    private const int Multiplier = 214013;
+    private const int Increment = 2531011;
+    private const int ValueShift = 16;
+    private const int MaximumValue = 32767;
 
     /// <summary>
     /// Creates a random source with a seed.

@@ -42,7 +42,7 @@ public enum PictureFlags
     Hardware = 1 << 5,
 
     /// <summary>
-    /// The picture is a light, whose sprite file holds one color for each frame.
+    /// The picture is a light, whose sprite file has one color for each frame.
     /// </summary>
     Light = 1 << 7,
 
@@ -72,7 +72,7 @@ public enum PictureFlags
     CoarseOutline = 1 << 19,
 
     /// <summary>
-    /// The frame records of the sprite file hold no pixel rows, so only the outline is left.
+    /// The frame records of the sprite file don't have pixel rows, only the outline.
     /// </summary>
     OutlineOnly = 1 << 20
 }

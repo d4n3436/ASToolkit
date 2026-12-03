@@ -11,7 +11,7 @@ public enum ScriptFunction
     CreateSprite = 65,
 
     /// <summary>
-    /// Return the sprite a player slot controls.
+    /// Return the sprite controlled by a player slot.
     /// </summary>
     Flagman = 66,
 
@@ -26,12 +26,12 @@ public enum ScriptFunction
     NextUnit = 69,
 
     /// <summary>
-    /// Find the sprite whose footprint holds a point.
+    /// Find the sprite whose footprint contains a point.
     /// </summary>
     GetSprite = 70,
 
     /// <summary>
-    /// Find the sprite whose box on screen holds a point.
+    /// Find the sprite whose box on screen contains a point.
     /// </summary>
     GetSpriteScr = 71,
 
@@ -111,7 +111,7 @@ public enum ScriptFunction
     GetDirection = 88,
 
     /// <summary>
-    /// Return the animation a sprite plays.
+    /// Return the animation played by a sprite.
     /// </summary>
     GetAnimation = 89,
 
@@ -221,7 +221,7 @@ public enum ScriptFunction
     GetInputState = 115,
 
     /// <summary>
-    /// Set the point the view centers on.
+    /// Set the center point of the view.
     /// </summary>
     SetPosition = 116,
 
@@ -441,12 +441,12 @@ public enum ScriptFunction
     OldStrlen = 159,
 
     /// <summary>
-    /// Make a sprite the one a player slot controls.
+    /// Make a sprite the one controlled by a player slot.
     /// </summary>
     SetFlagman = 160,
 
     /// <summary>
-    /// Return the sprite that keeps a sprite of an object ID from standing at a point.
+    /// Return the sprite that blocks a sprite of an object ID from standing at a point.
     /// </summary>
     CanPlace = 161,
 
@@ -581,7 +581,7 @@ public enum ScriptFunction
     SetNet = 195,
 
     /// <summary>
-    /// Return the key a network player pressed.
+    /// Return the key pressed by a network player.
     /// </summary>
     GetNetKey = 196,
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using ASToolkit.Engine.IO;
 using ASToolkit.Formats;
@@ -17,7 +16,7 @@ public sealed class Registry
     /// <summary>
     /// Initializes a new instance of the <see cref="Registry"/> class.
     /// </summary>
-    /// <param name="path">The path of the key the registry reads and writes.</param>
+    /// <param name="path">The path of the key read and written by the registry.</param>
     /// <param name="file">The registry of the game.</param>
     [EngineRoutine(0x00408430)]
     public Registry(string path, RegistryFile file)
@@ -27,14 +26,14 @@ public sealed class Registry
     }
 
     /// <summary>
-    /// Gets the path of the key the registry reads and writes.
+    /// Gets the path of the key read and written by the registry.
     /// </summary>
     public string DefaultPath { get; }
 
     /// <summary>
     /// Reads the registry path from the game's configuration file.
     /// </summary>
-    /// <param name="fileSystem">The file system that holds the configuration file.</param>
+    /// <param name="fileSystem">The file system that has the configuration file.</param>
     /// <param name="programPath">The path of the game's executable.</param>
     /// <returns>The registry path, or SOFTWARE\Gromada\ and the executable's name if the file doesn't set one.</returns>
     public static string ReadDefaultPath(IGameFileSystem fileSystem, string programPath)
@@ -43,11 +42,6 @@ public sealed class Registry
 
         return ReadDefaultPath(Map.LoadConfig(fileSystem, programName), programName);
     }
-
-    internal static string ReadDefaultPath(Profile config, ReadOnlySpan<byte> programName) =>
-        config.TryGetString(Map.CommonSection, "RegPath"u8, out var path)
-            ? GameTextEncoding.Cyrillic.GetString(path.Span)
-            : $@"SOFTWARE\Gromada\{GameTextEncoding.Cyrillic.GetString(programName)}";
 
     /// <summary>
     /// Gets the value stored under a name of the path.
@@ -67,7 +61,7 @@ public sealed class Registry
     [EngineRoutine(0x0042d130)]
     public int GetInt(string name, int fallback)
     {
-        string text = Get(name, fallback.ToString(CultureInfo.InvariantCulture));
+        string text = Get(name, $"{fallback}");
         var bytes = text.Length <= MaxStackText ? stackalloc byte[text.Length] : new byte[text.Length];
 
         return CRuntime.ParseInteger(bytes[..Encoding.ASCII.GetBytes(text, bytes)]);
@@ -87,7 +81,7 @@ public sealed class Registry
     /// <param name="name">The value name.</param>
     /// <param name="value">The number to store.</param>
     [EngineRoutine(0x0042d280)]
-    public void SetNumber(string name, int value) => Set(name, value.ToString(CultureInfo.InvariantCulture));
+    public void SetNumber(string name, int value) => Set(name, $"{value}");
 
     /// <summary>
     /// Removes the value stored under a name of the path.
@@ -95,4 +89,9 @@ public sealed class Registry
     /// <param name="name">The value name.</param>
     [EngineRoutine(0x0042d310)]
     public void DeleteKey(string name) => _file.DeleteValue(DefaultPath, name);
+
+    internal static string ReadDefaultPath(Profile config, ReadOnlySpan<byte> programName) =>
+        config.TryGetString(Map.CommonSection, "RegPath"u8, out var path)
+            ? GameTextEncoding.Cyrillic.GetString(path.Span)
+            : $@"SOFTWARE\Gromada\{GameTextEncoding.Cyrillic.GetString(programName)}";
 }

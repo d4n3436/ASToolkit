@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Buffers.Binary;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -124,10 +123,10 @@ public partial class Picture
         return builder.Build();
     }
 
-    private static void Append<T>(byte[] buffer, ref int length, T value)
+    private static void Append<T>(Span<byte> buffer, ref int length, T value)
         where T : unmanaged
     {
-        MemoryMarshal.Write(buffer.AsSpan(length), in value);
+        MemoryMarshal.AsRef<T>(buffer[length..]) = value;
         length += Unsafe.SizeOf<T>();
     }
 
@@ -157,7 +156,7 @@ public partial class Picture
                 if (Flags.HasFlag(PictureFlags.Depth))
                 {
                     value = (uint)GetDepth(point);
-                    BinaryPrimitives.WriteUInt16LittleEndian(word, (ushort)value);
+                    MemoryMarshal.AsRef<ushort>(word) = (ushort)value;
                     crc = MyLib.UpdateChecksum(crc, word);
                 }
 
@@ -172,7 +171,7 @@ public partial class Picture
                     value = GetHighColor(point);
                 }
 
-                BinaryPrimitives.WriteUInt16LittleEndian(word, (ushort)value);
+                MemoryMarshal.AsRef<ushort>(word) = (ushort)value;
                 crc = MyLib.UpdateChecksum(crc, word);
             }
         }
@@ -183,7 +182,7 @@ public partial class Picture
     [EngineRoutine(0x0042ad80)]
     private int ConvertOutline(Span<byte> destination)
     {
-        MemoryMarshal.Write(destination, new VidFrameHeader(0));
+        MemoryMarshal.AsRef<VidFrameHeader>(destination) = new VidFrameHeader(0);
         if (!Flags.HasFlag(PictureFlags.Outline))
             return Unsafe.SizeOf<VidFrameHeader>();
 
@@ -328,7 +327,7 @@ public partial class Picture
                     }
                 }
 
-                MemoryMarshal.Write(destination, new VidFrameHeader((short)vertexCount));
+                MemoryMarshal.AsRef<VidFrameHeader>(destination) = new VidFrameHeader((short)vertexCount);
                 var points = MemoryMarshal.Cast<byte, VidOutlinePoint>(destination[Unsafe.SizeOf<VidFrameHeader>()..]);
                 for (int i = 0; i < vertexCount; i++)
                 {
@@ -697,7 +696,7 @@ public partial class Picture
                     format = VidPixelFormat.A1R5G5B5;
                 }
 
-                MemoryMarshal.Write(buffer, new VidLayerHeader(format, (short)bounds.Width, (short)bounds.Height));
+                MemoryMarshal.AsRef<VidLayerHeader>(buffer) = new VidLayerHeader(format, (short)bounds.Width, (short)bounds.Height);
                 length = Unsafe.SizeOf<VidLayerHeader>();
                 for (int y = bounds.Top; y < bounds.Bottom; y++)
                 {
@@ -756,7 +755,7 @@ public partial class Picture
                     }
                 }
 
-                MemoryMarshal.Write(buffer.AsSpan(meshStart), new VidLayerMeshHeader(tileCount, indexCount));
+                MemoryMarshal.AsRef<VidLayerMeshHeader>(buffer.AsSpan(meshStart)) = new VidLayerMeshHeader(tileCount, indexCount);
 
                 AddFrame(frames, ref savings, buffer.AsSpan(0, length), coder);
                 Advance();

@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Specifies the file format a picture channel loaded its image from.
+/// Specifies the file format of the image loaded by a picture channel.
 /// </summary>
 public enum PictureFormat
 {

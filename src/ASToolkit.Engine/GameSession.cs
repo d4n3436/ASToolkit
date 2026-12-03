@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using ASToolkit.Engine.IO;
@@ -19,6 +20,7 @@ public sealed class GameSession : IDisposable
     internal float SnowWindSpeed = Graphics.NoWind;
     internal int TexturePaletteCount;
     internal int TextureMemoryInUse;
+    internal readonly TexelPool Texels = new();
     internal bool IsTextureSquareRequired;
     internal bool IsTextureDynamicSupported;
     internal bool IsTexturePaletteSupported;
@@ -56,9 +58,9 @@ public sealed class GameSession : IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="GameSession"/> class.
     /// </summary>
-    /// <param name="fileSystem">The file system that holds the game's files.</param>
+    /// <param name="fileSystem">The file system that has the game's files.</param>
     /// <param name="programPath">The path of the game's executable.</param>
-    /// <param name="displayModes">The display modes the display adapter offers, in the adapter's order.</param>
+    /// <param name="displayModes">The display modes offered by the display adapter, in the adapter's order.</param>
     /// <param name="registry">The registry of the game, or <see langword="null"/> for an empty, in-memory one.</param>
     /// <param name="time">The clock used for the log's file name and timestamps and for the real time, or <see langword="null"/> for the system clock.</param>
     /// <param name="writeLog"><see langword="true"/> to write the log to the file system; otherwise, <see langword="false"/>.</param>
@@ -73,7 +75,12 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets the speed the view scrolls at along each axis in pixels per millisecond.
+    /// Gets the work the maps of the session skip to run faster (port-specific).
+    /// </summary>
+    public SpeedFlags SpeedFlags { get; init; }
+
+    /// <summary>
+    /// Gets or sets the scrolling speed of the view along each axis in pixels per millisecond.
     /// </summary>
     public Vector2 ScrollSpeed { get; set; }
 
@@ -103,12 +110,12 @@ public sealed class GameSession : IDisposable
     public IGraphicsDevice? GraphicsDevice { get; set; }
 
     /// <summary>
-    /// Gets the object table the map starts with.
+    /// Gets the object table used by the map.
     /// </summary>
     public ObjectTable? Objects { get; init; }
 
     /// <summary>
-    /// Gets the file system that holds the game's files.
+    /// Gets the file system that has the game's files.
     /// </summary>
     public IGameFileSystem FileSystem { get; }
 
@@ -123,7 +130,7 @@ public sealed class GameSession : IDisposable
     public string ProgramPath { get; }
 
     /// <summary>
-    /// Gets the display modes the display adapter offers, in the adapter's order.
+    /// Gets the display modes offered by the display adapter, in the adapter's order.
     /// </summary>
     public ReadOnlyMemory<DisplayMode> DisplayModes { get; }
 
@@ -143,9 +150,14 @@ public sealed class GameSession : IDisposable
     public ControlSettings Controls { get; internal set; } = null!;
 
     /// <summary>
-    /// Gets the clock the game reads its real time from and the log takes its timestamps from.
+    /// Gets the clock the game reads its real time from and the log gets its timestamps from.
     /// </summary>
     public TimeProvider Time { get; }
+
+    /// <summary>
+    /// Gets the sprite files converted from pictures, by picture path and whether the picture is a font.
+    /// </summary>
+    public ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> ConvertedPictures { get; init; } = [];
 
     internal MyError Error { get; }
 
@@ -161,10 +173,8 @@ public sealed class GameSession : IDisposable
 
     internal bool IsTurningLegs { get; set; }
 
-    internal Dictionary<(string Path, bool IsText), ReadOnlyMemory<byte>> ConvertedPictures { get; } = [];
-
     /// <summary>
-    /// Closes the log and keeps it as the last run's log.
+    /// Closes the log and saves it as the last run's log.
     /// </summary>
     public void Dispose() => Error.Dispose();
 

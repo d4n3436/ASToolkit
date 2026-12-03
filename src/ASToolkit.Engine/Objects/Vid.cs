@@ -346,7 +346,16 @@ public class Vid
     /// <summary>
     /// Gets half the footprint of sprites of this object ID.
     /// </summary>
-    public Vector2 Half { get; private set; }
+    public Vector2 Half
+    {
+        get;
+        private set
+        {
+            field = value;
+            _map.Sprites.IncludeHalf(value);
+            _map.Sprites.UpdateHashedHalf(this);
+        }
+    }
 
     /// <summary>
     /// Gets the update list of sprites of this object ID.
@@ -503,7 +512,7 @@ public class Vid
     }
 
     /// <summary>
-    /// Gets or sets the flag that keeps sprites of this object ID from being created as children.
+    /// Gets or sets the flag that prevents sprites of this object ID from being created as children.
     /// </summary>
     public int NotCreatedAsChild
     {
@@ -601,6 +610,8 @@ public class Vid
 
     internal bool CanMove { get; private set; }
 
+    internal virtual bool IsDepthWriter => false;
+
     /// <summary>
     /// Sets where the height points of each frame of the sprite file start in <see cref="HeightPoints"/>.
     /// </summary>
@@ -676,7 +687,7 @@ public class Vid
     public virtual void SetLayer() => Layer = ObjectLayer.Ground;
 
     /// <summary>
-    /// Returns where a link sits relative to a sprite of this object ID facing a direction.
+    /// Returns where a link is relative to a sprite of this object ID facing a direction.
     /// </summary>
     /// <param name="link">The shared data of the link's object ID.</param>
     /// <param name="direction">The direction of the sprite.</param>
@@ -724,7 +735,7 @@ public class Vid
     }
 
     /// <summary>
-    /// Returns the vertical speed that carries a launched sprite of this object ID up or down a rise over a distance, within its vertical speed limit.
+    /// Returns the vertical speed that moves a launched sprite of this object ID up or down a rise over a distance, within its vertical speed limit.
     /// </summary>
     /// <param name="rise">The height to climb, negative to drop.</param>
     /// <param name="distance">The horizontal distance to the goal.</param>
@@ -761,7 +772,7 @@ public class Vid
     public bool CanFight() => ChildVids[(int)SpriteAnimation.Fight] is not null && WeaponIndex != 0;
 
     /// <summary>
-    /// Returns the ammunition a sprite of this object ID holds when full.
+    /// Returns the ammunition a sprite of this object ID has when full.
     /// </summary>
     /// <returns>The ammunition of the linked object ID's weapon if that object ID can fight; otherwise, the ammunition of this object ID's weapon.</returns>
     [EngineRoutine(0x0043a200)]

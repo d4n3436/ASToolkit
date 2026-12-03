@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine.IO;
 
 /// <summary>
-/// Opens files, programs and links with the program the operating system associates with them.
+/// Defines the shell that opens files, programs and links.
 /// </summary>
 public interface IShellDevice
 {

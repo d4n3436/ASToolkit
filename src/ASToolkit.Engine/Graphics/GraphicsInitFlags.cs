@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Specifies the switches of the display settings the game starts with.
+/// Specifies the switches of the starting display settings of the game.
 /// </summary>
 [Flags]
 public enum GraphicsInitFlags

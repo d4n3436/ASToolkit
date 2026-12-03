@@ -50,7 +50,7 @@ public sealed class VidLight : Vid
     public override void Draw(Screen screen, Sprite sprite)
     {
         int frame = sprite.Frame;
-        uint color = frame >= 0 && frame < _colors.Length / sizeof(uint) ? MemoryMarshal.Read<uint>(_colors.AsSpan(frame * sizeof(uint))) : 0;
+        uint color = frame >= 0 && frame < _colors.Length / sizeof(uint) ? MemoryMarshal.AsRef<uint>(_colors.AsSpan(frame * sizeof(uint))) : 0;
         if (IsHidden || color == 0 || color == BlackColor)
             return;
 

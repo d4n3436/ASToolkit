@@ -57,7 +57,7 @@ internal sealed unsafe class SdlWindow : IWindowDevice, IDisposable
     {
         Handle = SDL_CreateWindow(GameTextEncoding.Cyrillic.GetString(title), bounds.Width, bounds.Height, SDL_WindowFlags.SDL_WINDOW_BORDERLESS | SDL_WindowFlags.SDL_WINDOW_HIDDEN);
         if (Handle == null)
-            throw new InvalidOperationException($"Could not create the window: {SDL_GetError()}");
+            throw new InvalidOperationException($"Could not create the window ({SDL_GetError()}).");
 
         SDL_SetWindowPosition(Handle, bounds.X, bounds.Y);
         SDL_HideCursor();

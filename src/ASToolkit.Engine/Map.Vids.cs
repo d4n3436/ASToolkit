@@ -99,10 +99,6 @@ public partial class Map
     }
 
     /// <summary>
-    /// Clears the counts and script handlers of every object ID for a new level.
-    /// </summary>
-
-    /// <summary>
     /// Returns the shared data of an object ID.
     /// </summary>
     /// <param name="id">The object ID.</param>
@@ -431,11 +427,11 @@ public partial class Map
         if (path.Contains(TgaImage.Extension, StringComparison.Ordinal) || path.Contains(BmpImage.Extension, StringComparison.Ordinal) || path.Contains(AnimationExtension, StringComparison.Ordinal))
         {
             bool isText = gameObject.SpriteClass == SpriteClass.Text;
-            var key = (path, isText);
+            var key = new ConvertedPictureKey(path, isText);
             if (!Session.ConvertedPictures.TryGetValue(key, out data))
             {
                 data = ConvertPicture(path, isText, null);
-                Session.ConvertedPictures.Add(key, data);
+                Session.ConvertedPictures.TryAdd(key, data);
             }
 
             if (data.IsEmpty)

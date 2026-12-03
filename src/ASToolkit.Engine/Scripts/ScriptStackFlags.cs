@@ -27,7 +27,7 @@ public enum ScriptStackFlags : byte
     ArrayElement = 1 << 2,
 
     /// <summary>
-    /// A value the script gives at compile time, kept in saved script states.
+    /// A value given by the script at compile time, kept in saved script states.
     /// </summary>
     Initialized = 1 << 3,
 
@@ -37,7 +37,7 @@ public enum ScriptStackFlags : byte
     Sprite = 1 << 4,
 
     /// <summary>
-    /// A variable declared with <c>*</c>, indexed from the slot its value names.
+    /// A variable declared with <c>*</c>, indexed from the slot given by its value.
     /// </summary>
     Pointer = 1 << 5,
 

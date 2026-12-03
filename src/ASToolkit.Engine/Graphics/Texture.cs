@@ -8,7 +8,7 @@ using ASToolkit.Formats;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents a texture that holds its texels in the layout the device stores them in.
+/// Represents a texture stored in the layout used by the device.
 /// </summary>
 public sealed class Texture
 {
@@ -20,6 +20,8 @@ public sealed class Texture
     private readonly GameSession _session;
     private ushort[] _systemTexels = [];
     private ushort[] _deviceTexels = [];
+    private int _systemLength;
+    private int _deviceLength;
 
     [EngineRoutine(0x00403290)]
     internal Texture(Size size, VidPixelFormat format, TextureFlags flags, GameSession session)
@@ -87,14 +89,14 @@ public sealed class Texture
     public TextureFlags Flags { get; private set; }
 
     /// <summary>
-    /// Gets the texels, where a texel of a 32-bit layout takes two elements and the blocks of a compressed layout are packed.
+    /// Gets the texels, where a texel of a 32-bit layout uses two elements and the blocks of a compressed layout are packed.
     /// </summary>
-    public Span<ushort> Texels => _deviceTexels.Length != 0 ? _deviceTexels : _systemTexels;
+    public Span<ushort> Texels => _deviceLength != 0 ? GetDeviceTexels() : GetSystemTexels();
 
     /// <summary>
     /// Gets a value indicating whether the texture doesn't have any texels.
     /// </summary>
-    public bool IsEmpty => _deviceTexels.Length == 0 && _systemTexels.Length == 0;
+    public bool IsEmpty => _deviceLength == 0 && _systemLength == 0;
 
     /// <summary>
     /// Gets a view of the texture for drawing.
@@ -117,7 +119,7 @@ public sealed class Texture
     public Span<ushort> Lock(Point? origin, out int pitch) => View.Lock(origin, out pitch);
 
     /// <summary>
-    /// Draws a rectangle of the texture to the screen as a quad that lies in front of everything, with a gamma applied.
+    /// Draws a rectangle of the texture to the screen as a quad that is in front of everything, with a gamma applied.
     /// </summary>
     /// <param name="screen">The screen to draw to.</param>
     /// <param name="destination">The area of the screen.</param>
@@ -235,13 +237,17 @@ public sealed class Texture
     [EngineRoutine(0x00403620)]
     internal void Destruct()
     {
-        if (_deviceTexels.Length != 0)
+        if (_deviceLength != 0)
         {
             _session.TextureMemoryInUse -= GetTexelBytes(Format) * Size.Width * Size.Height;
+            _session.Texels.Return(_deviceTexels);
             _deviceTexels = [];
+            _deviceLength = 0;
         }
 
+        _session.Texels.Return(_systemTexels);
         _systemTexels = [];
+        _systemLength = 0;
     }
 
     [EngineRoutine(0x00403970)]
@@ -262,7 +268,7 @@ public sealed class Texture
     [EngineRoutine(0x004040c0)]
     internal void SetPalette(ReadOnlySpan<PaletteEntry> entries)
     {
-        if (_deviceTexels.Length == 0)
+        if (_deviceLength == 0)
         {
             _session.Error.Error(TextureLogTag, LogError.Set, 0, "palette for non initialized texture"u8);
             return;
@@ -290,6 +296,26 @@ public sealed class Texture
         SetPalette(entries);
     }
 
+    private ushort[] GetDeviceTexels()
+    {
+        if (_deviceTexels.Length != _deviceLength)
+        {
+            _deviceTexels = _session.Texels.Rent(_deviceLength);
+        }
+
+        return _deviceTexels;
+    }
+
+    private ushort[] GetSystemTexels()
+    {
+        if (_systemTexels.Length != _systemLength)
+        {
+            _systemTexels = _session.Texels.Rent(_systemLength);
+        }
+
+        return _systemTexels;
+    }
+
     private static int GetTexelBytes(VidPixelFormat format) => format == VidPixelFormat.P8 ? PaletteTexelBytes : ColorTexelBytes;
 
     private VidPixelFormat ReplacePalette(VidPixelFormat format) => format == VidPixelFormat.P8 && !_session.IsTexturePaletteSupported ? VidPixelFormat.R5G6B5 : format;
@@ -299,6 +325,8 @@ public sealed class Texture
     {
         _systemTexels = [];
         _deviceTexels = [];
+        _systemLength = 0;
+        _deviceLength = 0;
         if (!_session.IsTextureDynamicSupported)
         {
             flags &= ~TextureFlags.Dynamic;
@@ -368,7 +396,7 @@ public sealed class Texture
         if (flags.HasFlag(TextureFlags.SystemMemory) && format == VidPixelFormat.D16)
         {
             Format = format;
-            _systemTexels = new ushort[width * height];
+            _systemLength = width * height;
             return;
         }
 
@@ -398,8 +426,8 @@ public sealed class Texture
 
         Format = format;
         _session.TextureMemoryInUse += GetTexelBytes(format) * width * height;
-        _deviceTexels = Direct3DTexture.IsDxt(format)
-            ? new ushort[(width + BlockSize - 1) / BlockSize * (format == VidPixelFormat.Dxt1 ? 8 : 16) * ((height + BlockSize - 1) / BlockSize) / sizeof(ushort)]
-            : new ushort[width * height * (Direct3DTexture.Is32Bit(format) ? 2 : 1)];
+        _deviceLength = Direct3DTexture.IsDxt(format)
+            ? (width + BlockSize - 1) / BlockSize * (format == VidPixelFormat.Dxt1 ? 8 : 16) * ((height + BlockSize - 1) / BlockSize) / sizeof(ushort)
+            : width * height * (Direct3DTexture.Is32Bit(format) ? 2 : 1);
     }
 }

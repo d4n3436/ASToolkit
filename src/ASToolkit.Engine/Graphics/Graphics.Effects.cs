@@ -110,7 +110,7 @@ public sealed partial class Graphics
     {
         var map = _session.Map!;
         uint realTime = map.RealCurrentTime;
-        bool isShown = draw && Screen is not null;
+        bool isShown = draw && Screen is not null && !map.IsDrawingSkipped;
 
         if (TryAdvanceEffect(ScreenEffect.AlphaAppear, realTime, isShown, out uint appeared, out uint appearLength) && Capture is not null)
         {

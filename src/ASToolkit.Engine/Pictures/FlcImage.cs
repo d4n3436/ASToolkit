@@ -6,7 +6,7 @@ using ASToolkit.Engine.IO;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents a picture read from an FLC animation file that holds palette indexes with the changes from each frame to the next.
+/// Represents a picture read from an FLC animation file.
 /// </summary>
 public sealed class FlcImage : PictureImage
 {
@@ -122,7 +122,7 @@ public sealed class FlcImage : PictureImage
                     case FlcChunkType.Color256:
                     case FlcChunkType.Color64:
                         bool isSixBit = chunk.Type == FlcChunkType.Color64;
-                        int packets = MemoryMarshal.Read<short>(data);
+                        int packets = MemoryMarshal.AsRef<short>(data);
                         int position = sizeof(short);
                         int index = 0;
                         for (; packets > 0; packets--)
@@ -156,7 +156,7 @@ public sealed class FlcImage : PictureImage
 
                         break;
                     case FlcChunkType.DeltaFlc:
-                        int deltaLines = MemoryMarshal.Read<ushort>(data);
+                        int deltaLines = MemoryMarshal.AsRef<ushort>(data);
                         int deltaPosition = sizeof(ushort);
                         int deltaOffset = 0;
                         int deltaLine = 0;
@@ -168,7 +168,7 @@ public sealed class FlcImage : PictureImage
                             int word;
                             while (true)
                             {
-                                word = MemoryMarshal.Read<short>(data[deltaPosition..]);
+                                word = MemoryMarshal.AsRef<short>(data[deltaPosition..]);
                                 deltaPosition += sizeof(short);
                                 if ((word & PacketTypeMask) == SkipLines)
                                 {
@@ -220,8 +220,8 @@ public sealed class FlcImage : PictureImage
                         while (deltaLine < deltaLines);
                         break;
                     case FlcChunkType.DeltaFli:
-                        int line = MemoryMarshal.Read<ushort>(data);
-                        int end = line + MemoryMarshal.Read<ushort>(data[sizeof(ushort)..]);
+                        int line = MemoryMarshal.AsRef<ushort>(data);
+                        int end = line + MemoryMarshal.AsRef<ushort>(data[sizeof(ushort)..]);
                         int linePosition = 2 * sizeof(ushort);
                         for (; line < end; line++)
                         {

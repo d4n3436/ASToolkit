@@ -155,7 +155,7 @@ public sealed class Sound
     /// <summary>
     /// Creates the sound system with the sounds of the game's object resource and loads the samples of every sound.
     /// </summary>
-    /// <param name="session">The session that holds the game's files, clock and log.</param>
+    /// <param name="session">The session that has the game's files, clock and log.</param>
     /// <param name="resourceName">The name of the objects file.</param>
     /// <param name="device">The sound device, or <see langword="null"/> to time voices and music from their lengths.</param>
     /// <param name="isDisabled"><see langword="true"/> to load nothing and ignore every request; otherwise, <see langword="false"/>.</param>
@@ -709,7 +709,7 @@ public sealed class Sound
 
         Span<byte> header = stackalloc byte[Unsafe.SizeOf<WaveFormat>()];
         resource.Read(header);
-        var format = MemoryMarshal.Read<WaveFormat>(header);
+        var format = MemoryMarshal.AsRef<WaveFormat>(header);
 
         if (resource.GoNext("data"u8) != 0 && resource.GoBegin("data"u8) != 0)
         {

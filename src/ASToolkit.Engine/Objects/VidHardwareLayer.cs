@@ -67,7 +67,7 @@ public sealed class VidHardwareLayer : Vid
     [EngineRoutine(0x0041bdf0)]
     public override void Draw(Screen screen, Sprite sprite)
     {
-        if (IsHidden)
+        if (IsHidden || _map.IsDrawingSkipped)
             return;
         var position = sprite.Position;
 
@@ -195,6 +195,9 @@ public sealed class VidHardwareLayer : Vid
         {
             Report(LogError.Load, 0, "DATA"u8);
         }
+
+        if (_map.IsPictureDecodingSkipped)
+            return;
 
         int frameCount = Math.Min(FileFrameCount, records.Length);
         Textures = new Texture[frameCount];

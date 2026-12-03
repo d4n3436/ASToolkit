@@ -41,7 +41,7 @@ public sealed class VidHighColor : VidSoftware
     /// <summary>
     /// Applies a gamma to a palette of 16-bit colors, or of 32-bit colors when the sprite file is blended.
     /// </summary>
-    /// <param name="palette">The palette, 256 entries of the size the sprite file stores them in.</param>
+    /// <param name="palette">The palette, 256 entries of the size stored in the sprite file.</param>
     /// <param name="gamma">The gamma.</param>
     [EngineRoutine(0x00416030)]
     public override void ApplyGamma(Span<byte> palette, Gamma gamma)
@@ -74,7 +74,7 @@ public sealed class VidHighColor : VidSoftware
     [EngineRoutine(0x00417780)]
     public override void Draw(Screen screen, Sprite sprite)
     {
-        if (IsHidden)
+        if (IsHidden || _map.IsDrawingSkipped && IsDepthFree)
             return;
 
         var origin = GetScreenOrigin(sprite);
@@ -97,7 +97,7 @@ public sealed class VidHighColor : VidSoftware
     [EngineRoutine(0x00418940)]
     public override void DrawToVid(Sprite sprite, HardwareTile tile, Texture colorTexture, Texture depthTexture)
     {
-        if (IsHidden)
+        if (IsHidden || _map.IsDrawingSkipped && IsDepthFree)
             return;
 
         float worldX = sprite.Position.X - FrameSize.Center.X;
@@ -111,7 +111,8 @@ public sealed class VidHighColor : VidSoftware
         if (!TryLocateFrame(sprite, tileViewport, ref origin, out int depth, out var rows))
             return;
 
-        var target = new RunTarget<ushort>(colorTexture.Lock(null, out _), colorTexture.Size.Width, depthTexture.Lock(null, out _), depthTexture.Size.Width, tileViewport, Format);
+        var colors = _map.IsDrawingSkipped ? _map.GetSkippedColors(colorTexture.Size.Width * colorTexture.Size.Height) : colorTexture.Lock(null, out _);
+        var target = new RunTarget<ushort>(colors, colorTexture.Size.Width, depthTexture.Lock(null, out _), depthTexture.Size.Width, tileViewport, Format);
         DrawRuns(target, Palettes[GetPaletteOffset(sprite)..], origin, depth, rows);
     }
 

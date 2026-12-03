@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Specifies the image type field of a TGA file, which combines a base type with a run-length flag.
+/// Specifies the image type field of a TGA file.
 /// </summary>
 [Flags]
 public enum TgaImageType : byte

@@ -8,7 +8,7 @@ namespace ASToolkit.Engine;
 public class SpriteList : MyList<Sprite>
 {
     /// <summary>
-    /// Adds a sprite and takes a reference to it.
+    /// Adds a sprite and counts a reference to it.
     /// </summary>
     /// <param name="sprite">The sprite.</param>
     [EngineRoutine(0x0043de20)]

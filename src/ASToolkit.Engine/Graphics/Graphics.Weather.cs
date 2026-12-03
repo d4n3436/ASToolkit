@@ -60,7 +60,7 @@ public sealed partial class Graphics
         int top = (int)topLeft.Y;
         int right = (int)bottomRight.X;
         int bottom = (int)bottomRight.Y;
-        if (Flags.HasFlag(GraphicsFlags.Software) || table.IsEmpty || viewport.Left > bottomRight.X || !(topLeft.X < viewport.Right) || viewport.Top > bottomRight.Y || !(topLeft.Y < viewport.Bottom))
+        if (Flags.HasFlag(GraphicsFlags.Software) || _session.Map!.IsDrawingSkipped || table.IsEmpty || viewport.Left > bottomRight.X || !(topLeft.X < viewport.Right) || viewport.Top > bottomRight.Y || !(topLeft.Y < viewport.Bottom))
             return;
 
         if (topLeft.X < viewport.Left)
@@ -157,7 +157,7 @@ public sealed partial class Graphics
             _session.GroundSnowAge = (map.CurrentTime - _session.GroundSnowStart) >>> SnowGrowthShift;
         }
 
-        if (Screen is null)
+        if (Screen is null || map.IsDrawingSkipped)
             return;
 
         var size = Screen.Size;
@@ -289,7 +289,7 @@ public sealed partial class Graphics
 
         SetAlphaBlend(BlendFactor.SourceAlpha, BlendFactor.InverseSourceAlpha);
 
-        if (Screen is not null)
+        if (Screen is not null && !map.IsDrawingSkipped)
         {
             ScreenPrimitives.DrawLines(Screen, _session.Raindrops.AsSpan(0, _session.RaindropCount * RaindropVertexCount));
         }
@@ -401,7 +401,7 @@ public sealed partial class Graphics
 
         SetAlphaBlend(BlendFactor.SourceAlpha, BlendFactor.InverseSourceAlpha);
 
-        if (Screen is not null)
+        if (Screen is not null && !map.IsDrawingSkipped)
         {
             ScreenPrimitives.DrawLines(Screen, _session.Snowflakes.AsSpan(0, _session.SnowflakeCount * 2));
         }

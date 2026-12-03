@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine.IO;
 
 /// <summary>
-/// Represents a file system that keeps its writes in memory and reads the other files from an inner file system.
+/// Represents a file system that stores its writes in memory and reads the other files from an inner file system.
 /// </summary>
 public sealed class MemoryWriteOverlay : IGameFileSystem
 {

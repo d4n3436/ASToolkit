@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Specifies the factor a blend multiplies the source or the destination with.
+/// Specifies the factor by which a blend multiplies the source or the destination.
 /// </summary>
 public enum BlendFactor
 {

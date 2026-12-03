@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Specifies the command a sprite carries out.
+/// Specifies the command executed by a sprite.
 /// </summary>
 public enum Command
 {

@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using ASToolkit.Formats;
@@ -57,20 +56,20 @@ public readonly ref partial struct Direct3DTexture
                         _texels32[start + x] = KeyOpaqueBlack(OpaqueKey | (uint)(row[column * 3 + 2] << 16 | row[column * 3 + 1] << 8 | row[column * 3]), colorKey);
                         break;
                     case (VidPixelFormat.X8R8G8B8, VidPixelFormat.X8R8G8B8):
-                        _texels32[start + x] = BinaryPrimitives.ReadUInt32LittleEndian(row[(column * 4)..]) & RgbMask;
+                        _texels32[start + x] = MemoryMarshal.AsRef<uint>(row[(column * 4)..]) & RgbMask;
                         break;
                     case (VidPixelFormat.X8R8G8B8, VidPixelFormat.A8R8G8B8):
-                        _texels32[start + x] = KeyOpaqueBlack(OpaqueKey | BinaryPrimitives.ReadUInt32LittleEndian(row[(column * 4)..]) & RgbMask, colorKey);
+                        _texels32[start + x] = KeyOpaqueBlack(OpaqueKey | MemoryMarshal.AsRef<uint>(row[(column * 4)..]) & RgbMask, colorKey);
                         break;
                     case (VidPixelFormat.R5G6B5, VidPixelFormat.A1R5G5B5):
-                        texel = BinaryPrimitives.ReadUInt16LittleEndian(row[(column * 2)..]);
+                        texel = MemoryMarshal.AsRef<ushort>(row[(column * 2)..]);
                         _texels[start + x] = texel == 0 && colorKey != 0 ? (ushort)0 : (ushort)(HighColorAlpha | (texel >> 11) << 10 | (texel >> 6 & 0x1f) << 5 | texel & 0x1f);
                         break;
                     case (VidPixelFormat.X1R5G5B5, VidPixelFormat.X1R5G5B5):
-                        _texels[start + x] = (ushort)(BinaryPrimitives.ReadUInt16LittleEndian(row[(column * 2)..]) & ~HighColorAlpha);
+                        _texels[start + x] = (ushort)(MemoryMarshal.AsRef<ushort>(row[(column * 2)..]) & ~HighColorAlpha);
                         break;
                     case (VidPixelFormat.X1R5G5B5, VidPixelFormat.A1R5G5B5):
-                        texel = BinaryPrimitives.ReadUInt16LittleEndian(row[(column * 2)..]) & ~HighColorAlpha;
+                        texel = MemoryMarshal.AsRef<ushort>(row[(column * 2)..]) & ~HighColorAlpha;
                         _texels[start + x] = texel == 0 && colorKey != 0 ? (ushort)0 : (ushort)(HighColorAlpha | texel);
                         break;
                     default:

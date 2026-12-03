@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Drawing;
-using System.Globalization;
 using System.Numerics;
 using System.Text;
 using ASToolkit.Core;
@@ -10,7 +9,7 @@ using ASToolkit.Formats;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents an object on the running map, such as a monster, a pickup, a door or an effect.
+/// Represents an object on the running map.
 /// </summary>
 public partial class Sprite
 {
@@ -56,8 +55,8 @@ public partial class Sprite
     /// <param name="vid">The shared data and frames of the sprite's object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, or null.</param>
-    /// <param name="map">The map the sprite belongs to.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height, or null.</param>
+    /// <param name="map">The map of the sprite.</param>
     [EngineRoutine(0x0043f200)]
     public Sprite(Vid vid, Vector3 position, Angle direction, Sprite? parent, Map map)
     {
@@ -144,7 +143,7 @@ public partial class Sprite
     public int LastTickTime { get; set; }
 
     /// <summary>
-    /// Gets or sets the time the sprite was created.
+    /// Gets or sets the creation time of the sprite.
     /// </summary>
     public int CreatedAt { get; set; }
 
@@ -169,7 +168,7 @@ public partial class Sprite
     public float VerticalSpeed { get; set; }
 
     /// <summary>
-    /// Gets or sets the command the sprite carries out.
+    /// Gets or sets the command executed by the sprite.
     /// </summary>
     public Command Command
     {
@@ -255,12 +254,12 @@ public partial class Sprite
     public int ReferenceCount { get; private set; }
 
     /// <summary>
-    /// Gets or sets the position of the sprite.
+    /// Gets the position of the sprite.
     /// </summary>
-    public Vector3 Position { get; set; }
+    public Vector3 Position { get; protected set; }
 
     /// <summary>
-    /// Gets or sets the sprite this sprite moves toward or attacks, and holds a reference to it.
+    /// Gets or sets the sprite this sprite moves toward or attacks.
     /// </summary>
     public Sprite? Goal
     {
@@ -316,7 +315,7 @@ public partial class Sprite
     public SpriteAnimation Animation { get; private set; }
 
     /// <summary>
-    /// Gets the direction the sprite faces.
+    /// Gets the direction of the sprite.
     /// </summary>
     public Angle Direction
     {
@@ -341,7 +340,7 @@ public partial class Sprite
     public MyList<Act> ActionStack { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the sprite carries extra data (lifetime, keyframe track, stream period and top speed of its own).
+    /// Gets a value indicating whether the sprite has extra data of its own.
     /// </summary>
     public bool HasExtraData => ExtraData is not null;
 
@@ -414,7 +413,7 @@ public partial class Sprite
     public Gamma GammaOverride => ExtraData?.GammaOverride ?? default;
 
     /// <summary>
-    /// Gets the items the sprite carries.
+    /// Gets the items the sprite has.
     /// </summary>
     public IReadOnlyList<int> Items => ExtraData?.Items ?? [];
 
@@ -484,6 +483,8 @@ public partial class Sprite
     internal Map Map { get; }
 
     internal AttackResult AttackResult { get; set; }
+
+    internal virtual bool IsDrawnWhenSkipped => Vid.IsDepthWriter;
 
     private static ReadOnlySpan<byte> ItemMark => [1];
 
@@ -879,7 +880,7 @@ public partial class Sprite
     public void CreateExtraData() => ExtraData = new ExtraSpriteData(this);
 
     /// <summary>
-    /// Adds an item unless the sprite already holds it.
+    /// Adds an item unless the sprite already has it.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <returns><see langword="true"/> if the item was added; otherwise, <see langword="false"/>.</returns>
@@ -908,6 +909,36 @@ public partial class Sprite
     /// <returns>The direction.</returns>
     [EngineRoutine(0x004474b0)]
     public Angle DirectionTo(Sprite other) => Angle.FromOffset((other.Position - Position).AsVector2());
+
+    /// <summary>
+    /// Moves the sprite and its links to a position.
+    /// </summary>
+    /// <param name="position">The position.</param>
+    [EngineRoutine(0x00440030)]
+    public void ChangeCoor(Vector3 position)
+    {
+        var delta = position - Position;
+        for (var sprite = this; sprite is not null; sprite = sprite.Link)
+        {
+            sprite.Vid.ResetGridZ(this);
+
+            if (SpriteCollector.IsHashed(sprite.Vid))
+            {
+                Map.Sprites.ChangeCoor(sprite, sprite.Position.AsVector2() + delta.AsVector2());
+            }
+
+            uint realTime = Map.RealCurrentTime;
+
+            if (sprite.ExtraData is not null && sprite.ExtraData.PreviousPositionRealTime != realTime)
+            {
+                sprite.ExtraData.PreviousPositionRealTime = realTime;
+                sprite.ExtraData.PreviousPosition = sprite.Position;
+            }
+
+            sprite.Position += delta;
+            sprite.Vid.SetGridZ(this);
+        }
+    }
 
     [EngineRoutine(0x0043f520)]
     internal virtual void Destruct()
@@ -983,11 +1014,14 @@ public partial class Sprite
             }
         }
 
+        if (removed.Handle == 0)
+            return;
+
         for (int i = 0; i < ActionStack.Count; i++)
         {
             var order = ActionStack[i];
 
-            if (removed.Handle != 0 && order.Var1 == removed.Handle && Act.HasSpriteTarget((ActionCode)order.Value))
+            if (order.Var1 == removed.Handle && Act.HasSpriteTarget((ActionCode)order.Value))
             {
                 ActionStack[i] = order with { Value = Act.ForgottenOrder, Var1 = 0 };
             }
@@ -1077,32 +1111,6 @@ public partial class Sprite
         return false;
     }
 
-    [EngineRoutine(0x00440030)]
-    internal void ChangeCoor(Vector3 position)
-    {
-        var delta = position - Position;
-        for (var sprite = this; sprite is not null; sprite = sprite.Link)
-        {
-            sprite.Vid.ResetGridZ(this);
-
-            if (SpriteCollector.IsHashed(sprite.Vid))
-            {
-                Map.Sprites.ChangeCoor(sprite, sprite.Position.AsVector2() + delta.AsVector2());
-            }
-
-            uint realTime = Map.RealCurrentTime;
-
-            if (sprite.ExtraData is not null && sprite.ExtraData.PreviousPositionRealTime != realTime)
-            {
-                sprite.ExtraData.PreviousPositionRealTime = realTime;
-                sprite.ExtraData.PreviousPosition = sprite.Position;
-            }
-
-            sprite.Position += delta;
-            sprite.Vid.SetGridZ(this);
-        }
-    }
-
     [EngineRoutine(0x00442660)]
     internal virtual void DrawSecondaryInfo()
     {
@@ -1125,11 +1133,11 @@ public partial class Sprite
         {
             y += InfoLineHeight;
             var text = new StringBuilder();
-            text.Append(CultureInfo.InvariantCulture, $"{ActionStack.Count} - ");
+            text.Append($"{ActionStack.Count} - ");
             for (int i = ActionStack.Count - 1; i >= 0; i--)
             {
                 var order = ActionStack[i];
-                text.Append(CultureInfo.InvariantCulture, $"{order.Value}({order.Var1},{order.Var2},{order.Var3}) ");
+                text.Append($"{order.Value}({order.Var1},{order.Var2},{order.Var3}) ");
             }
 
             graphics.DrawText(new Vector2(view.Left + OrdersTextLeft, y), GameTextEncoding.Cyrillic.GetBytes(text.ToString()), Map.White);
@@ -1174,7 +1182,11 @@ public partial class Sprite
         Map.AddToLayer(this);
     }
 
-    internal void ReplaceVid(Vid vid) => Vid = vid;
+    internal void ReplaceVid(Vid vid)
+    {
+        Vid = vid;
+        Map.Sprites.UpdateHashedHalf(this);
+    }
 
     internal void ChangeZCoor(float z) => ChangeCoor(Position with { Z = z });
 

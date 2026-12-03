@@ -3,7 +3,7 @@ namespace ASToolkit.Engine;
 /// <summary>
 /// Represents the state of a sound buffer that is playing.
 /// </summary>
-/// <param name="Sound">The sound whose sample the buffer holds.</param>
+/// <param name="Sound">The sound whose sample the buffer has.</param>
 /// <param name="Variant">The sample of the sound, from 0 to 7.</param>
 /// <param name="IsLooping">A value indicating whether the buffer plays its sample again when it ends.</param>
 /// <param name="StartedAt">The real time, in milliseconds, at which the buffer was at the start of its sample.</param>

@@ -28,7 +28,7 @@ public sealed class MapSteam : Map
     /// <summary>
     /// Initializes a new instance of the <see cref="MapSteam"/> class with no level loaded.
     /// </summary>
-    /// <param name="session">The session the map belongs to.</param>
+    /// <param name="session">The session of the map.</param>
     /// <param name="init">The display settings the game starts with and the display modes it accepts.</param>
     /// <param name="commandLine">The game's command line.</param>
     [EngineRoutine(0x00405060)]
@@ -175,13 +175,13 @@ public sealed class MapSteam : Map
     }
 
     /// <summary>
-    /// Creates a sprite of an object ID, or of the object ID that a region at the position replaces it with, and runs the creation handler of
+    /// Creates a sprite of an object ID, or of its replacement from a region at the position, and runs the creation handler of
     /// the sprite's object ID.
     /// </summary>
     /// <param name="vid">The shared data of the object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, and links to if the new sprite is a linker.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height and linked to it if the new sprite is a linker.</param>
     /// <returns>The sprite, or <see langword="null"/> if <paramref name="vid"/> is null, its limit is reached or its class isn't valid.</returns>
     [EngineRoutine(0x00405bd0)]
     public override Sprite? CreateSprite(Vid? vid, Vector3 position, Angle direction, Sprite? parent = null)

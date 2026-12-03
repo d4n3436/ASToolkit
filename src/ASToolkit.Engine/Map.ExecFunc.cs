@@ -35,7 +35,7 @@ public partial class Map : IScriptFunctionHost
     public Registry Registry => Session.Registry;
 
     /// <summary>
-    /// Gets the session the map belongs to.
+    /// Gets the session of the map.
     /// </summary>
     public GameSession Session { get; }
 
@@ -61,7 +61,7 @@ public partial class Map : IScriptFunctionHost
     }
 
     /// <summary>
-    /// Returns the sprite a script handle refers to.
+    /// Returns the sprite referred to by a script handle.
     /// </summary>
     /// <param name="handle">The handle.</param>
     /// <returns>The sprite, or null when the handle is stale.</returns>
@@ -70,7 +70,7 @@ public partial class Map : IScriptFunctionHost
     /// <summary>
     /// Runs a built-in function of the script language.
     /// </summary>
-    /// <param name="script">The script whose stack holds the arguments.</param>
+    /// <param name="script">The script whose stack has the arguments.</param>
     /// <param name="function">The number of the built-in function.</param>
     [EngineRoutine(0x00435690)]
     public void ExecFunc(Script script, int function)

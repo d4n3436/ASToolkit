@@ -25,7 +25,7 @@ public partial class Map
         {
             for (var sprite = FirstDrawingSprite((int)layer, out int index); sprite is not null; sprite = NextDrawingSprite((int)layer, ref index))
             {
-                if (!sprite.IsInvisible)
+                if (!sprite.IsInvisible && (!IsDrawingSkipped || sprite.IsDrawnWhenSkipped))
                 {
                     DrawSprite(screen, sprite);
                 }
@@ -37,7 +37,7 @@ public partial class Map
 
             for (var sprite = FirstDrawingSprite((int)layer, out int index); sprite is not null; sprite = NextDrawingSprite((int)layer, ref index))
             {
-                if (sprite.IsInvisible)
+                if (sprite.IsInvisible || IsDrawingSkipped && !sprite.IsDrawnWhenSkipped)
                     continue;
 
                 var point = new Point((int)sprite.Position.X, (int)(sprite.Position.Y - sprite.Position.Z));
@@ -73,7 +73,7 @@ public partial class Map
 
     private void DrawChainSprite(Screen screen, Sprite sprite, ObjectLayer? layer)
     {
-        if ((layer is null || sprite.Vid.Layer == layer) && !sprite.IsInvisible)
+        if ((layer is null || sprite.Vid.Layer == layer) && !sprite.IsInvisible && (!IsDrawingSkipped || sprite.IsDrawnWhenSkipped))
         {
             DrawSprite(screen, sprite);
         }

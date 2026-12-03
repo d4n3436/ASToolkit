@@ -31,7 +31,7 @@ public enum VidDataType
     MaxUnit = 25,
 
     /// <summary>
-    /// The maximum ammunition the object ID's weapon holds.
+    /// The maximum ammunition the object ID's weapon has.
     /// </summary>
     Ammo = 26,
 
@@ -186,7 +186,7 @@ public enum VidDataType
     Hide = 56,
 
     /// <summary>
-    /// The flag that keeps sprites of the object ID from being created as children or links.
+    /// The flag that prevents sprites of the object ID from being created as children or links.
     /// </summary>
     NotCreateAsChild = 57,
 

@@ -12,13 +12,6 @@ public partial class Map
         }
     }
 
-    private static Vid GetAmmoOwner(Vid vid)
-    {
-        var owner = vid.LinkVid;
-
-        return owner is not null && owner.CanFight() ? owner : vid;
-    }
-
     private protected static int Sum(ReadOnlySpan<int> values)
     {
         int total = 0;
@@ -28,5 +21,12 @@ public partial class Map
         }
 
         return total;
+    }
+
+    private static Vid GetAmmoOwner(Vid vid)
+    {
+        var owner = vid.LinkVid;
+
+        return owner is not null && owner.CanFight() ? owner : vid;
     }
 }

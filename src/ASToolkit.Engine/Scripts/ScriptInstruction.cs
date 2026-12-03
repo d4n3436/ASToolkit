@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using ASToolkit.Formats;
 
 namespace ASToolkit.Engine.Scripts;
@@ -19,7 +19,7 @@ public readonly record struct ScriptInstruction(int Offset, ScriptOpcode Opcode,
     public int End => Offset + Length;
 
     /// <summary>
-    /// Gets the offset a jump instruction leads to.
+    /// Gets the target offset of a jump instruction.
     /// </summary>
     public int Target => Offset + 1 + Operand;
 
@@ -42,8 +42,8 @@ public readonly record struct ScriptInstruction(int Offset, ScriptOpcode Opcode,
             ScriptOpcode.PushText => new ScriptInstruction(offset, opcode, 0, code[(offset + 1)..].IndexOf((byte)0) + 2, false),
             ScriptOpcode.PushNumber or ScriptOpcode.JumpIfFalse or ScriptOpcode.EndStatement or ScriptOpcode.Jump or ScriptOpcode.JumpIfFalseOnce
                 or ScriptOpcode.Call or >= ScriptOpcode.PostIncrement and <= ScriptOpcode.Assign or ScriptOpcode.AndJump
-                or ScriptOpcode.OrJump => new ScriptInstruction(offset, opcode, BinaryPrimitives.ReadInt32LittleEndian(code[(offset + 1)..]), 5, false),
-            ScriptOpcode.CompoundAssign => new ScriptInstruction(offset, opcode, BinaryPrimitives.ReadInt32LittleEndian(code[(offset + 1)..]), 6, false),
+                or ScriptOpcode.OrJump => new ScriptInstruction(offset, opcode, MemoryMarshal.AsRef<int>(code[(offset + 1)..]), 5, false),
+            ScriptOpcode.CompoundAssign => new ScriptInstruction(offset, opcode, MemoryMarshal.AsRef<int>(code[(offset + 1)..]), 6, false),
             _ => new ScriptInstruction(offset, opcode, 0, 1, false)
         };
     }

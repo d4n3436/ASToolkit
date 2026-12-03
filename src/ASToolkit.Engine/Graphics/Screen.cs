@@ -58,7 +58,7 @@ public sealed class Screen
     public Size Size { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the back buffer holds 32-bit pixels.
+    /// Gets a value indicating whether the back buffer has 32-bit pixels.
     /// </summary>
     public bool IsTrueColor { get; }
 
@@ -75,7 +75,7 @@ public sealed class Screen
     /// <summary>
     /// Gets the 32-bit pixels of the back buffer, X8R8G8B8, row by row from the top.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The back buffer holds 16-bit pixels.</exception>
+    /// <exception cref="InvalidOperationException">The back buffer has 16-bit pixels.</exception>
     public Span<uint> TrueColorPixels => IsTrueColor
         ? MemoryMarshal.Cast<byte, uint>(_colors)
         : throw new InvalidOperationException("The back buffer holds 16-bit pixels.");
@@ -83,7 +83,7 @@ public sealed class Screen
     /// <summary>
     /// Gets the 16-bit pixels of the back buffer, row by row from the top.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The back buffer holds 32-bit pixels.</exception>
+    /// <exception cref="InvalidOperationException">The back buffer has 32-bit pixels.</exception>
     public Span<ushort> HighColorPixels => !IsTrueColor
         ? MemoryMarshal.Cast<byte, ushort>(_colors)
         : throw new InvalidOperationException("The back buffer holds 32-bit pixels.");

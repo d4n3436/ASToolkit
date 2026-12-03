@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -108,7 +107,7 @@ internal ref struct Resource
         Read(type);
         if (!type.SequenceEqual(kind) && !kind.SequenceEqual(AnyTag))
         {
-            _chunkTag = BinaryPrimitives.ReadInt32LittleEndian(type);
+            _chunkTag = MemoryMarshal.AsRef<int>(type);
             Log(LogError.Invalid, 0, "resource type"u8);
             _isOpen = false;
             return 3;
@@ -181,8 +180,8 @@ internal ref struct Resource
             return 1;
 
         Span<byte> skipped = stackalloc byte[sizeof(int) * 2];
-        int wanted = BinaryPrimitives.ReadInt32LittleEndian(tag);
-        int any = BinaryPrimitives.ReadInt32LittleEndian(AnyTag);
+        int wanted = MemoryMarshal.AsRef<int>(tag);
+        int any = MemoryMarshal.AsRef<int>(AnyTag);
         do
         {
             int chunkSpan = (_chunkSize + 1 & ~1) + ChunkHeaderSize;
@@ -204,7 +203,7 @@ internal ref struct Resource
                 if (flags.HasFlag(ResChunkFlags.ExtendedHeader))
                 {
                     Read(skipped);
-                    _recordCount = BinaryPrimitives.ReadInt32LittleEndian(skipped[sizeof(int)..]);
+                    _recordCount = MemoryMarshal.AsRef<int>(skipped[sizeof(int)..]);
                 }
                 else
                 {
@@ -261,13 +260,6 @@ internal ref struct Resource
         return _recordLength;
     }
 
-    /// <summary>
-    /// Reads every record of the chunks with a tag.
-    /// </summary>
-    /// <typeparam name="T">The type of the record.</typeparam>
-    /// <param name="tag">The chunk tag.</param>
-    /// <returns>The records.</returns>
-    /// <exception cref="InvalidDataException">The resource isn't open or doesn't have a chunk with the tag.</exception>
     [EngineRoutine(0x00408150)]
     public T[] Load<T>(ReadOnlySpan<byte> tag)
         where T : unmanaged
@@ -281,7 +273,7 @@ internal ref struct Resource
         int count = CountRecords(tag);
         if (count == 0)
         {
-            Log(LogError.Section, BinaryPrimitives.ReadInt32LittleEndian(tag), "Load"u8);
+            Log(LogError.Section, MemoryMarshal.AsRef<int>(tag), "Load"u8);
             throw new InvalidDataException($"There is no '{Encoding.ASCII.GetString(tag)}' chunk in the resource file.");
         }
 

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents a group of units the player commands together.
+/// Represents a group of units commanded together by the player.
 /// </summary>
 public sealed class Group : SpriteList
 {
@@ -12,7 +12,7 @@ public sealed class Group : SpriteList
     /// <summary>
     /// Initializes a new instance of the <see cref="Group"/> class and links it into the circle of groups after another group.
     /// </summary>
-    /// <param name="previous">The group the new group follows, or <see langword="null"/> to start a circle of its own.</param>
+    /// <param name="previous">The group followed by the new group, or <see langword="null"/> to start a circle of its own.</param>
     /// <param name="first">The first member, or <see langword="null"/> to start the group without one.</param>
     [EngineRoutine(0x0043ab90)]
     public Group(Group? previous, Sprite? first)

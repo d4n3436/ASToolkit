@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace ASToolkit.Engine.IO;
 
 /// <summary>
-/// Opens files, programs and links through the operating system's shell.
+/// Represents the operating system's shell that opens files, programs and links.
 /// </summary>
 public sealed class ProcessShellDevice : IShellDevice
 {

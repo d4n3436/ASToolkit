@@ -26,13 +26,6 @@ public readonly ref partial struct Direct3DTexture
     private readonly Span<uint> _texels32;
     private readonly ReadOnlySpan<PaletteEntry> _palette;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Direct3DTexture"/> structure.
-    /// </summary>
-    /// <param name="texels">The texels of the texture.</param>
-    /// <param name="size">The size of the texture, in texels.</param>
-    /// <param name="format">The layout of the texels.</param>
-    /// <param name="palette">The palette entries of a P8 texture.</param>
     internal Direct3DTexture(Span<ushort> texels, Size size, VidPixelFormat format, ReadOnlySpan<PaletteEntry> palette = default)
     {
         _texels = texels;
@@ -87,7 +80,7 @@ public readonly ref partial struct Direct3DTexture
     }
 
     /// <summary>
-    /// Draws a rectangle of the texture to the screen as a quad that lies in front of everything, with a gamma applied.
+    /// Draws a rectangle of the texture to the screen as a quad that is in front of everything, with a gamma applied.
     /// </summary>
     /// <param name="screen">The screen to draw to.</param>
     /// <param name="destination">The area of the screen.</param>
@@ -95,7 +88,7 @@ public readonly ref partial struct Direct3DTexture
     /// <param name="gamma">The gamma that darkens the texels and then brightens them.</param>
     /// <param name="blend">How the quad combines with the colors underneath.</param>
     /// <param name="isAlphaModulated">Whether the alpha of the texels is multiplied by the alpha of the gamma's inverted reductions.</param>
-    /// <param name="minimumAlpha">The alpha that a texel needs to be drawn, after the modulation.</param>
+    /// <param name="minimumAlpha">The minimum alpha needed for a texel to be drawn, after the modulation.</param>
     /// <exception cref="NotSupportedException">The texture is DXT-compressed.</exception>
     public void DrawFlatQuad(Screen screen, Rectangle destination, Rectangle source, Gamma gamma, QuadBlend blend, bool isAlphaModulated = false, int minimumAlpha = 0)
     {

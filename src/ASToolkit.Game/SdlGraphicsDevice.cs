@@ -58,14 +58,14 @@ internal sealed unsafe class SdlGraphicsDevice : IGraphicsDevice, IDisposable
 
         _renderer = SDL_CreateRenderer(_window.Handle, (Utf8String)null);
         if (_renderer == null)
-            throw new InvalidOperationException($"Could not create the renderer: {SDL_GetError()}");
+            throw new InvalidOperationException($"Could not create the renderer ({SDL_GetError()}).");
 
         SDL_SetRenderVSync(_renderer, isVSync ? 1 : 0);
         SDL_SetRenderLogicalPresentation(_renderer, size.Width, size.Height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX);
         var format = backBuffer.IsTrueColor ? SDL_PixelFormat.SDL_PIXELFORMAT_XRGB8888 : backBuffer.Format.IsRgb555 ? SDL_PixelFormat.SDL_PIXELFORMAT_XRGB1555 : SDL_PixelFormat.SDL_PIXELFORMAT_RGB565;
         _texture = SDL_CreateTexture(_renderer, format, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, size.Width, size.Height);
         if (_texture == null)
-            throw new InvalidOperationException($"Could not create the screen texture: {SDL_GetError()}");
+            throw new InvalidOperationException($"Could not create the screen texture ({SDL_GetError()}).");
 
         _backBuffer = backBuffer;
         _window.Renderer = _renderer;

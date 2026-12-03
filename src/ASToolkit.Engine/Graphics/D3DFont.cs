@@ -72,7 +72,7 @@ public sealed class D3DFont
     /// <summary>
     /// Renders the 256 glyphs into a texture.
     /// </summary>
-    /// <param name="maxTextureSize">The largest texture width and height the device accepts.</param>
+    /// <param name="maxTextureSize">The largest texture width and height accepted by the device.</param>
     /// <returns>Zero if the texture was created; otherwise, a nonzero error code.</returns>
     [EngineRoutine(0x004349c0)]
     public int InitDeviceObjects(int maxTextureSize)

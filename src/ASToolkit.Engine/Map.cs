@@ -19,17 +19,17 @@ public partial class Map : IDisposable
     public const int LayerCount = 17;
 
     /// <summary>
-    /// Represents the lowest height a blast reaches above its center.
+    /// Represents the lowest height reached by a blast above its center.
     /// </summary>
     public const float MinBlastHeight = 20;
 
     /// <summary>
-    /// Represents the game time a level starts at.
+    /// Represents the starting game time of a level.
     /// </summary>
     public const int LevelStartTime = 10;
 
     /// <summary>
-    /// Represents the game time of the frame before the one a level starts at.
+    /// Represents the game time of the frame before the first frame of a level.
     /// </summary>
     public const int LevelStartPreviousTime = 1;
 
@@ -79,6 +79,7 @@ public partial class Map : IDisposable
     private readonly LivingSet _livingSites = new();
     private readonly LivingSet _livingCharges = new();
     private readonly int[] _eventFunctionNumbers = new int[EventFunctionCount];
+    private readonly SpeedFlags _speedFlags;
     private int _framesPerSecond;
     private int _framesThisSecond;
     private float _speed;
@@ -98,6 +99,7 @@ public partial class Map : IDisposable
     private bool _hasWindow;
     private IWindowDevice? _window;
     private ReadOnlyMemory<byte> _resourceName;
+    private ushort[] _skippedColors = [];
     private int _weaponCount;
     private AlienShooterWeaponRecord[]? _weapons;
     private int _vidCount;
@@ -114,7 +116,7 @@ public partial class Map : IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="Map"/> class with no level loaded.
     /// </summary>
-    /// <param name="session">The session the map belongs to.</param>
+    /// <param name="session">The session of the map.</param>
     /// <param name="init">The display settings the game starts with and the display modes it accepts.</param>
     /// <param name="commandLine">The game's command line.</param>
     [EngineRoutine(0x00408ff0)]
@@ -125,6 +127,13 @@ public partial class Map : IDisposable
         Input = new Input(this);
         Session = session;
         Session.Map = this;
+        _speedFlags = session.SpeedFlags;
+        if (_speedFlags.HasFlag(SpeedFlags.SkipPictures) && !_speedFlags.HasFlag(SpeedFlags.SkipDrawing))
+        {
+            throw new ArgumentException("Skipping pictures needs skipping drawing.", nameof(session));
+        }
+
+        Sprites = new SpriteCollector(this);
         EmptyVid = ASToolkit.Engine.Vid.CreateDefault(this);
         Session.RealCurrentTime = Session.TimeGetTime();
         Session.PreviousRealCurrentTime = Session.RealCurrentTime - StartPreviousRealTimeOffset;
@@ -212,7 +221,6 @@ public partial class Map : IDisposable
         Constant.IsDebugMode = config.GetInt(GameSection, "DebugMode"u8, 0) != 0;
         SetFlag(MapFlags.DrawFps, config.GetInt(GameSection, "DrawFPS"u8, 0) != 0);
         SetFlag(MapFlags.DrawPresentation, config.GetInt(GameSection, "DrawPresentation"u8, 1) != 0);
-        Sprites = new SpriteCollector(this);
         LoadVid(ref objectsFile);
         _window?.ShowCursor(true);
 
@@ -284,12 +292,12 @@ public partial class Map : IDisposable
     /// <summary>
     /// Gets a value indicating whether the level script has locked the doors.
     /// </summary>
-    public bool AreDoorsLocked => ReadScriptNumber("DoorsIsOpen"u8) == 0;
+    public bool DoorsLocked => ReadScriptNumber("DoorsIsOpen"u8) == 0;
 
     /// <summary>
-    /// Gets a value indicating whether any electric fence still stands.
+    /// Gets a value indicating whether any electric fence is still up.
     /// </summary>
-    public bool AreFencesUp => GetLiving(KnownObject.Fence, _livingFences).Count != 0;
+    public bool FencesUp => GetLiving(KnownObject.Fence, _livingFences).Count != 0;
 
     /// <summary>
     /// Gets the real time of the current frame in milliseconds.
@@ -305,6 +313,16 @@ public partial class Map : IDisposable
     /// Gets a value indicating whether the level is paused, with only its menu sprites updating.
     /// </summary>
     public bool IsPaused => _flags.HasFlag(MapFlags.Paused);
+
+    /// <summary>
+    /// Gets a value indicating whether the map skips drawing to the screen.
+    /// </summary>
+    public bool IsDrawingSkipped => _speedFlags.HasFlag(SpeedFlags.SkipDrawing);
+
+    /// <summary>
+    /// Gets a value indicating whether the map skips decoding the pixels of sprite files.
+    /// </summary>
+    public bool IsPictureDecodingSkipped => _speedFlags.HasFlag(SpeedFlags.SkipPictures);
 
     /// <summary>
     /// Gets the sound effects and music of the game.
@@ -427,7 +445,7 @@ public partial class Map : IDisposable
     public void Dispose() => Destruct();
 
     /// <summary>
-    /// Loads a map file, or the map a demo file plays, and releases the level the map held before.
+    /// Loads a map file, or the map played by a demo file, and releases the level held by the map before.
     /// </summary>
     /// <param name="name">The path of the map or demo file, relative to the game folder; an empty path loads nothing.</param>
     /// <remarks>The random number generator is seeded with the real time unless a demo supplies the seed. If the file is missing or invalid, or a chunk is missing, the problem is logged and the load ends early with the map still loading.</remarks>
@@ -826,7 +844,7 @@ public partial class Map : IDisposable
     }
 
     /// <summary>
-    /// Sets the player a player slot controls.
+    /// Sets the player controlled by a player slot.
     /// </summary>
     /// <param name="army">The player slot.</param>
     /// <param name="sprite">The player, or null to clear the slot.</param>
@@ -834,7 +852,7 @@ public partial class Map : IDisposable
     public void SetFlagman(int army, Sprite? sprite) => _players[army & ASToolkit.Engine.Vid.ArmyMask].SetFlagman(sprite);
 
     /// <summary>
-    /// Returns the player a player slot controls.
+    /// Returns the player controlled by a player slot.
     /// </summary>
     /// <param name="army">The player slot.</param>
     /// <returns>The player, or null if the slot is empty.</returns>
@@ -856,13 +874,13 @@ public partial class Map : IDisposable
     public MyList<Sprite?> GetLayer(int layer) => _layers[layer];
 
     /// <summary>
-    /// Creates a sprite of an object ID, or of the object ID that a region at the position replaces it with, and runs the creation handler of
+    /// Creates a sprite of an object ID, or of its replacement from a region at the position, and runs the creation handler of
     /// the sprite's object ID unless the map is loading or is the application menu.
     /// </summary>
     /// <param name="vid">The shared data of the object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, and links to if the new sprite is a linker.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height and linked to it if the new sprite is a linker.</param>
     /// <returns>The sprite, or <see langword="null"/> if <paramref name="vid"/> is null, or its class isn't valid.</returns>
     [EngineRoutine(0x0040e870)]
     public virtual Sprite? CreateSprite(Vid? vid, Vector3 position, Angle direction, Sprite? parent = null)
@@ -1175,6 +1193,16 @@ public partial class Map : IDisposable
         {
             _eventFunctionNumbers[i] = i + NoEventFunctionBase;
         }
+    }
+
+    internal Span<ushort> GetSkippedColors(int length)
+    {
+        if (_skippedColors.Length < length)
+        {
+            _skippedColors = new ushort[length];
+        }
+
+        return _skippedColors.AsSpan(0, length);
     }
 
     internal int GetEventFunction(MapEvent mapEvent) => _eventFunctionNumbers[(int)mapEvent];

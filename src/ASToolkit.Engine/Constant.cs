@@ -5,7 +5,7 @@ using ASToolkit.Formats;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents the game's tuning values from the object resource, in the units the engine works in.
+/// Represents the game's tuning values from the object resource, in the units of the engine.
 /// </summary>
 public sealed class Constant
 {

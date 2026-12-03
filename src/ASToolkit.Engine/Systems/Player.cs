@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using ASToolkit.Engine.IO;
 
@@ -121,7 +120,7 @@ internal class Player
             return default;
 
         Span<byte> key = stackalloc byte[UnitKeyLength];
-        ((int)Hovered.Vid.Id).TryFormat(key, out int written, provider: CultureInfo.InvariantCulture);
+        ((int)Hovered.Vid.Id).TryFormat(key, out int written);
 
         return Map.Session.Strings?.GetString("Units"u8, key[..written]) ?? default;
     }

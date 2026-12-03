@@ -3,7 +3,7 @@ using System.Drawing;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Represents the display settings the game starts with and the display modes it accepts.
+/// Represents the starting display settings of the game and the display modes it accepts.
 /// </summary>
 public struct GraphicsInit
 {
@@ -13,7 +13,7 @@ public struct GraphicsInit
     /// <summary>
     /// Initializes a new instance of the <see cref="GraphicsInit"/> struct.
     /// </summary>
-    /// <param name="modes">The screen sizes the game accepts.</param>
+    /// <param name="modes">The screen sizes accepted by the game.</param>
     /// <param name="bitDepths">The color depths, in bits per pixel, the game accepts.</param>
     /// <param name="screenSize">The default screen size.</param>
     /// <param name="bitsPerPixel">The default color depth in bits per pixel.</param>
@@ -36,12 +36,12 @@ public struct GraphicsInit
     public ReadOnlyMemory<byte> Title { get; set; }
 
     /// <summary>
-    /// Gets the screen sizes the game accepts.
+    /// Gets the screen sizes accepted by the game.
     /// </summary>
     public readonly ReadOnlyMemory<Size> Modes { get; }
 
     /// <summary>
-    /// Gets the color depths the game accepts, in bits per pixel.
+    /// Gets the color depths accepted by the game, in bits per pixel.
     /// </summary>
     public readonly ReadOnlyMemory<int> BitDepths { get; }
 

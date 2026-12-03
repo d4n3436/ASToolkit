@@ -23,7 +23,7 @@ public sealed class Input
     /// <summary>
     /// Initializes a new instance of the <see cref="Input"/> class.
     /// </summary>
-    /// <param name="map">The map whose cursor and view the input moves.</param>
+    /// <param name="map">The map with the cursor and view moved by the input.</param>
     public Input(Map map)
     {
         _map = map;
@@ -100,7 +100,7 @@ public sealed class Input
     /// Posts the key-down and character messages of a key press.
     /// </summary>
     /// <param name="virtualKey">The virtual key code of the key.</param>
-    /// <param name="character">The character the key types.</param>
+    /// <param name="character">The character typed by the key.</param>
     public void PostKey(VirtualKey virtualKey, int character)
     {
         PostMessage(WindowMessageId.KeyDown, (int)virtualKey, 0);

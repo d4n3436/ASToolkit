@@ -9,9 +9,6 @@ public partial class Sprite
 {
     private const int MaxStreamPeriod = 30000;
 
-    /// <summary>
-    /// Updates the sprite for one frame, deleting it when its death animation ends.
-    /// </summary>
     [EngineRoutine(0x00440110)]
     internal virtual void Tact()
     {

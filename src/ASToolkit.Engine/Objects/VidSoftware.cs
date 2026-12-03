@@ -64,7 +64,7 @@ public partial class VidSoftware : Vid
     public int[] FrameOffsets { get; private set; } = [];
 
     /// <summary>
-    /// Gets the palettes of the sprite file, holding the current palette or one palette per army, followed by the palette as the file stores it.
+    /// Gets the palettes of the sprite file, holding the current palette or one palette per army, followed by the palette as stored in the file.
     /// </summary>
     public ReadOnlySpan<byte> Palettes => _buffer.AsSpan(0, FileType.HasFlag(VidType.Palette) ? GetPaletteSize() * (FileType.HasFlag(VidType.PaletteVariants) ? ArmyPalettes + 1 : 2) : 0);
 
@@ -78,10 +78,17 @@ public partial class VidSoftware : Vid
     /// </summary>
     public HighColorFormat Format { get; }
 
+    internal override bool IsDepthWriter => !IsDepthFree;
+
     /// <summary>
     /// Gets a value indicating whether the sprite file draws to the 16-bit back buffer.
     /// </summary>
     protected virtual bool IsHighColor => false;
+
+    /// <summary>
+    /// Gets a value indicating whether drawing the sprite file never writes to the depth buffer.
+    /// </summary>
+    protected virtual bool IsDepthFree => FileType.HasFlag(VidType.Blended) && FileType.HasFlag(VidType.Runs8Bit) && FileType.HasFlag(VidType.Palette);
 
     /// <summary>
     /// Gets the size of one palette in bytes.
@@ -96,7 +103,7 @@ public partial class VidSoftware : Vid
     /// <summary>
     /// Applies a gamma to a palette.
     /// </summary>
-    /// <param name="palette">The palette, 256 entries of the size the sprite file stores them in.</param>
+    /// <param name="palette">The palette, 256 entries of the size stored in the sprite file.</param>
     /// <param name="gamma">The gamma.</param>
     [EngineRoutine(0x00415f10)]
     public virtual void ApplyGamma(Span<byte> palette, Gamma gamma)
@@ -183,8 +190,14 @@ public partial class VidSoftware : Vid
             _bufferSize += paletteSize * 2;
         }
 
-        _buffer = new byte[_bufferSize];
         FrameOffsets = new int[FileFrameCount];
+        if (_map.IsPictureDecodingSkipped && IsDepthFree && !(Properties.HasFlag(ObjectProperties.BuildVidZToGridZ) && hasPalette && FileType.HasFlag(VidType.Runs8Bit)))
+        {
+            _map.Session.VidMemoryInUse += _bufferSize;
+            return;
+        }
+
+        _buffer = new byte[_bufferSize];
         int position = 0;
         if (hasPalette)
         {
@@ -229,7 +242,7 @@ public partial class VidSoftware : Vid
 
             if (length == AliasBody)
             {
-                FrameOffsets[frame] = FrameOffsets[MemoryMarshal.Read<short>(_buffer.AsSpan(position))];
+                FrameOffsets[frame] = FrameOffsets[MemoryMarshal.AsRef<short>(_buffer.AsSpan(position))];
             }
             else
             {
@@ -285,7 +298,7 @@ public partial class VidSoftware : Vid
                 {
                     for (int i = 0; i < runs.Length; i++)
                     {
-                        int height = (MemoryMarshal.Read<ushort>(Frames[(runs.Pixels + i * DepthSampleSize)..]) >> HeightDepthShift) - HeightDepthBias;
+                        int height = (MemoryMarshal.AsRef<ushort>(Frames[(runs.Pixels + i * DepthSampleSize)..]) >> HeightDepthShift) - HeightDepthBias;
                         int cellRow = runs.Row + height;
                         int pixel = runs.Start + i;
                         if (cellRow is < 0 or >= HeightGridLimit || pixel is < 0 or >= HeightGridLimit)
@@ -340,7 +353,8 @@ public partial class VidSoftware : Vid
     internal override void SetGamma(Gamma gamma, int army)
     {
         int size = GetPaletteSize();
-        if (_buffer.Length == 0 || !FileType.HasFlag(VidType.Palette))
+        bool isSkipped = _map.IsPictureDecodingSkipped && _buffer.Length == 0;
+        if (_buffer.Length == 0 && !isSkipped || !FileType.HasFlag(VidType.Palette))
             return;
 
         if ((uint)army > AllArmies)
@@ -363,6 +377,9 @@ public partial class VidSoftware : Vid
                 return;
             }
 
+            if (isSkipped)
+                return;
+
             _buffer.AsSpan(size, size).CopyTo(_buffer);
             if (ambientApplies)
             {
@@ -377,12 +394,16 @@ public partial class VidSoftware : Vid
         {
             _bufferSize += size * 3;
             _map.Session.VidMemoryInUse += size * 3;
-            byte[] split = new byte[_bufferSize];
-            _buffer.AsSpan(size).CopyTo(split.AsSpan(size * ArmyPalettes));
-            split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(0, size));
-            split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(size, size));
-            split.AsSpan(0, size * 2).CopyTo(split.AsSpan(size * 2, size * 2));
-            _buffer = split;
+            if (!isSkipped)
+            {
+                byte[] split = new byte[_bufferSize];
+                _buffer.AsSpan(size).CopyTo(split.AsSpan(size * ArmyPalettes));
+                split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(0, size));
+                split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(size, size));
+                split.AsSpan(0, size * 2).CopyTo(split.AsSpan(size * 2, size * 2));
+                _buffer = split;
+            }
+
             for (int frame = 0; frame < FrameOffsets.Length; frame++)
             {
                 FrameOffsets[frame] += size * 3;
@@ -395,6 +416,9 @@ public partial class VidSoftware : Vid
                 ((VidSoftware)mirror)._buffer = _buffer;
             }
         }
+
+        if (isSkipped)
+            return;
 
         var slot = _buffer.AsSpan(size * army, size);
         _buffer.AsSpan(size * ArmyPalettes, size).CopyTo(slot);

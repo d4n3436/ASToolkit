@@ -27,7 +27,7 @@ public sealed class FontPicture : Picture
     }
 
     /// <summary>
-    /// Gets the picture of the image that holds all the characters.
+    /// Gets the picture of the image that has all the characters.
     /// </summary>
     public Picture Source { get; }
 

@@ -12,7 +12,7 @@ public sealed class GameFolder : IGameFileSystem
     /// <summary>
     /// Initializes a new instance of the <see cref="GameFolder"/> class over a game folder.
     /// </summary>
-    /// <param name="gameFolder">The folder that holds the game's executable.</param>
+    /// <param name="gameFolder">The folder that has the game's executable.</param>
     public GameFolder(string gameFolder)
     {
         _gameFolder = gameFolder;
@@ -41,21 +41,10 @@ public sealed class GameFolder : IGameFileSystem
     {
         string? file = ResolveForWrite(path);
 
-        if (file is null)
+        if (file is null || Directory.Exists(file) || File.Exists(file) && File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly))
             return null;
 
-        try
-        {
-             return new FileStream(file, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
+        return new FileStream(file, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
     }
 
     /// <inheritdoc/>

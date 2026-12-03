@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace ASToolkit.Engine.IO;
 
@@ -27,7 +29,7 @@ public class MyList<T> : IReadOnlyList<T>
     /// <summary>
     /// Gets the entries.
     /// </summary>
-    public ReadOnlySpan<T> Items => _items.AsSpan(0, Count);
+    public ReadOnlySpan<T> Items => new(_items, 0, Count);
 
     internal ReadOnlySpan<T> Buffer => _items;
 
@@ -37,7 +39,18 @@ public class MyList<T> : IReadOnlyList<T>
     /// Gets the entry at an index.
     /// </summary>
     /// <param name="index">The index.</param>
-    public ref T this[int index] => ref _items[index];
+    public ref T this[int index]
+    {
+        get
+        {
+            if ((uint)index >= (uint)_items.Length)
+            {
+                throw new IndexOutOfRangeException();
+            }
+
+            return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_items), index);
+        }
+    }
 
     T IReadOnlyList<T>.this[int index] => _items[index];
 
@@ -107,7 +120,7 @@ public class MyList<T> : IReadOnlyList<T>
     }
 
     /// <summary>
-    /// Grows the array to hold a number of entries, if it holds fewer.
+    /// Grows the array to hold a number of entries, if it has fewer.
     /// </summary>
     /// <param name="capacity">The number of entries.</param>
     [EngineRoutine(0x00424f70)]
@@ -211,22 +224,23 @@ public class MyList<T> : IReadOnlyList<T>
 
     private void ExpandForInsert()
     {
-        if (Count >= _items.Length)
+        int capacity = _items.Length * 2 + GrowthStep;
+        if (Count >= _items.Length && _items.Length < capacity)
         {
-            Grow(_items.Length * 2 + GrowthStep);
+            Grow(capacity);
         }
     }
 
     private void Grow(int capacity)
     {
-        try
-        {
-            Array.Resize(ref _items, capacity);
-        }
-        catch (OutOfMemoryException)
+        if (capacity > Array.MaxLength)
         {
             Error?.Fatal($"!!!ERROR!!!::LIST: Not enough memory {capacity}");
-            throw;
+            throw new OutOfMemoryException();
         }
+
+        var items = new T[capacity];
+        _items.CopyTo(items, 0);
+        _items = items;
     }
 }

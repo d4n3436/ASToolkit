@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ASToolkit.Engine.IO;
@@ -20,7 +19,7 @@ public sealed partial class Script
             _stack[i].Write(stream, number);
         }
 
-        BinaryPrimitives.WriteInt32LittleEndian(number, _objects.Count);
+        MemoryMarshal.AsRef<int>(number) = _objects.Count;
         stream.Write(number);
         for (int i = 0; i < _objects.Count; i++)
         {
@@ -52,7 +51,7 @@ public sealed partial class Script
             _stack[i].Read(data, ref offset);
         }
 
-        _objects.Count = BinaryPrimitives.ReadInt32LittleEndian(data.Span[offset..]);
+        _objects.Count = MemoryMarshal.AsRef<int>(data.Span[offset..]);
         offset += sizeof(int);
         _objects.Expand(_objects.Count);
         for (int i = 0; i < _objects.Count; i++)

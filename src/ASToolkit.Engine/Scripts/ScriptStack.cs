@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
 using System.Buffers.Text;
+using System.Runtime.InteropServices;
 using ASToolkit.Engine.IO;
 
 namespace ASToolkit.Engine.Scripts;
@@ -91,7 +91,7 @@ public struct ScriptStack
 
         if (!Flags.HasFlag(ScriptStackFlags.Text))
         {
-            Value = BinaryPrimitives.ReadInt32LittleEndian(data.Span[offset..]);
+            Value = MemoryMarshal.AsRef<int>(data.Span[offset..]);
             offset += sizeof(int);
             return;
         }
@@ -119,7 +119,7 @@ public struct ScriptStack
 
         if (!Flags.HasFlag(ScriptStackFlags.Text))
         {
-            BinaryPrimitives.WriteInt32LittleEndian(number, Value);
+            MemoryMarshal.AsRef<int>(number) = Value;
             stream.Write(number);
             return;
         }
@@ -151,7 +151,7 @@ public struct ScriptStack
     {
         bool isKnown = true;
         int value = right.GetValue();
-        bool areTexts = Flags.HasFlag(ScriptStackFlags.Text) && right.Flags.HasFlag(ScriptStackFlags.Text);
+        bool isText = Flags.HasFlag(ScriptStackFlags.Text) && right.Flags.HasFlag(ScriptStackFlags.Text);
         if (Flags.HasFlag(ScriptStackFlags.Text))
         {
             Value = Text.Span.ParseNumber();
@@ -166,7 +166,7 @@ public struct ScriptStack
             case ScriptOpcode.Modulo:
                 Value = current % value;
                 break;
-            case ScriptOpcode.Add when areTexts:
+            case ScriptOpcode.Add when isText:
                 byte[] joined = GC.AllocateUninitializedArray<byte>(Text.Length + right.Text.Length);
                 Text.Span.CopyTo(joined);
                 right.Text.Span.CopyTo(joined.AsSpan(Text.Length));
@@ -189,7 +189,7 @@ public struct ScriptStack
                 Value = current & value;
                 break;
             case ScriptOpcode.Equal:
-                Value = (areTexts ? Text.Span.SequenceEqual(right.Text.Span) : current == value) ? 1 : 0;
+                Value = (isText ? Text.Span.SequenceEqual(right.Text.Span) : current == value) ? 1 : 0;
                 break;
             case ScriptOpcode.LogicalOr:
                 Value = current == 0 && value == 0 ? 0 : 1;
@@ -210,7 +210,7 @@ public struct ScriptStack
                 Value = unchecked(current * value);
                 break;
             case ScriptOpcode.NotEqual:
-                Value = (areTexts ? !Text.Span.SequenceEqual(right.Text.Span) : current != value) ? 1 : 0;
+                Value = (isText ? !Text.Span.SequenceEqual(right.Text.Span) : current != value) ? 1 : 0;
                 break;
             case ScriptOpcode.LogicalAnd:
                 Value = current != 0 && value != 0 ? 1 : 0;

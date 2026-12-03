@@ -1,5 +1,8 @@
 using System.Drawing;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using ASToolkit.Engine.IO;
 using ASToolkit.Formats;
 
@@ -18,8 +21,10 @@ public sealed class SpriteCollector
     private readonly Vector2 _cell;
     private readonly int _columns;
     private readonly int _rows;
-    private readonly SpriteList[] _buckets;
+    private readonly HashBucket[] _buckets;
     private readonly SpriteList _listed = new();
+    private Vector2 _halfBound;
+    private Vector2 _hashedHalf;
     private int _firstColumn;
     private int _lastColumn;
     private int _lastRow;
@@ -48,6 +53,14 @@ public sealed class SpriteCollector
 
         _cell = new Vector2(GetCellSize(largestObject.X), GetCellSize(largestObject.Y));
         LargestHalf = largestObject / 2;
+        foreach (var vid in vids)
+        {
+            if (vid is not null)
+            {
+                _halfBound = Vector2.Max(_halfBound, vid.Half);
+            }
+        }
+
         _scale = Vector2.One / _cell;
         int shift = 0;
         while (1 << shift < (mapSize.Width - 1) * _scale.Y + 1)
@@ -57,10 +70,10 @@ public sealed class SpriteCollector
 
         _columns = 1 << shift;
         _rows = (int)((mapSize.Height - 1) * _scale.Y + 3);
-        _buckets = new SpriteList[_columns * _rows];
+        _buckets = new HashBucket[_columns * _rows];
         for (int bucket = 0; bucket < _buckets.Length; bucket++)
         {
-            _buckets[bucket] = new SpriteList();
+            _buckets[bucket] = new HashBucket();
         }
     }
 
@@ -77,81 +90,21 @@ public sealed class SpriteCollector
     internal SpriteList ListedSprites => _listed;
 
     /// <summary>
-    /// Gets the sprites in the buckets a box covers.
+    /// Gets the sprites in the buckets covered by a box.
     /// </summary>
     /// <param name="min">The top left corner of the box.</param>
     /// <param name="max">The bottom right corner of the box.</param>
     /// <returns>The query over the sprites.</returns>
     public HashQuery GetNear(Vector2 min, Vector2 max) => new(_buckets, _columns, GetColumn(min.X), GetColumn(max.X), GetRow(min.Y), GetRow(max.Y));
 
-    internal static bool IsListed(Vid vid) => (vid.SpriteType & ListedTypes) != 0;
-
-    internal static bool IsHashed(Vid vid) => vid.Properties.HasFlag(ObjectProperties.Hash);
-
-    [EngineRoutine(0x0042d6a0)]
-    internal void InsertToHash(Sprite sprite)
-    {
-        if (IsHashed(sprite.Vid))
-        {
-            _buckets[GetRow(sprite.Position.Y) * _columns + GetColumn(sprite.Position.X)].Insert(sprite);
-        }
-
-        if (IsListed(sprite.Vid))
-        {
-            _listed.Insert(sprite);
-        }
-    }
-
-    [EngineRoutine(0x0042d770)]
-    internal int DeleteFromHash(Sprite sprite)
-    {
-        int failed = 0;
-
-        if (IsHashed(sprite.Vid))
-        {
-            int column = GetColumn(sprite.Position.X);
-            int row = GetRow(sprite.Position.Y);
-            var bucket = _buckets[row * _columns + column];
-
-            if (column == _column && row == _row && _index > 0 && _index < bucket.Count && bucket[_index - 1] == sprite)
-            {
-                _index--;
-            }
-
-            failed = bucket.Delete(sprite) ? 0 : 1;
-        }
-
-        if (IsListed(sprite.Vid))
-        {
-            failed |= (_listed.Delete(sprite) ? 0 : 1) << 1;
-        }
-
-        var cursor = sprite.Map.Mouse;
-
-        if (failed != 0 && sprite != cursor && sprite != cursor!.Link)
-        {
-            sprite.Map.Session.Error.Error($"SPRITE {(int)sprite.Vid.Id}", LogError.Text, failed, "hash can't delete"u8);
-        }
-
-        return failed;
-    }
-
-    [EngineRoutine(0x0042d8c0)]
-    internal void ChangeCoor(Sprite sprite, Vector2 position)
-    {
-        int oldColumn = GetColumn(sprite.Position.X);
-        int oldRow = GetRow(sprite.Position.Y);
-        int newColumn = GetColumn(position.X);
-        int newRow = GetRow(position.Y);
-
-        if ((oldColumn != newColumn || oldRow != newRow) && _buckets[oldRow * _columns + oldColumn].Delete(sprite))
-        {
-            _buckets[newRow * _columns + newColumn].Insert(sprite);
-        }
-    }
-
+    /// <summary>
+    /// Gets the sprite that stops a unit from being placed at a point.
+    /// </summary>
+    /// <param name="vid">The object ID of the unit to place.</param>
+    /// <param name="point">The position to place the unit at.</param>
+    /// <returns>The blocking sprite, or <see langword="null"/> if the unit can be placed.</returns>
     [EngineRoutine(0x0042da30)]
-    internal Sprite? CanPlace(Vid vid, Vector3 point)
+    public Sprite? CanPlace(Vid vid, Vector3 point)
     {
         if (_map.GetGroundZForMoveTo(vid, point.AsVector2()) > point.Z)
             return _map.Mouse;
@@ -159,24 +112,18 @@ public sealed class SpriteCollector
         if (vid.MoveMask == 0)
             return null;
 
-        var half = vid.Half;
-        float height = vid.Size.Z;
-        for (var other = FirstHashInBox(point.AsVector2() - half, point.AsVector2() + half); other is not null; other = NextHashInBox())
-        {
-            var otherVid = other.Vid;
-            if (other.Animation < SpriteAnimation.Death && MathF.Abs(other.Position.X - point.X) < otherVid.Half.X + half.X &&
-                MathF.Abs(other.Position.Y - point.Y) < otherVid.Half.Y + half.Y && point.Z <= otherVid.Size.Z + other.Position.Z &&
-                other.Position.Z <= point.Z + height && (vid.MoveMask & otherVid.MoveMask) != 0)
-            {
-                return other;
-            }
-        }
-
-        return null;
+        return FindOverlap(null, vid, point);
     }
 
+    /// <summary>
+    /// Attempts to walk a straight line and stops at the first point where a unit can't be placed.
+    /// </summary>
+    /// <param name="vid">The object ID of the unit moving along the line.</param>
+    /// <param name="from">The start of the line.</param>
+    /// <param name="to">The end of the line; receives the blocked point if the line is blocked.</param>
+    /// <returns><see langword="true"/> if the line is blocked; otherwise, <see langword="false"/>.</returns>
     [EngineRoutine(0x0042db40)]
-    internal bool CheckLine(Vid vid, Vector3 from, ref Vector3 to)
+    public bool CheckLine(Vid vid, Vector3 from, ref Vector3 to)
     {
         if (vid.MoveMask == 0)
             return false;
@@ -233,6 +180,157 @@ public sealed class SpriteCollector
         }
 
         return false;
+    }
+
+    internal static bool IsListed(Vid vid) => (vid.SpriteType & ListedTypes) != 0;
+
+    internal static bool IsHashed(Vid vid) => vid.Properties.HasFlag(ObjectProperties.Hash);
+
+    [EngineRoutine(0x0042d6a0)]
+    internal void InsertToHash(Sprite sprite)
+    {
+        if (IsHashed(sprite.Vid))
+        {
+            _buckets[GetRow(sprite.Position.Y) * _columns + GetColumn(sprite.Position.X)].Insert(sprite, sprite.Position.AsVector2());
+            _hashedHalf = Vector2.Max(_hashedHalf, sprite.Vid.Half);
+        }
+
+        if (IsListed(sprite.Vid))
+        {
+            _listed.Insert(sprite);
+        }
+    }
+
+    [EngineRoutine(0x0042d770)]
+    internal int DeleteFromHash(Sprite sprite)
+    {
+        int failed = 0;
+
+        if (IsHashed(sprite.Vid))
+        {
+            int column = GetColumn(sprite.Position.X);
+            int row = GetRow(sprite.Position.Y);
+            var bucket = _buckets[row * _columns + column];
+
+            if (column == _column && row == _row && _index > 0 && _index < bucket.Count && bucket[_index - 1] == sprite)
+            {
+                _index--;
+            }
+
+            failed = bucket.Delete(sprite) ? 0 : 1;
+        }
+
+        if (IsListed(sprite.Vid))
+        {
+            failed |= (_listed.Delete(sprite) ? 0 : 1) << 1;
+        }
+
+        var cursor = sprite.Map.Mouse;
+
+        if (failed != 0 && sprite != cursor && sprite != cursor!.Link)
+        {
+            sprite.Map.Session.Error.Error($"SPRITE {(int)sprite.Vid.Id}", LogError.Text, failed, "hash can't delete"u8);
+        }
+
+        return failed;
+    }
+
+    [EngineRoutine(0x0042d8c0)]
+    internal void ChangeCoor(Sprite sprite, Vector2 position)
+    {
+        int oldColumn = GetColumn(sprite.Position.X);
+        int oldRow = GetRow(sprite.Position.Y);
+        int newColumn = GetColumn(position.X);
+        int newRow = GetRow(position.Y);
+
+        if (oldColumn != newColumn || oldRow != newRow)
+        {
+            if (_buckets[oldRow * _columns + oldColumn].Delete(sprite))
+            {
+                _buckets[newRow * _columns + newColumn].Insert(sprite, position);
+            }
+        }
+        else
+        {
+            _buckets[oldRow * _columns + oldColumn].UpdatePosition(sprite, position);
+        }
+    }
+
+    internal void UpdateHashedHalf(Sprite sprite)
+    {
+        if (_buckets.Length != 0 && _buckets[GetRow(sprite.Position.Y) * _columns + GetColumn(sprite.Position.X)].UpdateHalf(sprite))
+        {
+            _hashedHalf = Vector2.Max(_hashedHalf, sprite.Vid.Half);
+        }
+    }
+
+    internal void UpdateHashedHalf(Vid vid)
+    {
+        foreach (var bucket in _buckets)
+        {
+            if (bucket.UpdateHalf(vid))
+            {
+                _hashedHalf = Vector2.Max(_hashedHalf, vid.Half);
+            }
+        }
+    }
+
+    internal void IncludeHalf(Vector2 half) => _halfBound = Vector2.Max(_halfBound, half);
+
+    internal Sprite? FindOverlap(Sprite? excluded, Vid vid, Vector3 point)
+    {
+        var half = vid.Half;
+        float height = vid.Size.Z;
+        var collision = vid.MoveMask;
+        var pointPair = Vector128.Create(point.X, point.Y, point.X, point.Y);
+        var halfPair = Vector128.Create(half.X, half.Y, half.X, half.Y);
+        var min = point.AsVector2() - half;
+        var max = point.AsVector2() + half;
+        _firstColumn = GetColumn(min.X - _cell.X);
+        int firstRow = GetRow(min.Y - _cell.Y);
+        _lastColumn = GetColumn(max.X + _cell.X);
+        _lastRow = GetRow(max.Y + _cell.Y);
+        var reach = Vector2.Min(_cell, Vector2.Min(_halfBound, _hashedHalf + Vector2.One));
+        int fromColumn = GetColumn(min.X - reach.X);
+        int fromRow = GetRow(min.Y - reach.Y);
+        int toColumn = GetColumn(max.X + reach.X);
+        int toRow = GetRow(max.Y + reach.Y);
+        for (int row = fromRow; row <= toRow; row++)
+        {
+            for (int column = fromColumn; column <= toColumn; column++)
+            {
+                var bucket = _buckets[row * _columns + column];
+                var items = bucket.Sprites;
+                ref var firstEntry = ref MemoryMarshal.GetReference(bucket.Entries);
+                int count = bucket.Count;
+                for (int index = 0; index < count; index++)
+                {
+                    var entry = Vector128.LoadUnsafe(ref Unsafe.As<HashEntry, float>(ref Unsafe.Add(ref firstEntry, index)));
+                    var limit = Vector128.Shuffle(entry, Vector128.Create(2, 3, 2, 3)) + halfPair;
+                    if ((Vector128.LessThan(Vector128.Abs(entry - pointPair), limit).ExtractMostSignificantBits() & 3) != 3)
+                        continue;
+
+                    var other = items[index];
+                    var position = other.Position;
+                    var otherVid = other.Vid;
+                    if (other != excluded && other.Animation < SpriteAnimation.Death && point.Z <= otherVid.Size.Z + position.Z && position.Z <= point.Z + height &&
+                        (collision & otherVid.MoveMask) != 0)
+                    {
+                        _row = row;
+                        _column = column;
+                        _index = index + 1;
+
+                        return other;
+                    }
+                }
+            }
+        }
+
+        _row = Math.Max(firstRow, _lastRow + 1);
+        _column = _firstColumn;
+        _index = 0;
+
+        return null;
     }
 
     [EngineRoutine(0x0042dd60)]

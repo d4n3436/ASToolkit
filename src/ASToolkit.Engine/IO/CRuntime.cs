@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace ASToolkit.Engine.IO;
@@ -199,7 +198,7 @@ public static partial class CRuntime
             }
             else
             {
-                string digits = number.ToString(CultureInfo.InvariantCulture);
+                string digits = $"{number}";
                 if (isZeroPadded)
                 {
                     digits = number < 0 ? "-" + digits[1..].PadLeft(Math.Max(width - 1, 0), '0') : digits.PadLeft(width, '0');

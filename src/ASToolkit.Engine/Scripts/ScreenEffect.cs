@@ -1,12 +1,12 @@
 namespace ASToolkit.Engine.Scripts;
 
 /// <summary>
-/// Specifies a screen effect the script language starts.
+/// Specifies a screen effect started by the script language.
 /// </summary>
 public enum ScreenEffect
 {
     /// <summary>
-    /// No effect, which stops every running effect.
+    /// No effect, and every running effect stops.
     /// </summary>
     None = 0,
 

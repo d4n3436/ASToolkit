@@ -1,4 +1,3 @@
-using System.Globalization;
 using ASToolkit.Formats;
 
 namespace ASToolkit.Engine.IO;
@@ -124,7 +123,7 @@ internal sealed class MyError : IDisposable
         if (_stream is null)
             return;
 
-        string time = _time.GetLocalNow().ToString(MyLib.TimeFormat, CultureInfo.InvariantCulture);
+        string time = _time.GetLocalNow().ToString(MyLib.TimeFormat);
         Log($"!!!ERROR {time}!!!{tag}: {FormatError(code, value, text)}");
     }
 
@@ -133,7 +132,7 @@ internal sealed class MyError : IDisposable
     [EngineRoutine(0x00406900)]
     private static string FormatFileTimes(DateTime? written)
     {
-        string stamp = (written ?? new DateTime(1601, 1, 1)).ToString($"{MyLib.DateFormat} hh:mm:ss", CultureInfo.InvariantCulture);
+        string stamp = (written ?? new DateTime(1601, 1, 1)).ToString($"{MyLib.DateFormat} hh:mm:ss");
 
         return $"{CreatedPrefix}{stamp}{AccessedPrefix}{stamp}{WrittenPrefix}{stamp}";
     }

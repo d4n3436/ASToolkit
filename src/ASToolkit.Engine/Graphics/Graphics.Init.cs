@@ -105,7 +105,7 @@ public sealed partial class Graphics
         SetRenderState(RenderState.DepthFunction, 7);
         Error.Log(DescribeTextureStage());
         Error.Log(Texture.SetDeviceCapabilities(_session));
-        _areBuffersCreated = true;
+        _buffersCreated = true;
         LightBuffer = CreateBufferTexture(VidPixelFormat.P8);
         if (LightBuffer.IsEmpty)
         {

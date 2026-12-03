@@ -42,7 +42,7 @@ public enum PictureConvertOptions
     CoarseOutline = 1 << 5,
 
     /// <summary>
-    /// The frame records of the sprite file hold no pixel rows, so only the outline is left.
+    /// The frame records of the sprite file don't have pixel rows, only the outline.
     /// </summary>
     OutlineOnly = 1 << 6
 }

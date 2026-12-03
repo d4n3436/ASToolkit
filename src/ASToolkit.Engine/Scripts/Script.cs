@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using ASToolkit.Engine.IO;
 using ASToolkit.Formats;
 
@@ -31,7 +31,7 @@ public sealed partial class Script
     /// <summary>
     /// Initializes a new instance of the <see cref="Script"/> class as an empty script in Alien Shooter's version of the script language.
     /// </summary>
-    /// <param name="fileSystem">The file system that holds the script and its includes.</param>
+    /// <param name="fileSystem">The file system that has the script and its includes.</param>
     public Script(IGameFileSystem fileSystem) : this(ScriptVersion.AlienShooter, fileSystem)
     {
     }
@@ -40,7 +40,7 @@ public sealed partial class Script
     /// Initializes a new instance of the <see cref="Script"/> class as an empty script in a version of the script language.
     /// </summary>
     /// <param name="version">The version of the script language the script is compiled in.</param>
-    /// <param name="fileSystem">The file system that holds the script and its includes.</param>
+    /// <param name="fileSystem">The file system that has the script and its includes.</param>
     public Script(ScriptVersion version, IGameFileSystem fileSystem)
     {
         Version = version;
@@ -135,7 +135,7 @@ public sealed partial class Script
     public int GetCallOperand(int function) => IsAlienShooter2 ? function : _objects[function].Address;
 
     /// <summary>
-    /// Finds the function that the operand of a call instruction names.
+    /// Finds the function that the operand of a call instruction refers to.
     /// </summary>
     /// <param name="operand">The operand of the call instruction.</param>
     /// <returns>The index of the function's object, or -1 if there isn't one.</returns>
@@ -260,7 +260,7 @@ public sealed partial class Script
 
             if (opcode is >= ScriptOpcode.PostIncrement and <= ScriptOpcode.CompoundAssign)
             {
-                int operand = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter + 1));
+                int operand = MemoryMarshal.AsRef<int>(code.AsSpan(programCounter + 1));
                 int target = operand;
                 if (_stack[operand].Flags.HasFlag(ScriptStackFlags.Pointer) && indexPending)
                 {
@@ -306,7 +306,7 @@ public sealed partial class Script
                     case ScriptOpcode.Load:
                         if (!indexPending && _stack[target].Flags.HasFlag(ScriptStackFlags.ArrayElement))
                         {
-                            _stack.Push(ScriptStack.FromNumber(BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter))));
+                            _stack.Push(ScriptStack.FromNumber(MemoryMarshal.AsRef<int>(code.AsSpan(programCounter))));
                         }
                         else
                         {
@@ -359,7 +359,7 @@ public sealed partial class Script
             switch (opcode)
             {
                 case ScriptOpcode.PushNumber:
-                    _stack.Push(ScriptStack.FromNumber(BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter))));
+                    _stack.Push(ScriptStack.FromNumber(MemoryMarshal.AsRef<int>(code.AsSpan(programCounter))));
                     programCounter += 4;
                     break;
                 case ScriptOpcode.PushText:
@@ -381,7 +381,7 @@ public sealed partial class Script
                     break;
                 case ScriptOpcode.JumpIfFalse:
                     _stack.Count--;
-                    programCounter += _stack[_stack.Count].GetValue() == 0 ? BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter)) : 4;
+                    programCounter += _stack[_stack.Count].GetValue() == 0 ? MemoryMarshal.AsRef<int>(code.AsSpan(programCounter)) : 4;
                     if (_stack.Count - frame > 1)
                     {
                         Error?.Log($"!!!ERROR!!!LOGIC: 'if' stack error {programCounter}");
@@ -404,18 +404,18 @@ public sealed partial class Script
                     _stack.Count--;
                     break;
                 case ScriptOpcode.Jump:
-                    programCounter += BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter));
+                    programCounter += MemoryMarshal.AsRef<int>(code.AsSpan(programCounter));
                     break;
                 case ScriptOpcode.JumpIfFalseOnce:
                     _stack.Count--;
                     if (_stack[_stack.Count].GetValue() == 0)
                     {
-                        programCounter += BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter));
+                        programCounter += MemoryMarshal.AsRef<int>(code.AsSpan(programCounter));
                     }
                     else
                     {
                         code[statement] = (byte)ScriptOpcode.Jump;
-                        BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(statement + 1), BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter)) - statement + programCounter - 1);
+                        MemoryMarshal.AsRef<int>(code.AsSpan(statement + 1)) = MemoryMarshal.AsRef<int>(code.AsSpan(programCounter)) - statement + programCounter - 1;
                         programCounter += 4;
                     }
 
@@ -430,7 +430,7 @@ public sealed partial class Script
                 case ScriptOpcode.Call:
                     _stack.Push(ScriptStack.FromNumber(frame));
                     _stack.Push(ScriptStack.FromNumber(programCounter + 4));
-                    programCounter = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(programCounter));
+                    programCounter = MemoryMarshal.AsRef<int>(code.AsSpan(programCounter));
                     frame = _stack.Count;
                     statement = programCounter;
                     break;
@@ -479,7 +479,7 @@ public sealed partial class Script
     }
 
     /// <summary>
-    /// Clears every variable that holds the handle of a deleted sprite.
+    /// Clears every variable that has the handle of a deleted sprite.
     /// </summary>
     /// <param name="handle">The handle of the sprite.</param>
     /// <returns>The number of variables cleared.</returns>
@@ -511,7 +511,7 @@ public sealed partial class Script
     /// <summary>
     /// Pops a value from the stack as a sprite handle.
     /// </summary>
-    /// <returns>The handle, or 0 if there is no handle. A nonzero number that isn't a sprite handle is logged.</returns>
+    /// <returns>The handle, or 0 if there is no handle; nonzero numbers that aren't sprite handles are logged.</returns>
     [EngineRoutine(0x00439fd0)]
     public int PopHandle()
     {

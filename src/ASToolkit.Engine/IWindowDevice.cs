@@ -34,13 +34,13 @@ public interface IWindowDevice
     /// <summary>
     /// Shows the window.
     /// </summary>
-    /// <returns>The messages the window receives while it's shown.</returns>
+    /// <returns>The messages received by the window while it's shown.</returns>
     ReadOnlySpan<WindowMessage> ShowWindow();
 
     /// <summary>
     /// Paints the window if it needs painting.
     /// </summary>
-    /// <returns>The messages the window receives while it's painted.</returns>
+    /// <returns>The messages received by the window while it's painted.</returns>
     ReadOnlySpan<WindowMessage> UpdateWindow();
 
     /// <summary>

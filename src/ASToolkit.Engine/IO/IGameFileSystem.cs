@@ -1,7 +1,7 @@
 namespace ASToolkit.Engine.IO;
 
 /// <summary>
-/// Defines the file operations the engine uses in place of the .NET file APIs, such as reading, writing, deleting and renaming files in the game folder.
+/// Defines the file operations used by the engine in place of the .NET file APIs.
 /// </summary>
 public interface IGameFileSystem
 {
@@ -46,7 +46,7 @@ public interface IGameFileSystem
     /// Renames a file.
     /// </summary>
     /// <param name="source">The path of the file, relative to the game folder.</param>
-    /// <param name="destination">The new path, which must not exist.</param>
+    /// <param name="destination">The new path, where no file exists yet.</param>
     /// <returns><see langword="true"/> when the file was renamed; otherwise, <see langword="false"/>.</returns>
     bool Move(string source, string destination) => false;
 }

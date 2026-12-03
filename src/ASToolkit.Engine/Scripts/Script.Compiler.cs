@@ -1,5 +1,5 @@
 using System.Buffers;
-using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using ASToolkit.Engine.IO;
 using ASToolkit.Formats;
 
@@ -16,16 +16,11 @@ public sealed partial class Script
     private const int ErrorContextLength = 60;
 
     /// <summary>
-    /// Gets the error that kept an Alien Shooter 2 script from compiling and left it empty, or null if there wasn't one.
-    /// </summary>
-    public string? CompileError { get; private set; }
-
-    /// <summary>
     /// Loads a script file by compiling its source or reading its compiled form.
     /// </summary>
     /// <param name="path">The path of the script file.</param>
     /// <returns><see langword="true"/> when the file was opened; otherwise, <see langword="false"/>.</returns>
-    /// <exception cref="InvalidDataException">The source doesn't compile and the script isn't an Alien Shooter 2 script. Alien Shooter 2 scripts record the error in <see cref="CompileError"/> instead.</exception>
+    /// <exception cref="InvalidDataException">The source doesn't compile.</exception>
     [EngineRoutine(0x0041f7d0)]
     public bool Load(string path)
     {
@@ -46,11 +41,11 @@ public sealed partial class Script
             return true;
         }
 
-        int count = BinaryPrimitives.ReadInt32LittleEndian(head);
+        int count = MemoryMarshal.AsRef<int>(head);
         _stack.Expand(Math.Max(count, MinCapacity));
         _stack.Count = count;
         int offset = sizeof(int) + LoadVar(file[sizeof(int)..]);
-        int size = BinaryPrimitives.ReadInt32LittleEndian(file.Span[offset..]);
+        int size = MemoryMarshal.AsRef<int>(file.Span[offset..]);
         offset += sizeof(int);
         _code = file.Slice(offset, size).ToArray();
         for (int i = 0; i < _objects.Count; i++)
@@ -75,7 +70,6 @@ public sealed partial class Script
         _ifDepth = 0;
         _isSubstitutionOff = false;
         MainIndex = -1;
-        CompileError = null;
     }
 
     private static string Decode(ReadOnlySpan<byte> text) => GameTextEncoding.Cyrillic.GetString(text);
@@ -118,11 +112,6 @@ public sealed partial class Script
             {
                 _code = _codeBuffer.AsSpan(0, _codeSize).ToArray();
             }
-        }
-        catch (InvalidDataException ex) when (IsAlienShooter2)
-        {
-            Release();
-            CompileError = ex.Message;
         }
         finally
         {
@@ -444,7 +433,7 @@ public sealed partial class Script
 
     private void EmitInt(int value)
     {
-        BinaryPrimitives.WriteInt32LittleEndian(_codeBuffer.AsSpan(_codeSize), value);
+        MemoryMarshal.AsRef<int>(_codeBuffer.AsSpan(_codeSize)) = value;
         _codeSize += sizeof(int);
     }
 
@@ -454,7 +443,7 @@ public sealed partial class Script
         EmitInt(operand);
     }
 
-    private void WriteCode(int address, int value) => BinaryPrimitives.WriteInt32LittleEndian(_codeBuffer.AsSpan(address), value);
+    private void WriteCode(int address, int value) => MemoryMarshal.AsRef<int>(_codeBuffer.AsSpan(address)) = value;
 
     [EngineRoutine(0x00420700)]
     private void SetNoElement(int count) => _objects[_objects.Count - 1].Count = count;
@@ -1440,7 +1429,7 @@ public sealed partial class Script
         }
     }
 
-    private int ReadCode(int address) => BinaryPrimitives.ReadInt32LittleEndian(_codeBuffer.AsSpan(address));
+    private int ReadCode(int address) => MemoryMarshal.AsRef<int>(_codeBuffer.AsSpan(address));
 
     private int ReserveInt()
     {

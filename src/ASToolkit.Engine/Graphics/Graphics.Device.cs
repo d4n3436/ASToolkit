@@ -115,6 +115,40 @@ public sealed partial class Graphics
         _ => 0
     };
 
+    [EngineRoutine(0x00401070)]
+    internal static ReadOnlySpan<byte> GetFormatName(VidPixelFormat format) => format switch
+    {
+        VidPixelFormat.R8G8B8 => "R8G8B8"u8,
+        VidPixelFormat.A8R8G8B8 => "A8R8G8B8"u8,
+        VidPixelFormat.X8R8G8B8 => "X8R8G8B8"u8,
+        VidPixelFormat.R5G6B5 => "R5G6B5"u8,
+        VidPixelFormat.X1R5G5B5 => "X1R5G5B5"u8,
+        VidPixelFormat.A1R5G5B5 => "A1R5G5B5"u8,
+        VidPixelFormat.A4R4G4B4 => "A4R4G4B4"u8,
+        VidPixelFormat.A8 => "A8"u8,
+        VidPixelFormat.A8P8 => "A8P8"u8,
+        VidPixelFormat.P8 => "P8"u8,
+        VidPixelFormat.L8 => "L8"u8,
+        VidPixelFormat.A8L8 => "A8L8"u8,
+        VidPixelFormat.A4L4 => "A4L4"u8,
+        VidPixelFormat.V8U8 => "V8U8"u8,
+        VidPixelFormat.D16Lockable => "D16_LOCKABLE"u8,
+        VidPixelFormat.D32 => "D32"u8,
+        VidPixelFormat.D15S1 => "D15S1"u8,
+        VidPixelFormat.D24S8 => "D24S8"u8,
+        VidPixelFormat.D24X8 => "D24X8"u8,
+        VidPixelFormat.D16 => "D16"u8,
+        VidPixelFormat.VertexData => "VERTEXDATA"u8,
+        VidPixelFormat.Index16 => "INDEX16"u8,
+        VidPixelFormat.Index32 => "INDEX32"u8,
+        VidPixelFormat.Dxt1 => "DXT1"u8,
+        VidPixelFormat.Dxt2 => "DXT2"u8,
+        VidPixelFormat.Dxt3 => "DXT3"u8,
+        VidPixelFormat.Dxt4 => "DXT4"u8,
+        VidPixelFormat.Dxt5 => "DXT5"u8,
+        _ => "Unknown"u8
+    };
+
     internal void SetTextureStageState(int stage, TextureStageState state, int value)
     {
         if (stage != 0)
@@ -227,40 +261,6 @@ public sealed partial class Graphics
         Error.Log("ReloadPalettes"u8);
     }
 
-    [EngineRoutine(0x00401070)]
-    internal static ReadOnlySpan<byte> GetFormatName(VidPixelFormat format) => format switch
-    {
-        VidPixelFormat.R8G8B8 => "R8G8B8"u8,
-        VidPixelFormat.A8R8G8B8 => "A8R8G8B8"u8,
-        VidPixelFormat.X8R8G8B8 => "X8R8G8B8"u8,
-        VidPixelFormat.R5G6B5 => "R5G6B5"u8,
-        VidPixelFormat.X1R5G5B5 => "X1R5G5B5"u8,
-        VidPixelFormat.A1R5G5B5 => "A1R5G5B5"u8,
-        VidPixelFormat.A4R4G4B4 => "A4R4G4B4"u8,
-        VidPixelFormat.A8 => "A8"u8,
-        VidPixelFormat.A8P8 => "A8P8"u8,
-        VidPixelFormat.P8 => "P8"u8,
-        VidPixelFormat.L8 => "L8"u8,
-        VidPixelFormat.A8L8 => "A8L8"u8,
-        VidPixelFormat.A4L4 => "A4L4"u8,
-        VidPixelFormat.V8U8 => "V8U8"u8,
-        VidPixelFormat.D16Lockable => "D16_LOCKABLE"u8,
-        VidPixelFormat.D32 => "D32"u8,
-        VidPixelFormat.D15S1 => "D15S1"u8,
-        VidPixelFormat.D24S8 => "D24S8"u8,
-        VidPixelFormat.D24X8 => "D24X8"u8,
-        VidPixelFormat.D16 => "D16"u8,
-        VidPixelFormat.VertexData => "VERTEXDATA"u8,
-        VidPixelFormat.Index16 => "INDEX16"u8,
-        VidPixelFormat.Index32 => "INDEX32"u8,
-        VidPixelFormat.Dxt1 => "DXT1"u8,
-        VidPixelFormat.Dxt2 => "DXT2"u8,
-        VidPixelFormat.Dxt3 => "DXT3"u8,
-        VidPixelFormat.Dxt4 => "DXT4"u8,
-        VidPixelFormat.Dxt5 => "DXT5"u8,
-        _ => "Unknown"u8
-    };
-
     [EngineRoutine(0x0042ea30)]
     private static void AppendArgument(List<byte> text, TextureArgument argument)
     {
@@ -333,10 +333,10 @@ public sealed partial class Graphics
 
     private void EnsureBuffers()
     {
-        if (_areBuffersCreated)
+        if (_buffersCreated)
             return;
 
-        _areBuffersCreated = true;
+        _buffersCreated = true;
         LightBuffer = CreateBufferTexture(VidPixelFormat.P8, "light buffer"u8);
         if (LightBuffer.IsEmpty)
             return;

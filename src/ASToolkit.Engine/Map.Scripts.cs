@@ -5,20 +5,20 @@ namespace ASToolkit.Engine;
 
 public partial class Map
 {
-    private static readonly (InputFlags Raw, ScriptInput Script)[] InputStateBits =
+    private static readonly InputStateBit[] InputStateBits =
     [
-        (InputFlags.LeftClick, ScriptInput.LeftClick),
-        (InputFlags.RightClick, ScriptInput.RightClick),
-        (InputFlags.LeftDown, ScriptInput.LeftDown),
-        (InputFlags.RightDown, ScriptInput.RightDown),
-        (InputFlags.Shift, ScriptInput.Shift),
-        (InputFlags.Ctrl, ScriptInput.Ctrl),
-        (InputFlags.Left, ScriptInput.Left),
-        (InputFlags.Right, ScriptInput.Right),
-        (InputFlags.Up, ScriptInput.Up),
-        (InputFlags.Down, ScriptInput.Down),
-        (InputFlags.First, ScriptInput.First),
-        (InputFlags.Second, ScriptInput.Second)
+        new(InputFlags.LeftClick, ScriptInput.LeftClick),
+        new(InputFlags.RightClick, ScriptInput.RightClick),
+        new(InputFlags.LeftDown, ScriptInput.LeftDown),
+        new(InputFlags.RightDown, ScriptInput.RightDown),
+        new(InputFlags.Shift, ScriptInput.Shift),
+        new(InputFlags.Ctrl, ScriptInput.Ctrl),
+        new(InputFlags.Left, ScriptInput.Left),
+        new(InputFlags.Right, ScriptInput.Right),
+        new(InputFlags.Up, ScriptInput.Up),
+        new(InputFlags.Down, ScriptInput.Down),
+        new(InputFlags.First, ScriptInput.First),
+        new(InputFlags.Second, ScriptInput.Second)
     ];
 
     /// <summary>

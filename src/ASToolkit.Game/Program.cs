@@ -31,7 +31,7 @@ internal static class Program
 
         SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
-            throw new InvalidOperationException($"Could not start SDL: {SDL_GetError()}");
+            throw new InvalidOperationException($"Could not start SDL ({SDL_GetError()}).");
 
         try
         {

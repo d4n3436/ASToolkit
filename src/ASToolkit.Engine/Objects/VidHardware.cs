@@ -109,6 +109,8 @@ public sealed class VidHardware : Vid
         SurfaceCount = source.SurfaceCount;
     }
 
+    internal override bool IsDepthWriter => FileType.HasFlag(VidType.ZBuffer);
+
     internal short SurfaceCount { get; private set; }
 
     private static ReadOnlySpan<byte> TextureText => "texture"u8;
@@ -126,10 +128,11 @@ public sealed class VidHardware : Vid
 
         var center = new Point((int)sprite.Position.X, (int)(sprite.Position.Y - sprite.Position.Z));
         var half = vid.FrameSize / 2;
+        var tiles = CollectionsMarshal.AsSpan(_tiles);
         int i = 0;
-        while (i < _tiles.Count)
+        while (i < tiles.Length)
         {
-            var tile = _tiles[i];
+            ref readonly var tile = ref tiles[i];
             var tileHalf = tile.Size / 2;
             if (Math.Abs(tile.Origin.X - center.X + tile.Offset.X + tileHalf.Width) < half.Width + tileHalf.Width && Math.Abs(tile.Origin.Y - center.Y + tile.Offset.Y + tileHalf.Height) < half.Height + tileHalf.Height)
             {
@@ -190,7 +193,7 @@ public sealed class VidHardware : Vid
             return;
 
         var first = _tiles[sprite.Frame];
-        if (first.Size.Height == 0 || IsHidden)
+        if (first.Size.Height == 0 || IsHidden || _map.IsDrawingSkipped && !FileType.HasFlag(VidType.ZBuffer))
             return;
 
         var position = sprite.Position;
@@ -295,7 +298,10 @@ public sealed class VidHardware : Vid
                         topDepth = FrontDepth;
                     }
 
-                    _surfaces[tile.Texture]!.DrawQuad(screen, destination, source, gamma, topDepth, bottomDepth);
+                    if (!_map.IsDrawingSkipped)
+                    {
+                        _surfaces[tile.Texture]!.DrawQuad(screen, destination, source, gamma, topDepth, bottomDepth);
+                    }
                 }
 
                 if (tile.Next == 0)
@@ -338,7 +344,7 @@ public sealed class VidHardware : Vid
             Report(LogError.Load, 0, "SURF"u8);
         }
 
-        if (SurfaceCount == 0)
+        if (SurfaceCount == 0 || _map.IsPictureDecodingSkipped && !FileType.HasFlag(VidType.ZBuffer))
             return;
 
         _surfaces = new Texture[SurfaceCount];

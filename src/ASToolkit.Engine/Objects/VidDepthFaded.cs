@@ -36,6 +36,9 @@ public sealed class VidDepthFaded : VidSoftware
     {
     }
 
+    /// <inheritdoc/>
+    protected override bool IsDepthFree => true;
+
     /// <summary>
     /// Writes a run of faded colors that show through where the sprite is no deeper than what is drawn underneath and keep the alpha of the sprite.
     /// </summary>
@@ -70,7 +73,7 @@ public sealed class VidDepthFaded : VidSoftware
     }
 
     /// <summary>
-    /// Writes a run of colors that fade in by depth, from clear where the sprite lies behind what is drawn underneath to opaque where it lies well in front.
+    /// Writes a run of colors that fade in by depth, from clear where the sprite is behind what is drawn underneath to opaque where it is well in front.
     /// </summary>
     /// <param name="offsets">The depths of the run's pixels relative to the sprite.</param>
     /// <param name="colors">The colors of the run, without alpha.</param>
@@ -109,7 +112,7 @@ public sealed class VidDepthFaded : VidSoftware
     [EngineRoutine(0x0041b0e0)]
     public override void Draw(Screen screen, Sprite sprite)
     {
-        if (IsHidden)
+        if (IsHidden || _map.IsDrawingSkipped)
             return;
 
         var viewport = screen.Viewport;

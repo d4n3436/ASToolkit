@@ -27,8 +27,8 @@ public class Unit : Terrain
     /// <param name="vid">The shared data and frames of the sprite's object ID.</param>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction.</param>
-    /// <param name="parent">The sprite that the new sprite takes its army and height from, or null.</param>
-    /// <param name="map">The map the sprite belongs to.</param>
+    /// <param name="parent">The parent sprite, giving the new sprite its army and height, or null.</param>
+    /// <param name="map">The map of the sprite.</param>
     [EngineRoutine(0x00447130)]
     public Unit(Vid vid, Vector3 position, Angle direction, Sprite? parent, Map map)
         : base(vid, position, direction, parent, map)
@@ -42,12 +42,12 @@ public class Unit : Terrain
     }
 
     /// <summary>
-    /// Gets the ammunition the unit holds, in 1/64 rounds.
+    /// Gets the ammunition the unit has, in 1/64 rounds.
     /// </summary>
     public int Ammo { get; private protected set; }
 
     /// <summary>
-    /// Gets the whole rounds the unit holds.
+    /// Gets the whole rounds the unit has.
     /// </summary>
     public int Rounds => Ammo / AmmoScale;
 
@@ -72,7 +72,7 @@ public class Unit : Terrain
     public bool IsActive => Behavior.HasFlag(WeaponBehavior.Active);
 
     /// <summary>
-    /// Returns the rounds the unit holds for its held weapon.
+    /// Returns the rounds the unit has for its held weapon.
     /// </summary>
     /// <returns>The rounds.</returns>
     public int GetAmmo() => Rounds;

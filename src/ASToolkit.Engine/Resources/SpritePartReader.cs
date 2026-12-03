@@ -6,7 +6,7 @@ using ASToolkit.Formats;
 namespace ASToolkit.Engine;
 
 /// <summary>
-/// Provides methods for reading the objects a placed sprite puts on the map and the height points of their frames.
+/// Provides methods for reading the objects put on the map by a placed sprite and the height points of their frames.
 /// </summary>
 public sealed class SpritePartReader
 {
@@ -21,12 +21,12 @@ public sealed class SpritePartReader
     private readonly ObjectTable _objects;
     private readonly Dictionary<string, VidResource?> _files = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Dictionary<(string Path, int Frame), Vector3[]> _points = [];
+    private readonly Dictionary<SpritePartKey, Vector3[]> _points = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SpritePartReader"/> class.
     /// </summary>
-    /// <param name="fileSystem">The file system that holds the sprite files.</param>
+    /// <param name="fileSystem">The file system that has the sprite files.</param>
     /// <param name="objects">The object table of the game.</param>
     public SpritePartReader(IGameFileSystem fileSystem, ObjectTable objects)
     {
@@ -35,7 +35,7 @@ public sealed class SpritePartReader
     }
 
     /// <summary>
-    /// Reads the cells a frame raises.
+    /// Reads the cells raised by a frame.
     /// </summary>
     /// <param name="vid">The sprite file.</param>
     /// <param name="frameIndex">The frame index.</param>
@@ -77,7 +77,7 @@ public sealed class SpritePartReader
     }
 
     /// <summary>
-    /// Reads the objects a placed sprite puts on the map, the sprite itself followed by the objects linked to it.
+    /// Reads the objects put on the map by a placed sprite, the sprite itself followed by the objects linked to it.
     /// </summary>
     /// <param name="sprite">The placed sprite.</param>
     /// <returns>The objects of the sprite.</returns>
@@ -106,16 +106,16 @@ public sealed class SpritePartReader
     }
 
     /// <summary>
-    /// Reads the height points of the frame an object shows.
+    /// Reads the height points of the frame shown by an object.
     /// </summary>
     /// <param name="part">The object.</param>
     /// <returns>The height points of the frame, or an empty array when <see cref="SpritePart.File"/> is null.</returns>
     public Vector3[] GetHeightPoints(SpritePart part)
     {
-        if (!_points.TryGetValue((part.Path, part.Frame), out var points))
+        if (!_points.TryGetValue(new SpritePartKey(part.Path, part.Frame), out var points))
         {
             points = part.File is null ? [] : ReadHeightPoints(part.File.Value, part.Frame);
-            _points[(part.Path, part.Frame)] = points;
+            _points[new SpritePartKey(part.Path, part.Frame)] = points;
         }
 
         return points;

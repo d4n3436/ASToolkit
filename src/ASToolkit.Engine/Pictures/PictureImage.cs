@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using ASToolkit.Engine.IO;
@@ -136,14 +135,15 @@ public class PictureImage : IDisposable
     {
         Size = size;
         BytesPerPixel = bytesPerPixel;
-        try
-        {
-            _pixels = new byte[size.Height * bytesPerPixel * size.Width];
-        }
-        catch (OutOfMemoryException)
+        int count = size.Height * bytesPerPixel * size.Width;
+        if ((long)size.Height * bytesPerPixel * size.Width > Array.MaxLength)
         {
             _pixels = [];
-            Report(LogError.Memory, "picture buffer"u8, size.Height * bytesPerPixel * size.Width);
+            Report(LogError.Memory, "picture buffer"u8, count);
+        }
+        else
+        {
+            _pixels = new byte[count];
         }
     }
 
@@ -163,7 +163,7 @@ public class PictureImage : IDisposable
     /// Writes an area of the picture to a TGA file, as 24-bit colors or as 32-bit colors when the picture has four bytes per pixel.
     /// </summary>
     /// <param name="path">The path of the file.</param>
-    /// <param name="area">The area to write. A width or height of -1 means the rest of the picture.</param>
+    /// <param name="area">The area to write, where a width or height of -1 means the rest of the picture.</param>
     [EngineRoutine(0x00426f90)]
     public void SaveTga(string path, Rectangle area)
     {
@@ -240,9 +240,9 @@ public class PictureImage : IDisposable
         return BytesPerPixel switch
         {
             1 => Pixels[offset],
-            2 => MemoryMarshal.Read<ushort>(Pixels[offset..]),
+            2 => MemoryMarshal.AsRef<ushort>(Pixels[offset..]),
             3 => MemoryMarshal.AsRef<Pixel24>(Pixels[offset..]).Value,
-            4 => MemoryMarshal.Read<uint>(Pixels[offset..]),
+            4 => MemoryMarshal.AsRef<uint>(Pixels[offset..]),
             _ => 0
         };
     }
@@ -265,7 +265,7 @@ public class PictureImage : IDisposable
                 Pixels[offset] = (byte)value;
                 break;
             case 2:
-                MemoryMarshal.Write(Pixels[offset..], (ushort)value);
+                MemoryMarshal.AsRef<ushort>(Pixels[offset..]) = (ushort)value;
                 break;
             case 3:
                 Pixels[offset] = (byte)value;
@@ -273,7 +273,7 @@ public class PictureImage : IDisposable
                 Pixels[offset + 2] = (byte)(value >> 16);
                 break;
             case 4:
-                MemoryMarshal.Write(Pixels[offset..], value);
+                MemoryMarshal.AsRef<uint>(Pixels[offset..]) = value;
                 break;
         }
     }
@@ -296,7 +296,7 @@ public class PictureImage : IDisposable
                 Pixels[offset] = (byte)color;
                 break;
             case 2:
-                MemoryMarshal.Write(Pixels[offset..], (ushort)(color >> 9 & 0x7c00 | color >> 6 & 0x3e0 | color >> 3 & 0x1f));
+                MemoryMarshal.AsRef<ushort>(Pixels[offset..]) = (ushort)(color >> 9 & 0x7c00 | color >> 6 & 0x3e0 | color >> 3 & 0x1f);
                 break;
             case 3:
                 Pixels[offset] = (byte)color;
@@ -304,7 +304,7 @@ public class PictureImage : IDisposable
                 Pixels[offset + 2] = (byte)(color >> 16);
                 break;
             case 4:
-                MemoryMarshal.Write(Pixels[offset..], color);
+                MemoryMarshal.AsRef<uint>(Pixels[offset..]) = color;
                 break;
         }
     }
@@ -335,7 +335,7 @@ public class PictureImage : IDisposable
     /// </summary>
     /// <param name="point">The point, in pixels from the top left corner.</param>
     /// <returns><see langword="true"/> if the point is inside the picture; otherwise, <see langword="false"/>.</returns>
-    public bool Contains(Point point) => new Rectangle(Point.Empty, Size).Contains(point);
+    public bool Contains(Point point) => point.X >= 0 && point.Y >= 0 && point.X < Size.Width && point.Y < Size.Height;
 
     /// <summary>
     /// Goes back to the first frame.
@@ -439,7 +439,7 @@ public class PictureImage : IDisposable
 
         value = unchecked((isNegative ? -value : value) + index);
         Span<char> number = stackalloc char[Math.Max(width, MaxNumberLength)];
-        value.TryFormat(number, out int numberLength, default, CultureInfo.InvariantCulture);
+        value.TryFormat(number, out int numberLength);
         var digits = number[..numberLength];
         bool isMinus = digits[0] == '-';
         if (isMinus)
