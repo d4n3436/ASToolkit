@@ -13,6 +13,7 @@ internal sealed partial class StructureBuilder
     private const int BasementRoofZ = 90;
     private const int ConcreteRoofZ = 95;
     private const int FloorReach = 2;
+    private const int PillarDepth = 4;
     private const float RoofMargin = 300;
 
     private readonly Level _level;
@@ -232,7 +233,8 @@ internal sealed partial class StructureBuilder
             {
                 var near = edge.IsSlash ? edge.Second : edge.First;
                 int owner = GetOwner(near);
-                return owner >= 0 && _level[owner].Kind == RoomKind.Hall && GetOwner(edge.GetOther(near)) < 0 && !_level.IsBreakerCell(near) && (!isConcrete || IsEven(edge.Along));
+                return owner >= 0 && _level[owner].Kind == RoomKind.Hall && GetOwner(edge.GetOther(near)) < 0 && !IsPillarFace(owner, near, edge.GetOther(near)) && !_level.IsBreakerCell(near)
+                    && (!isConcrete || IsEven(edge.Along));
             })
             .ToArray();
 
@@ -270,6 +272,46 @@ internal sealed partial class StructureBuilder
                 _fakeDoors[candidate] = false;
             }
         }
+    }
+
+    private bool IsPillarCell(Point cell)
+    {
+        if (GetOwner(cell) >= 0)
+            return false;
+
+        int room = -1;
+        for (int side = 0; side < 4; side++)
+        {
+            var step = side switch { 0 => new Size(1, 0), 1 => new Size(-1, 0), 2 => new Size(0, 1), _ => new Size(0, -1) };
+            int found = -1;
+            var next = cell;
+            for (int depth = 0; depth < PillarDepth && found < 0; depth++)
+            {
+                next += step;
+                found = GetOwner(next);
+            }
+
+            if (found < 0 || (room >= 0 && found != room))
+                return false;
+
+            room = found;
+        }
+
+        return true;
+    }
+
+    private bool IsPillarFace(int room, Point near, Point beyond)
+    {
+        var step = new Size(beyond.X - near.X, beyond.Y - near.Y);
+        var cell = beyond;
+        for (int depth = 0; depth < PillarDepth; depth++)
+        {
+            cell += step;
+            if (GetOwner(cell) == room)
+                return true;
+        }
+
+        return false;
     }
 
     private void ChoosePlayerCell()

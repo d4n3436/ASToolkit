@@ -13,6 +13,7 @@ internal enum Operation
     Bite,
     Slit,
     Island,
+    Pillar,
     Jam,
     Trim
 }

@@ -180,6 +180,36 @@ internal sealed partial class GrammarBuilder
         bool IsEligible(Rectangle rect) => Math.Min(rect.Width, rect.Height) >= 10 && Math.Max(rect.Width, rect.Height) >= 10;
     }
 
+    private bool CarvePillars(Rule rule)
+    {
+        int index = GetGroup(rule.Name)[0];
+        var host = _parts[index].Rects.MaxBy(rect => rect.Width * rect.Height);
+        int length = Math.Max(host.Width, host.Height);
+        int across = Math.Min(host.Width, host.Height);
+        int thickness = _random.Next(rule.Min.Height, rule.Max.Height + 1);
+        int extent = _random.Next(rule.Min.Width, rule.Max.Width + 1);
+        int step = length / (rule.Count + 1);
+        if (across - thickness < 2 * rule.Clear || step - extent < rule.Clear)
+        {
+            return false;
+        }
+
+        var holes = new List<Rectangle>();
+        for (int k = 0; k < rule.Count; k++)
+        {
+            int at = ((length - extent) / 2) + ((2 * k) - rule.Count + 1) * step / 2;
+            int side = (across - thickness) / 2;
+            holes.Add(host.Width >= host.Height ? new Rectangle(host.Left + at, host.Top + side, extent, thickness) : new Rectangle(host.Left + side, host.Top + at, thickness, extent));
+        }
+
+        _parts[index].Rects = _parts[index].Rects
+            .Where(rect => rect != host)
+            .Concat(SubtractRectangles(host, holes))
+            .ToList();
+
+        return true;
+    }
+
     private bool TrimHub(Rule rule)
     {
         int hub = GetGroup(rule.Name)[0];

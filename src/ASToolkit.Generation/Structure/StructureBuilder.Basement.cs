@@ -9,7 +9,11 @@ internal sealed partial class StructureBuilder
 {
     private void BuildBasement()
     {
-        var floor = GetCellsWithin(_cells.Keys, FloorReach).Keys.OrderBy(cell => cell.X).ThenBy(cell => cell.Y);
+        var floor = GetCellsWithin(_cells.Keys, FloorReach).Keys
+            .Where(cell => !IsPillarCell(cell))
+            .OrderBy(cell => cell.X)
+            .ThenBy(cell => cell.Y);
+
         AddTiles(KnownObject.BasementFloor, 0, floor.Select(_grid.GetCenter));
         var skip = _fakeDoors
             .Where(pair => pair.Value)

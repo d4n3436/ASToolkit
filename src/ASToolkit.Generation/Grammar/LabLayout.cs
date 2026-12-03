@@ -33,6 +33,7 @@ internal static class LabLayout
         rows.AddRange(isDark || isOpen ? GrammarBuilder.MakeClump(0, 99, false, 2 + extra, isDark ? 35 : 75, kids) : GrammarBuilder.MakeClump(0, 100, true, 1, 75, kids));
         rows.AddRange(isIntro ? [] : GrammarBuilder.MakeClump(isDark || isOpen ? 0 : 1, 70 + (extra * 10), false, isDark || isOpen ? 2 : 1, isDark ? 35 : 75, kids));
         rows.AddRange([new Rule(Operation.Frame, Phase: 0), new Rule(Operation.Trim, Label.Hub)]);
+        rows.AddRange(GrammarBuilder.HubPillars);
         rows.AddRange(brief.Rooms >= GrammarBuilder.LargeLab ? GrammarBuilder.Arms : []);
         rows.AddRange(GrammarBuilder.SideRooms);
         rows.AddRange(GrammarBuilder.MakeArms((int)(brief.Rooms * ArmsPerRoom)));

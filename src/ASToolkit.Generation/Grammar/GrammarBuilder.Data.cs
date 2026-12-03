@@ -26,6 +26,11 @@ internal sealed partial class GrammarBuilder
         MakeBox(Label.Hub, Hall, 0, 0, 1, 2) with { Kind = RoomKind.Hall, Role = RoomRole.PodWing }
     ];
 
+    public static readonly Rule[] HubPillars =
+    [
+        new(Operation.Pillar, Label.Hub, Min: new(3, 1), Max: new(3, 1), Count: 3, Clear: 3, Odds: 10)
+    ];
+
     public static readonly Rule[] PlainStart =
     [
         new(Operation.Frame, Label.Hub, Min: new(6, 0), Sides: Sides.West, Phase: 0), MakeEdge(X, 0, 0), MakeEdge(X, 4, 5), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6),

@@ -83,9 +83,37 @@ internal sealed partial class DoorStage
                 if (!isClear)
                     return false;
             }
+
+            if (IsFacingPillar(edge.First, edge.Second) || IsFacingPillar(edge.Second, edge.First))
+                return false;
         }
 
         return true;
+    }
+
+    private bool IsFacingPillar(Point from, Point into)
+    {
+        int room = _level.GetOwner(into);
+        var step = new Size(into.X - from.X, into.Y - from.Y);
+        var cell = into;
+        for (int depth = 1; depth <= PillarDepth; depth++)
+        {
+            cell += step;
+            if (_level.GetOwner(cell) == room)
+                continue;
+
+            var beyond = cell;
+            for (int far = 0; far < PillarDepth; far++)
+            {
+                beyond += step;
+                if (_level.GetOwner(beyond) == room)
+                    return true;
+            }
+
+            return false;
+        }
+
+        return false;
     }
 
     private void SpaceDoorways()

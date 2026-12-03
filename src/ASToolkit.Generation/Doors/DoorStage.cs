@@ -9,6 +9,7 @@ internal sealed partial class DoorStage
     private const int MaxNeckStub = 4;
     private const float WideDoorShare = 0.47f;
     private const float LockedPhaseDoorShare = 0.28f;
+    private const int PillarDepth = 4;
     private static readonly ValueRange<int> ArchWidth = (1, 2);
 
     private readonly Level _level;

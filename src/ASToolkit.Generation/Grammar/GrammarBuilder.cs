@@ -221,6 +221,7 @@ internal sealed partial class GrammarBuilder
                     Operation.Attach => AttachRoom(rule),
                     Operation.Slit => SlitWalls(rule),
                     Operation.Island => CarveIsland(rule),
+                    Operation.Pillar => CarvePillars(rule),
                     Operation.Jam => JamWalls(rule),
                     Operation.Bite => CutBites(rule),
                     Operation.Trim => TrimHub(rule),
