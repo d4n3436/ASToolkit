@@ -15,7 +15,7 @@ public sealed class VidSoftwareTests
     [Fact]
     public void Load_RangeCodedFrames_MatchTheUncodedFrames()
     {
-        var map = CreateMap(new GameFolder(TestGameFolder.RequireFolder()));
+        var map = CreateMap(TestGameFolder.Files);
         using var session = map.Session;
         string folder = Path.Combine(TestGameFolder.RequireFolder(), "Vid");
         int checkedFiles = 0;
@@ -46,7 +46,7 @@ public sealed class VidSoftwareTests
     {
         byte[] data = File.ReadAllBytes(Path.Combine(TestGameFolder.RequireFolder(), "Vid", "926.vid"));
         var file = new VidResource(data);
-        var fileSystem = new MemoryWriteOverlay(new GameFolder(TestGameFolder.RequireFolder()));
+        var fileSystem = new MemoryWriteOverlay(TestGameFolder.Files);
         var map = CreateMap(fileSystem, new FakeTimeProvider(StartTime), writeLog: true);
         using var session = map.Session;
         int logged = ReadLog(fileSystem).Length;
@@ -61,7 +61,7 @@ public sealed class VidSoftwareTests
     [Fact]
     public void Load_RangeCodedFramesPastTheDataChunk_Throw()
     {
-        var map = CreateMap(new GameFolder(TestGameFolder.RequireFolder()));
+        var map = CreateMap(TestGameFolder.Files);
         using var session = map.Session;
         string folder = Path.Combine(TestGameFolder.RequireFolder(), "Vid");
         foreach (string path in Directory.EnumerateFiles(folder, "*.vid"))
@@ -80,7 +80,7 @@ public sealed class VidSoftwareTests
     }
 
     private static Map CreateMap(IGameFileSystem fileSystem, TimeProvider? time = null, bool writeLog = false) =>
-        new MapSteam(new GameSession(fileSystem, EngineTestMap.ProgramPath, Playthrough.AdapterModes, time: time, writeLog: writeLog) { Objects = TestGameFolder.Objects }, Playthrough.DisplaySettings, "");
+        EngineTestMap.Track(new MapSteam(EngineTestMap.CreateSession(fileSystem, Playthrough.AdapterModes, time: time, writeLog: writeLog), Playthrough.DisplaySettings, ""));
 
     private static string[] ReadLog(MemoryWriteOverlay fileSystem)
     {

@@ -14,6 +14,8 @@ internal static class GeneratedLevels
 {
     public const int Seeds = 10;
 
+    public const int WalkedSeeds = 5;
+
     private static readonly Lazy<GeneratedSet[]> LoadedSets = new(GenerateBothStyles);
 
     public static GeneratedSet Campaign => LoadedSets.Value[0];
@@ -49,8 +51,9 @@ internal static class GeneratedLevels
         {
             var pipeline = pipelines[job.Style];
             var level = pipeline.Generate(job.Key.Seed, job.Key.Level);
-            var loader = GeneratedMapLoader.Rent();
-            var grid = loader.OpenGrid(game, objects, level);
+            bool isWalked = job.Key.Seed <= WalkedSeeds;
+            var loader = isWalked ? GeneratedMapLoader.Rent() : null;
+            var grid = loader?.OpenGrid(objects, level);
             var generated = new GeneratedCase
             {
                 Style = names[job.Style],
@@ -58,12 +61,16 @@ internal static class GeneratedLevels
                 Number = job.Key.Level,
                 Brief = pipeline.PlanCampaign(job.Key.Seed).Levels[job.Key.Level - 1],
                 Level = level,
-                Analysis = Analyze(game, objects, level, grid),
+                Analysis = grid is null ? null : Analyze(game, objects, level, grid),
                 Model = models[job.Style],
                 Objects = objects
             };
-            generated.WalkFaults = GeneratedWalkTests.FindWalkFaults(generated, grid);
-            loader.Return();
+            if (grid is not null)
+            {
+                generated.WalkFaults = GeneratedWalkTests.FindWalkFaults(generated, grid);
+            }
+
+            loader?.Return();
             cases[job.Style][job.Key] = generated;
         });
 

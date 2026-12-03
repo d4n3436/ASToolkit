@@ -12,7 +12,7 @@ public class ScriptCompilerTests
     [Fact]
     public void Load_RecordedLevelScript_MatchesTheScriptStateOfTheDemo()
     {
-        var fileSystem = new OriginalGameFolder(TestGameFolder.RequireFolder());
+        var fileSystem = TestGameFolder.OriginalFiles;
         var demo = new DemoResource(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "addon2-level1-walk.dem")));
         string path = Path.ChangeExtension(GameTextEncoding.Cyrillic.GetString(demo.MapName), ".lgc");
         var compiled = new Script(fileSystem);

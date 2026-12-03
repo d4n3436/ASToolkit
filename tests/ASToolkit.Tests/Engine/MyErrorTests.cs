@@ -81,11 +81,11 @@ public class MyErrorTests
         var map = EngineTestMap.CreateMap(time: new SteppedClock(new FakeTimeProvider(StartTime)), writeLog: true);
         var fileSystem = (MemoryWriteOverlay)map.Session.FileSystem;
         using (map.Session)
-        using (map)
         {
             fileSystem.Set("maps\\log.lgc", "#include \"maps\\export.lgc\"\nmain()\n{\n  Log(\"from the script\");\n}\n"u8.ToArray());
             Assert.True(map.Script.Load("maps\\log.lgc"));
             map.Script.CallFunction(-1, 0, 0, 0);
+            EngineTestMap.DestroyMaps(TestContext.Current.Test!.UniqueID);
         }
 
         string[] lines = Read(fileSystem, "logs\\error.log").Split("\r\n");

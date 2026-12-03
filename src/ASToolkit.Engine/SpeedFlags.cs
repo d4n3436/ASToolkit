@@ -24,5 +24,15 @@ public enum SpeedFlags
     /// <summary>
     /// Reuse the sprite files converted from pictures by earlier sessions of the same run.
     /// </summary>
-    ReuseConvertedPictures = 1 << 2
+    ReuseConvertedPictures = 1 << 2,
+
+    /// <summary>
+    /// Reuse the surfaces decoded from hardware sprite files by earlier sessions of the same run.
+    /// </summary>
+    ReuseDecodedSurfaces = 1 << 3,
+
+    /// <summary>
+    /// Reuse the level scripts compiled by earlier sessions of the same run, while the session doesn't write a log.
+    /// </summary>
+    ReuseCompiledScripts = 1 << 4
 }

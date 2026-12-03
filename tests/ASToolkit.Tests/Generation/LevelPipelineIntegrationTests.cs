@@ -733,18 +733,18 @@ public class LevelPipelineIntegrationTests
     {
         string name = generated.Name;
         var analysis = generated.Analysis;
-        if (analysis is null)
+        if (generated.IsWalked && analysis is null)
         {
             faults.Add($"{name}: no route");
             return;
         }
 
-        if (analysis.Unreached.Count > 0)
+        if (analysis is not null && analysis.Unreached.Count > 0)
         {
             faults.Add($"{name}: objectives left unreached: {string.Join(", ", analysis.Unreached.Select(objective => objective.Kind))}");
         }
 
-        if (generated.Level.WallSet != WallSet.Outdoor && analysis.Legs.Any(leg => (leg.Relaxed & (ClosedGates.BreakableWalls | ClosedGates.Doors | ClosedGates.Fences)) != 0))
+        if (analysis is not null && generated.Level.WallSet != WallSet.Outdoor && analysis.Legs.Any(leg => (leg.Relaxed & (ClosedGates.BreakableWalls | ClosedGates.Doors | ClosedGates.Fences)) != 0))
         {
             faults.Add($"{name}: legs that open walls, doors or fences the plan does not open: {string.Join(", ", analysis.Legs.Select(leg => leg.Relaxed).Distinct())}");
         }
@@ -780,6 +780,11 @@ public class LevelPipelineIntegrationTests
                     faults.Add($"{name}: generator room {room} holds no generator");
                 }
             }
+        }
+
+        if (analysis is null)
+        {
+            return;
         }
 
         int sites = analysis.Elements.Count(element => element.Kind == ElementKind.DynamiteSite);

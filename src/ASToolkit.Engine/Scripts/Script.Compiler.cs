@@ -59,6 +59,32 @@ public sealed partial class Script
         return true;
     }
 
+    // port-only
+    internal void CopyCompiled(Script source)
+    {
+        Release();
+        FileName = source.FileName;
+        MainIndex = source.MainIndex;
+        _code = source._code?.ToArray();
+        _codeSize = source._codeSize;
+        _isSubstitutionOff = source._isSubstitutionOff;
+        _stack.Expand(Math.Max(source._stack.Count, MinCapacity));
+        _stack.Count = source._stack.Count;
+        for (int i = 0; i < _stack.Count; i++)
+        {
+            _stack[i] = source._stack[i];
+        }
+
+        MyList<NamedListEntry<ScriptObject>> objects = _objects;
+        MyList<NamedListEntry<ScriptObject>> sourceObjects = source._objects;
+        objects.Expand(Math.Max(sourceObjects.Count, MinCapacity));
+        objects.Count = sourceObjects.Count;
+        for (int i = 0; i < objects.Count; i++)
+        {
+            objects[i] = sourceObjects[i];
+        }
+    }
+
     [EngineRoutine(0x0041f330)]
     internal void Release()
     {

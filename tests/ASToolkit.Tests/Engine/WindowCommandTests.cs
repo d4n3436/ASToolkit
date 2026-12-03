@@ -71,7 +71,7 @@ public class WindowCommandTests
     {
         var files = EngineTestMap.CreateFiles();
         var registry = Playthrough.CreateRegistry(TestGameFolder.RequireFolder(), new GameLevel(GameType.Campaign, 2), new PlayerLoadout(0, new Dictionary<KnownObject, int>(), default));
-        var map = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, Playthrough.AdapterModes, registry, new SteppedClock(new FakeTimeProvider(StartTime)), writeLog: false) { Objects = TestGameFolder.Objects }, Playthrough.DisplaySettings, "");
+        var map = EngineTestMap.Track(new MapSteam(EngineTestMap.CreateSession(files, Playthrough.AdapterModes, registry, new SteppedClock(new FakeTimeProvider(StartTime))), Playthrough.DisplaySettings, ""));
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         map.Pace([FramePacer.DefaultFrameTime]);
         map.LoadAt(EngineTestMap.MapName, EngineTestMap.StartRealTime);

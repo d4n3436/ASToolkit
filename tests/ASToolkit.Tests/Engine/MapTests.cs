@@ -15,8 +15,8 @@ public class MapTests
     [Fact]
     public void Constructor_VSyncInTheConfiguration_LogsItInTheCaps()
     {
-        var fileSystem = new MemoryWriteOverlay(new GameFolder(TestGameFolder.RequireFolder()));
-        using (var session = new GameSession(fileSystem, EngineTestMap.ProgramPath, Playthrough.AdapterModes, new RegistryFile(), new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero))) { Objects = TestGameFolder.Objects })
+        var fileSystem = new MemoryWriteOverlay(TestGameFolder.Files);
+        using (var session = EngineTestMap.CreateSession(fileSystem, Playthrough.AdapterModes, new RegistryFile(), new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero)), writeLog: true))
         {
             using var map = new MapSteam(session, Playthrough.DisplaySettings, "");
         }

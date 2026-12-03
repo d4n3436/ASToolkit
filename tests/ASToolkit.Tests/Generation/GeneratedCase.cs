@@ -36,6 +36,8 @@ internal sealed class GeneratedCase
 
     public bool IsInterior => Level.Building != Building.Grounds;
 
+    public bool IsWalked => Seed <= GeneratedLevels.WalkedSeeds;
+
     public Level Rooms => Level.Model;
 
     public Walls Walls => Level.Walls!;

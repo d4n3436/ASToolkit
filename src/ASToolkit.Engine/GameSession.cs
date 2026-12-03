@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using ASToolkit.Engine.IO;
+using ASToolkit.Engine.Scripts;
 using ASToolkit.Formats;
 
 namespace ASToolkit.Engine;
@@ -157,6 +158,16 @@ public sealed class GameSession : IDisposable
     /// Gets the sprite files converted from pictures, by picture path and whether the picture is a font.
     /// </summary>
     public ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> ConvertedPictures { get; init; } = [];
+
+    /// <summary>
+    /// Gets the surfaces decoded from hardware sprite files, by file path.
+    /// </summary>
+    public ConcurrentDictionary<string, VidTexture[]> DecodedSurfaces { get; init; } = [];
+
+    /// <summary>
+    /// Gets the compiled level scripts, by script path and a hash of the script file.
+    /// </summary>
+    public ConcurrentDictionary<string, Script> CompiledScripts { get; init; } = [];
 
     internal MyError Error { get; }
 

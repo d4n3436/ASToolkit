@@ -2,9 +2,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <ServerGarbageCollection>true</ServerGarbageCollection>
-    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
@@ -13,7 +14,6 @@
     <None Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/*.dem" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/*.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ASToolkit.Generation/ASToolkit.Generation.csproj" />

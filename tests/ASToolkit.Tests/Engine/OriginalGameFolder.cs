@@ -1,16 +1,22 @@
+using System.Collections.Concurrent;
 using ASToolkit.Engine.IO;
+using ASToolkit.Engine.Scripts;
 using ASToolkit.Patching;
 
 namespace ASToolkit.Tests.Engine;
 
 internal sealed class OriginalGameFolder : IGameFileSystem
 {
-    private readonly GameFolder _folder;
+    private readonly IGameFileSystem _files;
 
-    public OriginalGameFolder(string path)
+    public OriginalGameFolder(IGameFileSystem files)
     {
-        _folder = new GameFolder(path);
+        _files = files;
     }
 
-    public bool TryRead(string path, out ReadOnlyMemory<byte> data) => _folder.TryRead(path + ScriptEditor.BackupExtension, out data) || _folder.TryRead(path, out data);
+    public ConcurrentDictionary<string, Script> CompiledScripts { get; } = [];
+
+    public bool TryRead(string path, out ReadOnlyMemory<byte> data) => _files.TryRead(path + ScriptEditor.BackupExtension, out data) || _files.TryRead(path, out data);
+
+    public DateTime? GetWriteTime(string path) => _files.GetWriteTime(path);
 }

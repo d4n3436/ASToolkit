@@ -5,7 +5,9 @@ using System.Text;
 using ASToolkit.Bot;
 using ASToolkit.Engine;
 using ASToolkit.Engine.IO;
+using ASToolkit.Engine.Scripts;
 using ASToolkit.Formats;
+using Xunit;
 
 namespace ASToolkit.Tests.Engine;
 
@@ -13,6 +15,7 @@ internal static class EngineTestMap
 {
     public const string MapPath = "maps\\engine_test.map";
     public const uint StartRealTime = 1;
+    public const SpeedFlags CacheFlags = SpeedFlags.ReuseConvertedPictures | SpeedFlags.ReuseDecodedSurfaces | SpeedFlags.ReuseCompiledScripts;
     private const string ScriptPath = "maps\\engine_test.lgc";
     private const string DemoPath = "maps\\engine_test.dem";
     private const int MapVersion = 12;
@@ -33,8 +36,8 @@ internal static class EngineTestMap
           CompaignGameTact();
         }
         """;
-    private static readonly ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> ConvertedPictures = [];
 
+    private static readonly ConcurrentDictionary<string, ConcurrentBag<Map>> CreatedMaps = [];
     private static readonly DisplayMode[] CaptureAdapterModes =
     [
         new(new Size(320, 200), VidPixelFormat.X8R8G8B8),
@@ -104,12 +107,29 @@ internal static class EngineTestMap
         return file;
     }
 
+    public static GameSession CreateSession(IGameFileSystem files, ReadOnlyMemory<DisplayMode> displayModes, RegistryFile? registry = null, TimeProvider? time = null, bool writeLog = false) =>
+        CreateSession(files, displayModes, TestGameFolder.Files.CompiledScripts, registry, time, writeLog);
+
+    public static GameSession CreateSession(IGameFileSystem files, ReadOnlyMemory<DisplayMode> displayModes, ConcurrentDictionary<string, Script> compiledScripts, RegistryFile? registry = null, TimeProvider? time = null,
+        bool writeLog = false)
+    {
+        var cache = TestGameFolder.Files;
+        return new GameSession(files, ProgramPath, displayModes, registry, time, writeLog)
+        {
+            Objects = TestGameFolder.Objects,
+            SpeedFlags = CacheFlags,
+            ConvertedPictures = cache.ConvertedPictures,
+            DecodedSurfaces = cache.DecodedSurfaces,
+            CompiledScripts = compiledScripts
+        };
+    }
+
     public static Map CreateMap(PlayerLoadout? loadout = null, ReadOnlySpan<MergedMapSprite> sprites = default, int frameTime = FramePacer.DefaultFrameTime,
         MapEnvironment environment = MapEnvironment.None, DemoResource? demo = null, string? blood = null, TimeProvider? time = null, bool writeLog = false, string script = Script, Gamma ambient = default, bool placePlayer = true, Vector2 camera = default, bool recordDemo = false)
     {
         var files = CreateFiles(sprites, environment, script, ambient, placePlayer, camera);
 
-        var map = new MapSteam(new GameSession(files, ProgramPath, Playthrough.AdapterModes, CreateRegistry(loadout, blood), time ?? new SteppedClock(), writeLog) { Objects = TestGameFolder.Objects, SpeedFlags = SpeedFlags.ReuseConvertedPictures, ConvertedPictures = ConvertedPictures }, Playthrough.DisplaySettings, "");
+        var map = new MapSteam(CreateSession(files, Playthrough.AdapterModes, CreateRegistry(loadout, blood), time ?? new SteppedClock(), writeLog), Playthrough.DisplaySettings, "");
         map.Pace([frameTime]);
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         if (recordDemo)
@@ -131,7 +151,32 @@ internal static class EngineTestMap
             map.SetFlagman(0, FindPlacedMan(map));
         }
 
+        return Track(map);
+    }
+
+    public static T Track<T>(T map)
+        where T : Map
+    {
+        string? test = TestContext.Current.Test?.UniqueID;
+        if (test is not null)
+        {
+            CreatedMaps.GetOrAdd(test, static _ => []).Add(map);
+        }
+
         return map;
+    }
+
+    public static void DestroyMaps(string test)
+    {
+        if (!CreatedMaps.TryRemove(test, out var maps))
+        {
+            return;
+        }
+
+        foreach (var map in maps)
+        {
+            map.Destruct();
+        }
     }
 
     public static MemoryWriteOverlay CreateFiles(ReadOnlySpan<MergedMapSprite> sprites = default, MapEnvironment environment = MapEnvironment.None, string script = Script, Gamma ambient = default,
@@ -153,7 +198,7 @@ internal static class EngineTestMap
             Version = MapVersion
         };
 
-        var files = new MemoryWriteOverlay(new GameFolder(TestGameFolder.RequireFolder()));
+        var files = new MemoryWriteOverlay(TestGameFolder.Files);
         files.Set(MapPath, map.ToBytes());
         files.Set(ScriptPath, Encoding.ASCII.GetBytes(script));
 

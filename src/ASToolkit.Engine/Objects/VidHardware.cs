@@ -348,7 +348,7 @@ public sealed class VidHardware : Vid
             return;
 
         _surfaces = new Texture[SurfaceCount];
-        var surfaces = file.DecodeSurfaces();
+        var surfaces = _map.ReuseDecodedSurfaces ? DecodeSurfacesOnce(file) : file.DecodeSurfaces();
         byte[] buffer = new byte[StreamBufferSize];
         Span<byte> paletteBytes = stackalloc byte[PaletteBytes];
         bool hasDepth = FileType.HasFlag(VidType.ZBuffer);
@@ -528,4 +528,7 @@ public sealed class VidHardware : Vid
             _tiles.Add(new HardwareTile(frame.Surface, frame.Source.Size, frame.Origin, frame.Source.Location) { Next = frame.Next });
         }
     }
+
+    // port-only
+    private VidTexture[] DecodeSurfacesOnce(in VidResource file) => _map.Session.DecodedSurfaces.GetOrAdd(Path, static (_, source) => source.DecodeSurfaces(), file);
 }

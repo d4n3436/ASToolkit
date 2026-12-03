@@ -100,12 +100,12 @@ public class DemoReplayTests
     {
         string game = TestGameFolder.RequireFolder();
         string demoPath = "demos\\" + fixture + ".dem";
-        var files = new MemoryWriteOverlay(new OriginalGameFolder(game));
+        var files = new MemoryWriteOverlay(TestGameFolder.OriginalFiles);
         files.Set(demoPath, ReadDemo(fixture).Data);
 
         var clock = new SteppedClock();
         var registry = EngineTestMap.CreateCaptureRegistry();
-        var map = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, EngineTestMap.CaptureDisplayModes, registry, clock, writeLog: false) { Objects = TestGameFolder.Objects }, EngineTestMap.CaptureDisplaySettings, "");
+        var map = EngineTestMap.Track(new MapSteam(EngineTestMap.CreateSession(files, EngineTestMap.CaptureDisplayModes, TestGameFolder.OriginalFiles.CompiledScripts, registry, clock), EngineTestMap.CaptureDisplaySettings, ""));
         int readsBefore = isRequested ? ClockReadsBeforeTheLoad + ClockReadsBeforeTheLoadBar : ClockReadsBeforeTheLoadBar;
         clock.ScheduleRedraws(loadingScreenRecords.ToArray().Select(record => record + readsBefore));
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.Text;
 using ASToolkit.Analysis.Navigation;
@@ -21,7 +20,6 @@ public sealed class Playthrough
     private const string DemoExtension = ".dem";
     private const int ViewSeed = 1;
     private const int SeedLevels = 64;
-
     private const int BitDepth = 32;
 
     private static readonly Size[] AcceptedSizes = [ProfileScreenSize];
@@ -29,11 +27,11 @@ public sealed class Playthrough
     private static readonly DisplayMode[] BotAdapterModes = [new(ProfileScreenSize, VidPixelFormat.X8R8G8B8)];
 
     private readonly string _gameFolder;
+    private readonly GameFileCache _gameFiles;
     private readonly MemoryWriteOverlay _files;
     private readonly ObjectTable _objects;
     private readonly GameTable _table;
     private readonly Dictionary<GameLevel, LevelSetup> _setups = [];
-    private readonly ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> _convertedPictures = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Playthrough"/> class.
@@ -44,8 +42,8 @@ public sealed class Playthrough
     public Playthrough(string gameFolder, ObjectTable objects, GameTable table)
     {
         _gameFolder = gameFolder;
-        var fileSystem = new GameFolder(gameFolder);
-        _files = new MemoryWriteOverlay(fileSystem);
+        _gameFiles = new GameFileCache(gameFolder);
+        _files = new MemoryWriteOverlay(_gameFiles);
         _objects = objects;
         _table = table;
     }
@@ -108,24 +106,24 @@ public sealed class Playthrough
     /// <returns>The map after its first frame.</returns>
     /// <exception cref="FileNotFoundException">The map file does not exist.</exception>
     public static Map LoadMap(string gameFolder, ObjectTable objects, string mapFile, SpeedFlags speedFlags = SpeedFlags.None) =>
-        LoadMap(gameFolder, objects, mapFile, speedFlags, []);
+        LoadMap(new GameFileCache(gameFolder), objects, mapFile, speedFlags);
 
     /// <summary>
-    /// Loads a map file with the level script beside it, or the campaign's default script if there isn't one, and runs its first frame, reusing pictures other maps converted.
+    /// Loads a map file with the level script beside it, or the campaign's default script if there isn't one, and runs its first frame, reusing files read and decoded by earlier maps.
     /// </summary>
-    /// <param name="gameFolder">The game folder.</param>
+    /// <param name="gameFiles">The cached files of the game folder.</param>
     /// <param name="objects">The object table of the game.</param>
     /// <param name="mapFile">The path of the map file, inside or outside the game folder.</param>
     /// <param name="speedFlags">The work to skip to run faster.</param>
-    /// <param name="convertedPictures">The converted pictures shared between the maps that set <see cref="SpeedFlags.ReuseConvertedPictures"/>.</param>
     /// <returns>The map after its first frame.</returns>
     /// <exception cref="FileNotFoundException">The map file does not exist.</exception>
-    public static Map LoadMap(string gameFolder, ObjectTable objects, string mapFile, SpeedFlags speedFlags, ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> convertedPictures)
+    public static Map LoadMap(GameFileCache gameFiles, ObjectTable objects, string mapFile, SpeedFlags speedFlags)
     {
         if (!File.Exists(mapFile))
             throw new FileNotFoundException($"Could not find map file '{mapFile}'.", mapFile);
 
-        var files = new MemoryWriteOverlay(new GameFolder(gameFolder));
+        string gameFolder = gameFiles.Folder;
+        var files = new MemoryWriteOverlay(gameFiles);
         string relative = Path.GetRelativePath(gameFolder, mapFile);
         bool isInside = !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
         string mapPath = ToGamePath(isInside ? relative : Path.Combine(MapsFolder, Path.GetFileName(mapFile)));
@@ -133,7 +131,7 @@ public sealed class Playthrough
         string scriptPath = Path.ChangeExtension(mapPath, ScriptExtension);
         files.Set(mapPath, File.ReadAllBytes(mapFile));
         files.Set(scriptPath, File.Exists(scriptFile) ? File.ReadAllBytes(scriptFile) : DefaultLevelScript.ToArray());
-        var map = CreateMapSteam(files, gameFolder, CreateProfile(gameFolder, showStateBar: false), objects, speedFlags, convertedPictures);
+        var map = CreateMapSteam(files, gameFiles, CreateProfile(gameFolder, showStateBar: false), objects, speedFlags);
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         map.RequestLoad(Encoding.ASCII.GetBytes(mapPath));
         map.TactAt(ViewSeed);
@@ -148,7 +146,7 @@ public sealed class Playthrough
     /// <param name="objects">The object table of the game.</param>
     /// <returns>The map.</returns>
     public static Map CreateEmptyMap(string gameFolder, ObjectTable objects) =>
-        CreateMapSteam(new MemoryWriteOverlay(new GameFolder(gameFolder)), gameFolder, CreateProfile(gameFolder, showStateBar: false), objects, default, []);
+        CreateMapSteam(new MemoryWriteOverlay(new GameFolder(gameFolder)), new GameFileCache(gameFolder), CreateProfile(gameFolder, showStateBar: false), objects, default);
 
     /// <summary>
     /// Creates an in-memory registry with the bot's player profile.
@@ -384,6 +382,16 @@ public sealed class Playthrough
         }
     }
 
+    private static MapSteam CreateMapSteam(IGameFileSystem files, GameFileCache gameFiles, RegistryFile registry, ObjectTable objects, SpeedFlags speedFlags) =>
+        new(new GameSession(files, GetProgramPath(gameFiles.Folder), AdapterModes, registry, new SteppedClock(), writeLog: false)
+        {
+            Objects = objects,
+            SpeedFlags = speedFlags,
+            ConvertedPictures = speedFlags.HasFlag(SpeedFlags.ReuseConvertedPictures) ? gameFiles.ConvertedPictures : [],
+            DecodedSurfaces = speedFlags.HasFlag(SpeedFlags.ReuseDecodedSurfaces) ? gameFiles.DecodedSurfaces : [],
+            CompiledScripts = speedFlags.HasFlag(SpeedFlags.ReuseCompiledScripts) ? gameFiles.CompiledScripts : []
+        }, DisplaySettings, "");
+
     private CampaignResult PlayCampaign(IReadOnlyList<GameLevel> levels, IReadOnlyList<int> endMoney, int seed,
         CampaignState? state, bool record, int? recordedLevel, CampaignAttempt? stop, ref Map? map)
     {
@@ -475,20 +483,11 @@ public sealed class Playthrough
     private MapSteam CreateMap(GameLevel level, PlayerLoadout loadout)
     {
         PrepareSetup(level);
-        var map = CreateMapSteam(_files, _gameFolder, CreateRegistry(_gameFolder, level, loadout), _objects, SpeedFlags, SpeedFlags.HasFlag(SpeedFlags.ReuseConvertedPictures) ? _convertedPictures : []);
+        var map = CreateMapSteam(_files, _gameFiles, CreateRegistry(_gameFolder, level, loadout), _objects, SpeedFlags);
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
 
         return map;
     }
-
-    private static MapSteam CreateMapSteam(IGameFileSystem files, string gameFolder, RegistryFile registry, ObjectTable objects, SpeedFlags speedFlags,
-        ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> convertedPictures) =>
-        new(new GameSession(files, GetProgramPath(gameFolder), AdapterModes, registry, new SteppedClock(), writeLog: false)
-        {
-            Objects = objects,
-            SpeedFlags = speedFlags,
-            ConvertedPictures = convertedPictures
-        }, DisplaySettings, "");
 
     private LevelSetup PrepareSetup(GameLevel level)
     {

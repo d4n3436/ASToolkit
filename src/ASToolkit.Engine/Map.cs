@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using ASToolkit.Engine.IO;
 using ASToolkit.Engine.Scripts;
@@ -322,6 +323,16 @@ public partial class Map : IDisposable
     /// Gets a value indicating whether the map skips decoding the pixels of sprite files.
     /// </summary>
     public bool IsPictureDecodingSkipped => _speedFlags.HasFlag(SpeedFlags.SkipPictures);
+
+    /// <summary>
+    /// Gets a value indicating whether the map reuses surfaces decoded from hardware sprite files by earlier sessions.
+    /// </summary>
+    public bool ReuseDecodedSurfaces => _speedFlags.HasFlag(SpeedFlags.ReuseDecodedSurfaces);
+
+    /// <summary>
+    /// Gets a value indicating whether the map reuses level scripts compiled by earlier sessions.
+    /// </summary>
+    public bool ReuseCompiledScripts => _speedFlags.HasFlag(SpeedFlags.ReuseCompiledScripts);
 
     /// <summary>
     /// Gets the sound effects and music of the game.
@@ -655,7 +666,15 @@ public partial class Map : IDisposable
             }
         }
 
-        Script.Load(scriptPath);
+        if (ReuseCompiledScripts)
+        {
+            CompileScriptOnce(scriptPath);
+        }
+        else
+        {
+            Script.Load(scriptPath);
+        }
+
         ShowLoadingStep("Connect script function with VID"u8);
         var objects = Script.Objects;
         for (int i = 0; i < objects.Count; i++)
@@ -1470,6 +1489,30 @@ public partial class Map : IDisposable
             }
 
             group = next;
+        }
+    }
+
+    // port-only
+    private void CompileScriptOnce(string scriptPath)
+    {
+        if (Session.Error.IsOpen || !FileSystem.TryRead(scriptPath, out var text))
+        {
+            Script.Load(scriptPath);
+            return;
+        }
+
+        string key = $"{scriptPath}:{Convert.ToHexString(SHA256.HashData(text.Span))}";
+        if (Session.CompiledScripts.TryGetValue(key, out var compiled))
+        {
+            Script.CopyCompiled(compiled);
+            return;
+        }
+
+        if (Script.Load(scriptPath) && !Script.Code.IsEmpty)
+        {
+            var template = new Script(Script.Version, FileSystem);
+            template.CopyCompiled(Script);
+            Session.CompiledScripts.TryAdd(key, template);
         }
     }
 }

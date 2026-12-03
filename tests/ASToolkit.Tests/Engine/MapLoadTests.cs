@@ -92,7 +92,7 @@ public class MapLoadTests
         files.Set("maps\\old.lgc", script);
         files.Set(OldMapPath, CreateOldMap());
         var registry = EngineTestMap.CreateCaptureRegistry();
-        var map = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, EngineTestMap.CaptureDisplayModes, registry, new SteppedClock(), writeLog: false) { Objects = TestGameFolder.Objects }, EngineTestMap.CaptureDisplaySettings, "");
+        var map = EngineTestMap.Track(new MapSteam(EngineTestMap.CreateSession(files, EngineTestMap.CaptureDisplayModes, registry, new SteppedClock()), EngineTestMap.CaptureDisplaySettings, ""));
 
         map.LoadAt("maps\\old.map"u8, EngineTestMap.StartRealTime);
 
@@ -116,7 +116,7 @@ public class MapLoadTests
         files.Set(ExtraMapPath, map.Build());
         files.Set("maps\\extra.lgc", script);
         var registry = EngineTestMap.CreateCaptureRegistry();
-        var steam = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, EngineTestMap.CaptureDisplayModes, registry, new SteppedClock(), writeLog: false) { Objects = TestGameFolder.Objects }, EngineTestMap.CaptureDisplaySettings, "");
+        var steam = EngineTestMap.Track(new MapSteam(EngineTestMap.CreateSession(files, EngineTestMap.CaptureDisplayModes, registry, new SteppedClock()), EngineTestMap.CaptureDisplaySettings, ""));
 
         steam.LoadAt("maps\\extra.map"u8, EngineTestMap.StartRealTime);
         var extra = steam.FindVid(ExtraId);

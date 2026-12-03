@@ -14,7 +14,7 @@ public class ExportDeclarationTests
     public void ScriptFunction_EveryMember_MatchesAnExternOfExport()
     {
         const string scriptPath = "Maps\\export_test.lgc";
-        var fileSystem = new MemoryWriteOverlay(new GameFolder(TestGameFolder.RequireFolder()));
+        var fileSystem = new MemoryWriteOverlay(TestGameFolder.Files);
         var script = new Script(fileSystem);
         fileSystem.Set(scriptPath, "#include \"maps\\export.lgc\"\nmain()\n{\n}\n"u8.ToArray());
         Assert.True(script.Load(scriptPath));

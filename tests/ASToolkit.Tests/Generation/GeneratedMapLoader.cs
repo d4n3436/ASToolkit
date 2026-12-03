@@ -14,11 +14,10 @@ internal sealed class GeneratedMapLoader
     private const int MaxLoaders = 6;
     private const string MapName = "level.map";
     private const string LoadedPath = "maps\\level.map";
-    private const SpeedFlags Flags = SpeedFlags.SkipDrawing | SpeedFlags.SkipPictures | SpeedFlags.ReuseConvertedPictures;
+    private const SpeedFlags Flags = SpeedFlags.SkipDrawing | SpeedFlags.SkipPictures | SpeedFlags.ReuseConvertedPictures | SpeedFlags.ReuseDecodedSurfaces;
 
     private static readonly ConcurrentBag<GeneratedMapLoader> Idle = [];
     private static readonly SemaphoreSlim Slots = new(MaxLoaders);
-    private static readonly ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> ConvertedPictures = [];
 
     private Map? _map;
 
@@ -35,14 +34,14 @@ internal sealed class GeneratedMapLoader
         Slots.Release();
     }
 
-    public WalkGrid OpenGrid(string game, ObjectTable objects, PipelineLevel level)
+    public WalkGrid OpenGrid(ObjectTable objects, PipelineLevel level)
     {
         if (_map is null)
         {
             string folder = Directory.CreateTempSubdirectory().FullName;
             string path = Path.Combine(folder, MapName);
             File.WriteAllBytes(path, level.Map.ToBytes());
-            _map = Playthrough.LoadMap(game, objects, path, Flags, ConvertedPictures);
+            _map = Playthrough.LoadMap(TestGameFolder.Files, objects, path, Flags);
             Directory.Delete(folder, true);
         }
         else
