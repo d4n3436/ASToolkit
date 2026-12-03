@@ -48,7 +48,7 @@ Each generated level is one level of the campaign a seed produces. `LevelPipelin
 
 `PipelineLevel` has the written map and script, the briefing, the level model, the walls, the budget and the planned fights.
 
-Generation never reads the written files back. Every guarantee holds by construction. When a stage can't meet its guarantee, it records why on the level and stops, and the pipeline builds the level again with a new sub-seed, up to 12 attempts, before it throws `InvalidOperationException` with the level number and the last reason. The first attempt uses the seed it always used, so a level that never failed is unchanged. Exterior levels don't retry.
+Each stage meets its guarantees by construction. When a stage can't, it records why on the level and stops, and the pipeline builds the level again with a new sub-seed, up to 12 attempts, before it throws `InvalidOperationException` with the level number and the last reason. The first attempt uses the level's original seed, and a level that never failed comes out unchanged. Exterior levels retry the same way when their yard, exit pocket or breach approach doesn't fit.
 
 ### Terms
 
@@ -61,11 +61,11 @@ Generation never reads the written files back. Every guarantee holds by construc
 
 ### Randomness
 
-Each level uses separate `Random` streams seeded from the campaign seed and the level number. The layout, the doors, the structure and the content each have their own stream, so a change in one stage leaves the earlier stages' output unchanged. The same seed and level always give the same files (`Generate_SameSeedTwice_WritesTheSameFiles`), and `GeneratedFingerprintTests` records a hash of the map and script of every level of seeds 1 to 10 in both styles.
+Each level uses separate `Random` streams seeded from the campaign seed and the level number. The layout, the doors, the structure and the content each have their own stream. Changes in one stage leave the output of the earlier stages unchanged. The same seed and level always give the same files (`Generate_SameSeedTwice_WritesTheSameFiles`), and `GeneratedFingerprintTests` records a hash of the map and script of every level of seeds 1 to 10 in both styles.
 
 ## Style model
 
-`StyleModel.Create` builds the model of a style from values measured on the originals. Campaign style takes them from campaign levels 1 to 10. Add-on style uses the campaign model with the add-on originals' level 1s and their outdoor wall clearance. The values are data in `Style/StyleModel.Campaign.Data.cs` and `Style/StyleModel.AddOn.Data.cs`, written by the fitters in the tools repository.
+`StyleModel.Create` builds the model of a style from values measured on the originals. Campaign style gets them from campaign levels 1 to 10. Add-on style uses the campaign model with the add-on originals' level 1s and their outdoor wall clearance. The values are data in `Style/StyleModel.Campaign.Data.cs` and `Style/StyleModel.AddOn.Data.cs`, written by the fitters in the tools repository.
 
 | part | type | read by |
 |---|---|---|
@@ -211,7 +211,7 @@ When the program has no end room, the end is the room of the last phase farthest
 
 ## Placement and occupancy
 
-Every piece goes through `Occupancy`, and `Placer` commits it. The occupancy places blocking pieces at the measured clearance from doorways, outside each other's boxes at the spacing of `ObjectRelationTable`, outside the kept-clear circles and the reserved cells, and away from walls. The floor stays joined to the start, both on the cell graph and on a fine raster around the piece, so a gap between furniture never closes a route a walker fits through.
+Every piece goes through `Occupancy`, and `Placer` commits it. The occupancy places blocking pieces at the measured clearance from doorways, outside each other's boxes at the spacing of `ObjectRelationTable`, outside the kept-clear circles and the reserved cells, and away from walls. The floor stays joined to the start, both on the cell graph and on a fine raster around the piece. The raster uses the ground raised by each piece in the engine (`RaisedFootprints`, measured per facing) and keeps every passage 12 px wider than the player, the margin needed by the bot's 8 px walk grid. Every placed pickup keeps a reachable spot within 32 px, and jammed doors count as walls.
 
 ## Script
 

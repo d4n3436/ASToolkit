@@ -30,13 +30,20 @@ internal sealed partial class ContentStage
     {
         var cells = _roomCells[trigger.Id];
         var entry = _level.Doors
-            .Where(door => (door.A == trigger.Id || door.B == trigger.Id) && door.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall))
-            .SelectMany(door => door.GetEdges())
+            .Where(other => (other.A == trigger.Id || other.B == trigger.Id) && other.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall))
+            .SelectMany(other => other.GetEdges())
             .MinBy(edge => _occupancy.Distance.GetValueOrDefault(edge.First, int.MaxValue) + _occupancy.Distance.GetValueOrDefault(edge.Second, int.MaxValue));
 
         var door = _structure.Grid.GetEdgeCenter(entry);
-        float Along(Point cell) => Vector2.Distance(GetCenter(cell), door);
-        foreach (var group in cells.GroupBy(cell => (int)(Along(cell) / (_structure.Grid.Step.X * 2))).OrderBy(group => group.Key))
+        float band = _structure.Grid.Step.X * 2;
+        float firstLock = _level.Doors
+            .Where(other => (other.A == trigger.Id || other.B == trigger.Id) && other.Style is DoorStyle.Door or DoorStyle.Lock && !other.GetEdges().Contains(entry))
+            .SelectMany(other => other.GetEdges())
+            .Select(edge => Vector2.Distance(_structure.Grid.GetEdgeCenter(edge), door))
+            .DefaultIfEmpty(float.PositiveInfinity)
+            .Min();
+
+        foreach (var group in cells.GroupBy(cell => (int)(Along(cell) / band)).OrderBy(group => group.Key).TakeWhile(group => (group.Key + 1) * band <= firstLock))
         {
             var points = group.Select(GetCenter).ToArray();
             var center = new Vector2(points.Average(point => point.X), points.Average(point => point.Y));
@@ -47,7 +54,10 @@ internal sealed partial class ContentStage
             }
         }
 
+        _level.Fail($"Could not put the blackout trigger of level {_brief.Number} inside its room and before the room's lockable doors.");
         return new TriggerArea(Point.Truncate(new PointF(door)), BlackoutDoorGap);
+
+        float Along(Point cell) => Vector2.Distance(GetCenter(cell), door);
     }
 
     private void PlaceBosses()

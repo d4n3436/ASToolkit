@@ -130,7 +130,7 @@ internal sealed class RoomFurnisher
     private static bool Overlaps(RectangleF first, RectangleF second)
     {
         var overlap = RectangleF.Intersect(first, second);
-        return overlap.Width > 0.02f && overlap.Height > 0.02f;
+        return overlap is { Width: > 0.02f, Height: > 0.02f };
     }
 
     private static PointF FromPartner(PointF partner, Seat seat, PointF offset)
@@ -712,7 +712,7 @@ internal sealed class RoomFurnisher
 
         bool near = _rng.NextSingle() < nearShare;
         var sides = _room.Walls
-            .Where(wall => (wall.Face & WallSides.Far) == 0 == near)
+            .Where(line => (line.Face & WallSides.Far) == 0 == near)
             .DefaultIfEmpty(_room.Walls[0])
             .ToArray();
 
@@ -861,7 +861,7 @@ internal sealed class RoomFurnisher
         return !(_grammar.AddOnOnly.Contains(id) || !_room.Cells.Contains(cell) || standing && !isModule && !IsInside(id, point, direction, WallSides.None) || _reserved.Contains(cell) && (standing || !_isInScene)
             || footprint.Overlaps(_room.Openings) || standing && _floor.Any(other => IsTooClose(other, id, point, direction, isModule)) || !IsJoinedWithout(footprint)
             || standing && _placed.Any(piece => piece.Id.IsCorpse && IsInFront(point, piece.Point))
-            || !_occupancy.CanPlace(id, world, z, _isInScene));
+            || !_occupancy.CanPlace(id, world, z, _isInScene, direction));
     }
 
     private bool IsCorpseCramped(PointF point) =>
@@ -890,7 +890,7 @@ internal sealed class RoomFurnisher
             _floor.Add(new FloorPiece(point, id, direction, RectangleF.Empty));
         }
 
-        _occupancy.AddObject(id, world, z);
+        _occupancy.AddObject(id, world, z, direction);
 
         if (_isInScene && _objects.GetBlocking(id) != BlockingClass.Solid)
         {

@@ -45,8 +45,8 @@ internal sealed partial class DoorStage
         candidates = NarrowIfAnyMatch(candidates, candidate => candidate.Run.IsEnclosed);
         candidates = NarrowIfAnyMatch(candidates, candidate => _level.GetOwner(candidate.Wall.Second) < 0);
         candidates = NarrowIfAnyMatch(candidates, candidate => candidate.Run.Length >= BreakerWallRun);
-        candidates = NarrowIfAnyMatch(candidates, candidate => candidate.Front >= BreakerFront && candidate.Side >= BreakerSide);
-        var walls = NarrowIfAnyMatch(candidates, candidate => candidate.Front >= BreakerFront - 1 && candidate.Side >= BreakerSide - 1)
+        candidates = NarrowIfAnyMatch(candidates, candidate => candidate is { Front: >= BreakerFront, Side: >= BreakerSide });
+        var walls = NarrowIfAnyMatch(candidates, candidate => candidate is { Front: >= BreakerFront - 1, Side: >= BreakerSide - 1 })
             .Select(candidate => candidate.Wall)
             .ToArray();
 

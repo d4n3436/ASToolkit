@@ -48,7 +48,7 @@ internal abstract partial class ExteriorBuilder
     private const float GroundWindowZ = 30;
     private const float UpperWindowZ = 124;
     private static readonly SizeF ScreenSize = new(800, 600);
-    private static readonly HashSet<KnownObject> Decor = [KnownObject.EmbeddedShadow, KnownObject.ZDummy, KnownObject.SmallBloodPool, KnownObject.BloodPool, KnownObject.LargeBloodPool,
+    private static readonly HashSet<KnownObject> Decor = [KnownObject.EmbeddedShadow, KnownObject.SmallBloodPool, KnownObject.BloodPool, KnownObject.LargeBloodPool,
         KnownObject.VerticalBloodPool, KnownObject.VolumetricLampLight, KnownObject.BlastMark];
     private readonly List<Point> _lights = [];
 
@@ -62,6 +62,12 @@ internal abstract partial class ExteriorBuilder
         _map = new MapWriter(armies);
         _structure = new StructureBuilder(new Level(), rng, _map);
     }
+
+    public string? Failure { get; private set; }
+
+    public abstract (MapResourceBuilder Map, LevelScript Script) Build();
+
+    protected void Fail(string reason) => Failure ??= reason;
 
     protected static Point GetSideNormal(Side side) => side switch
     {
@@ -126,12 +132,11 @@ internal abstract partial class ExteriorBuilder
 
     protected List<GridEdge> PickEdges(IEnumerable<GridEdge> candidates, int count, List<GridEdge> used)
     {
-        bool IsFreeOfUsedEdges(GridEdge edge) => used.All(other => !other.IsNear(edge, 2));
         var picked = new List<GridEdge>();
         var options = candidates.ToList();
         while (picked.Count < count)
         {
-            options.RemoveAll(edge => !IsFreeOfUsedEdges(edge));
+            options.RemoveAll(option => !IsFreeOfUsedEdges(option));
             if (options.Count == 0)
                 break;
 
@@ -141,6 +146,8 @@ internal abstract partial class ExteriorBuilder
         }
 
         return picked;
+        
+        bool IsFreeOfUsedEdges(GridEdge edge) => used.All(other => !other.IsNear(edge, 2));
     }
 
     protected Shape DrawShape()

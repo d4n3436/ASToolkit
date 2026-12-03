@@ -58,10 +58,11 @@ internal sealed class Placer
                 break;
             }
 
-            if (_occupancy.CanPlace(id, candidates[index], z == 0 ? _occupancy.GetRestingHeight(id) : z))
+            var facing = direction ?? new Angle((byte)Rng.Next(Angle.FullTurn));
+            if (_occupancy.CanPlace(id, candidates[index], z == 0 ? _occupancy.GetRestingHeight(id) : z, direction: facing))
             {
                 placed = candidates[index];
-                CommitObject(id, placed, z, direction, payload, army);
+                CommitObject(id, placed, z, facing, payload, army);
                 if (shouldTake)
                 {
                     _occupancy.Taken.Add(_occupancy.Grid.GetCell(placed));
@@ -78,7 +79,8 @@ internal sealed class Placer
     public void CommitObject(KnownObject id, Vector2 point, float z, Angle? direction, ReadOnlyMemory<byte> payload, Army? army)
     {
         z = z == 0 ? _occupancy.GetRestingHeight(id) : z;
-        _occupancy.AddObject(id, point, z);
-        _map.Add(id, point, z, direction ?? new Angle((byte)Rng.Next(Angle.FullTurn)), false, payload, army);
+        var facing = direction ?? new Angle((byte)Rng.Next(Angle.FullTurn));
+        _occupancy.AddObject(id, point, z, facing);
+        _map.Add(id, point, z, facing, false, payload, army);
     }
 }

@@ -133,7 +133,7 @@ internal sealed class Flow
             neighbors[edge.B].Add(edge.A);
         }
 
-        var stops = level.Rooms
+        int[] stops = level.Rooms
             .Where(room => hops.ContainsKey(room.Id) && room.Id != Start && room.Id != End && (room.Role & (RoomRole.Key | RoomRole.Trigger)) != 0)
             .OrderBy(room => room.Phase)
             .ThenBy(room => hops[room.Id])
@@ -172,11 +172,11 @@ internal sealed class Flow
     private int FindFarthestRoom(Level level)
     {
         int lastPhase = Order.Keys.Max(room => level[room].Phase);
-        var rooms = Order.Keys
+        int[] rooms = Order.Keys
             .Where(room => level[room].Phase == lastPhase && room != Start)
             .ToArray();
 
-        var kept = rooms.Where(room => level[room].Kind == RoomKind.Room && level[room].Type != RoomType.Passage && (level[room].Role & (RoomRole.Closet | RoomRole.Secret)) == 0).ToArray();
+        int[] kept = rooms.Where(room => level[room].Kind == RoomKind.Room && level[room].Type != RoomType.Passage && (level[room].Role & (RoomRole.Closet | RoomRole.Secret)) == 0).ToArray();
         int[] pool = kept.Length > 0 ? kept : rooms;
         return pool.Length == 0 ? Start : pool.OrderByDescending(room => Order[room]).ThenBy(room => room).First();
     }

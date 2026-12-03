@@ -39,11 +39,11 @@ internal sealed partial class ContentStage
     private HashSet<int> _onTour = [];
     private Room[] _pickupRooms = [];
     private float[] _pickupWeights = [];
-    private ILookup<Point, Vector2> _solids = null!;
+    private ILookup<Point, Vector2> _solids = Enumerable.Empty<Vector2>().ToLookup(GetBucket);
 
     private static Point GetBucket(Vector2 point) => new((int)MathF.Floor(point.X / CashReach), (int)MathF.Floor(point.Y / CashReach));
 
-    private bool IsCloset(Room room) => (room.Role & (RoomRole.Closet | RoomRole.Secret)) != 0;
+    private static bool IsCloset(Room room) => (room.Role & (RoomRole.Closet | RoomRole.Secret)) != 0;
 
     private void PlacePickups()
     {
@@ -52,7 +52,7 @@ internal sealed partial class ContentStage
             .Select(sprite => sprite.Position.AsVector2())
             .ToLookup(GetBucket);
 
-        var targets = _level.Rooms
+        int[] targets = _level.Rooms
             .Where(room => (room.Role & (RoomRole.Key | RoomRole.GateRoom | RoomRole.Trigger | RoomRole.End)) != 0 && _roomCells.ContainsKey(room.Id))
             .Select(room => room.Id)
             .Concat(_sites.Select(site => site.Room.Id))
@@ -273,7 +273,6 @@ internal sealed partial class ContentStage
     {
         bool isCash = heap[0].PickupCategory == ItemCategory.Money;
         bool isCloset = IsCloset(room);
-        bool Allows(Vector2 at) => (isCloset || _occupancy.IsVisible(at)) && (!isCash || IsBySolid(at));
         var cells = _roomCells[room.Id]
             .Where(cell => !_occupancy.Taken.Contains(cell) && (isCloset || _occupancy.Distance.ContainsKey(cell)) && (spot is null || GetSpot(cell) == spot))
             .Select(cell => (Cell: cell, Point: FindPileSpot(cell)))
@@ -317,6 +316,7 @@ internal sealed partial class ContentStage
         }
 
         return false;
+        bool Allows(Vector2 at) => (isCloset || _occupancy.IsVisible(at)) && (!isCash || IsBySolid(at));
     }
 
     private Vector2? FindPileSpot(Point cell)

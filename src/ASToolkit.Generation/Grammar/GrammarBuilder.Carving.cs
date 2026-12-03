@@ -20,7 +20,7 @@ internal sealed partial class GrammarBuilder
 
     private bool SlitWalls(Rule rule)
     {
-        var group = GetGroup(rule.Name).Where(room => _parts[room].Rule.Type != RoomType.Passage).ToArray();
+        int[] group = GetGroup(rule.Name).Where(room => _parts[room].Rule.Type != RoomType.Passage).ToArray();
         int necks = 0;
         foreach ((int a, int b, bool isJoined) in group.SelectMany(a => group.Where(b => b > a && !_joins.Contains(new RoomJoin(a, b, JoinMark.Jammed))).Select(b => (a, b, _joins.Exists(join => (join.A == a && join.B == b) || (join.A == b && join.B == a))))).Where(pair => _random.Next(100) < (pair.Item3 ? rule.Count : rule.Chance)))
         {
@@ -33,7 +33,7 @@ internal sealed partial class GrammarBuilder
 
     private bool JamWalls(Rule rule)
     {
-        var group = GetGroup(rule.Name);
+        int[] group = GetGroup(rule.Name);
         var pairs = group.SelectMany(a => group.Where(b => b > a && !_joins.Exists(join => join.A == a && join.B == b)).Select(b => (a, b))).Where(pair => HasDoorway(pair.a, pair.b));
         var jams = pairs
             .OrderBy(_ => _random.Next())
@@ -50,13 +50,13 @@ internal sealed partial class GrammarBuilder
 
     private bool HasDoorway(int a, int b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
     {
+        return Holds(a, Math.Min(run.Line, run.Line - run.Shift)) && Holds(b, Math.Min(run.Line + run.Shift, run.Line + (2 * run.Shift)));
+
         bool Holds(int room, int x)
         {
             var front = new Rectangle(x, at - 1, 2, 3);
             return _parts[room].Rects.Exists(rect => rect.Contains(run.IsFlipped ? FlipRectangle(front) : front));
         }
-
-        return Holds(a, Math.Min(run.Line, run.Line - run.Shift)) && Holds(b, Math.Min(run.Line + run.Shift, run.Line + (2 * run.Shift)));
     }));
 
     private bool SlitPair(int a, int b, bool isJoined)
@@ -124,7 +124,6 @@ internal sealed partial class GrammarBuilder
                 .ToArray();
 
             var before = _parts[source].Rects;
-            Rectangle Across(Rectangle hole) => hole with { X = hole.X + (isFlipped ? 0 : (source == a ? shift : -shift) * width), Y = hole.Y + (isFlipped ? (source == a ? shift : -shift) * width : 0) };
             if (holes.Length == 0 || holes.Any(hole => !_parts[source == a ? b : a].Rects.Exists(rect => rect.Contains(Across(hole)))) || before.Where(rect => holes.Any(rect.IntersectsWith)).Any(rect => (isFlipped ? rect.Height : rect.Width) < 5 + width))
                 continue;
 
@@ -137,6 +136,9 @@ internal sealed partial class GrammarBuilder
             }
 
             _parts[source].Rects = before;
+            continue;
+            
+            Rectangle Across(Rectangle hole) => hole with { X = hole.X + (isFlipped ? 0 : (source == a ? shift : -shift) * width), Y = hole.Y + (isFlipped ? (source == a ? shift : -shift) * width : 0) };
         }
 
         return false;
@@ -144,7 +146,6 @@ internal sealed partial class GrammarBuilder
 
     private bool CarveIsland(Rule rule)
     {
-        bool IsEligible(Rectangle rect) => Math.Min(rect.Width, rect.Height) >= 10 && Math.Max(rect.Width, rect.Height) >= 10;
         int index = GetGroup(rule.Name)
             .Where(i => _parts[i].Rule.Type != RoomType.Passage)
             .OrderByDescending(i => _parts[i].Rects.Sum(rect => rect.Width * rect.Height))
@@ -176,6 +177,7 @@ internal sealed partial class GrammarBuilder
         }
 
         return true;
+        bool IsEligible(Rectangle rect) => Math.Min(rect.Width, rect.Height) >= 10 && Math.Max(rect.Width, rect.Height) >= 10;
     }
 
     private bool TrimHub(Rule rule)

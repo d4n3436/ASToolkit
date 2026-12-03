@@ -311,7 +311,7 @@ internal sealed partial class PlayerBot
             case Errand.Hold:
                 break;
             case Errand.Advance:
-                WalkTowardNextTourPoint();
+                FollowTour();
                 break;
             case Errand.Rejoin:
                 FollowPath();
@@ -324,7 +324,7 @@ internal sealed partial class PlayerBot
                 }
                 else
                 {
-                    WalkTowardNextTourPoint();
+                    FollowTour();
                 }
 
                 break;
@@ -373,7 +373,7 @@ internal sealed partial class PlayerBot
 
         if (gatesChanged)
         {
-            SnapCursorToNearestTourPoint();
+            SnapCursorToTour();
         }
     }
 }

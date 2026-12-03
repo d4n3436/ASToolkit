@@ -14,7 +14,7 @@ internal sealed partial class ContentStage
     private void FurnishLevel()
     {
         var wallSet = _brief.WallSet;
-        var rubble = _structure.Grid.IsBasement && _rng.NextSingle() < Grammar.RubbleShare;
+        bool rubble = _structure.Grid.IsBasement && _rng.NextSingle() < Grammar.RubbleShare;
         var furnisher = new RoomFurnisher(FurnitureGrammar.For(wallSet), _objects, new Random(_rng.Next()), _structure.Grid, _occupancy, wallSet, _model.GetWallClearance(wallSet), rubble);
         furnisher.FurnishRooms(GetFurnishedRooms(), GetSceneRequests());
         foreach (var piece in furnisher.Furnished)
@@ -103,7 +103,7 @@ internal sealed partial class ContentStage
 
         foreach (var site in _sites.Select(site => site.Point).ToArray())
         {
-            var near = pads.Where(pad => Vector2.Distance(pad, site) < BlastReach - Grammar.GeneratorRise[1]).ToArray();
+            var near = pads.Where(candidate => Vector2.Distance(candidate, site) < BlastReach - Grammar.GeneratorRise[1]).ToArray();
             if (generators <= 0 || near.Length == 0)
             {
                 continue;

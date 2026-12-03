@@ -7,7 +7,7 @@ internal sealed partial class GrammarBuilder
 {
     private static List<Rectangle> SubtractRectangles(Rectangle rect, List<Rectangle> bites)
     {
-        var cuts = bites
+        int[] cuts = bites
             .SelectMany(bite => new[] { bite.Top, bite.Bottom })
             .Append(rect.Top)
             .Append(rect.Bottom)
@@ -36,8 +36,9 @@ internal sealed partial class GrammarBuilder
     private static bool HasZigzag(List<Rectangle> rects)
     {
         var box = rects.Aggregate(Rectangle.Union);
-        bool IsMissing(int x, int y) => !rects.Exists(rect => rect.Contains(x, y));
         return (IsMissing(box.Left, box.Top) && IsMissing(box.Right - 1, box.Bottom - 1)) || (IsMissing(box.Right - 1, box.Top) && IsMissing(box.Left, box.Bottom - 1));
+        
+        bool IsMissing(int x, int y) => !rects.Exists(rect => rect.Contains(x, y));
     }
 
     private static bool HasJog(List<Rectangle> rects)
@@ -68,7 +69,7 @@ internal sealed partial class GrammarBuilder
         int count = PickIntBetween(rule.Min.Width, rule.Max.Width);
         while (regions.Count < count)
         {
-            int at = regions.IndexOf(regions.MaxBy(region => region.Width * region.Height));
+            int at = regions.IndexOf(regions.MaxBy(candidate => candidate.Width * candidate.Height));
             var region = regions[at];
             bool isWide = (region.Width >= region.Height) != (_random.Next(5) == 0);
             bool isCut = false;
@@ -115,11 +116,11 @@ internal sealed partial class GrammarBuilder
 
     private bool CutNotches(Rule rule)
     {
-        var takers = GetGroup(rule.To);
+        int[] takers = GetGroup(rule.To);
         foreach (int index in GetGroup(rule.Name))
         {
             var part = _parts[index];
-            var taker = takers.Length > 0 ? takers[_random.Next(takers.Length)] : -1;
+            int taker = takers.Length > 0 ? takers[_random.Next(takers.Length)] : -1;
             if (part.Rects.Count != 1 || taker == index || _random.Next(100) >= rule.Chance)
             {
                 continue;
@@ -154,15 +155,6 @@ internal sealed partial class GrammarBuilder
                 bool isCorner = _random.Next(3) > 0;
                 int corner = _random.Next(4);
                 int side = _random.Next(4);
-                int Pick(int length, int[] lines, int origin, bool isNear)
-                {
-                    int[] snaps = lines
-                        .Select(line => isNear ? line - origin : origin + length - line)
-                        .Where(size => size >= rule.Min.Width && size <= length * 50 / 100)
-                        .ToArray();
-
-                    return snaps.Length > 0 ? snaps[_random.Next(snaps.Length)] : PickIntBetween(rule.Min.Width, Math.Max(rule.Min.Width, length * 50 / 100));
-                }
 
                 int w = Pick(box.Width, others.SelectMany(rect => new[] { rect.Left, rect.Right }).ToArray(), box.Left, corner % 2 == 0);
                 int h = Pick(box.Height, others.SelectMany(rect => new[] { rect.Top, rect.Bottom }).ToArray(), box.Top, corner < 2);
@@ -183,6 +175,17 @@ internal sealed partial class GrammarBuilder
                 }
 
                 n -= isKept ? 1 : 0;
+                continue;
+
+                int Pick(int length, int[] snapLines, int origin, bool isNear)
+                {
+                    int[] snaps = snapLines
+                        .Select(line => isNear ? line - origin : origin + length - line)
+                        .Where(size => size >= rule.Min.Width && size <= length * 50 / 100)
+                        .ToArray();
+
+                    return snaps.Length > 0 ? snaps[_random.Next(snaps.Length)] : PickIntBetween(rule.Min.Width, Math.Max(rule.Min.Width, length * 50 / 100));
+                }
             }
         }
 
@@ -200,7 +203,7 @@ internal sealed partial class GrammarBuilder
         int cap = rule.Max.Width > 0 ? rule.Max.Width : int.MaxValue;
         int w = PickIntBetween(Math.Max(2, rect.Width / 10), Math.Min(Math.Min(rect.Width * 64 / 100, (rect.Width - 3) / (pattern == 1 ? 1 : 2)), cap));
         int h = PickIntBetween(Math.Max(2, rect.Height / 10), Math.Min(Math.Min(rect.Height * 64 / 100, (rect.Height - 3) / (pattern is 1 or 2 ? 1 : 2)), cap));
-        bool isFit = rect.Width >= 6 && rect.Height >= 6 && w <= (rect.Width - 3) / (pattern == 1 ? 1 : 2) && h <= (rect.Height - 3) / (pattern is 1 or 2 ? 1 : 2);
+        bool isFit = rect is { Width: >= 6, Height: >= 6 } && w <= (rect.Width - 3) / (pattern == 1 ? 1 : 2) && h <= (rect.Height - 3) / (pattern is 1 or 2 ? 1 : 2);
         return isFit ? corners.Select(corner => new Rectangle(corner % 2 == 0 ? rect.Left : rect.Right - w, corner < 2 ? rect.Top : rect.Bottom - h, w, h)).ToList() : [];
     }
 
@@ -215,8 +218,8 @@ internal sealed partial class GrammarBuilder
             int low = isAcross ? Math.Max(rect.Top, other.Top) : Math.Max(rect.Left, other.Left);
             int room = (isAcross ? rect.Width : rect.Height) - 3;
             var ends = isAcross ? (rect.Top, rect.Bottom, other.Top, other.Bottom) : (rect.Left, rect.Right, other.Left, other.Right);
-            var spots = Enumerable.Range(low, Math.Max(0, wall - span + 1))
-                .Where(at => new[] { at - ends.Item1, ends.Item2 - at - span, at - ends.Item3, ends.Item4 - at - span }.All(gap => gap != 1))
+            int[] spots = Enumerable.Range(low, Math.Max(0, wall - span + 1))
+                .Where(spot => new[] { spot - ends.Item1, ends.Item2 - spot - span, spot - ends.Item3, ends.Item4 - spot - span }.All(gap => gap != 1))
                 .ToArray();
 
             if (wall < 2 * span || depth > room || spots.Length == 0)

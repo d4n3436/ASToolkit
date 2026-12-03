@@ -12,7 +12,7 @@ It is written in C# on .NET 11 and works on an installed copy of the game.
 - **Level generation:** Builds new levels in the style of the originals and installs them as a new add-on called RANDOM, with a button on the play menu
 - **Map viewer:** Displays Alien Shooter levels using a faithful, direct port of Alien Shooter's engine.
 - **Widescreen patch:** Adds more resolutions, a borderless window mode and a HUD that fits wide screens
-- **Level analysis:** Works out the route a player takes through a level and draws it over an image of the map
+- **Level analysis:** Works out the route followed by a player through a level and draws it over an image of the map
 
 ## Usage
 
@@ -35,14 +35,14 @@ Run a command with `--help` to see its options.
 
 ## Random level generation
 
-The generator draws a whole campaign at random, builds each level as a building laid out phase by phase, and fills it along the route the player takes. A phase is the part of the building the player can reach before the next gate opens.
+The generator draws a whole campaign at random, builds each level as a building laid out phase by phase, and fills it along the route followed by the player. Each phase is the part of the building the player can reach before the next gate opens.
 
 1. **Campaign:** It draws the whole campaign first, giving each level its wall set (basement or concrete walls), gate, monster hit points, weapons, pickups and end-of-level money.
 2. **Building:** It lays out the level's rooms with a grammar for its building type. Labs are a hub of office pods with a second wing behind the gate, and warehouses are chains of stock depots or compact halls. The doors and locks follow the building's phases.
 3. **Structure:** Walls, doors and floors are built around the rooms in the look of the original basement and concrete levels, and a roof hides everything outside the walkable floor.
 4. **Content:** Monsters, bosses, items, ammo and dynamite are placed along the route to the hit points and pickups the campaign gives the level, with difficulty rising as the level goes on. Fights, furniture, pickups and gore are spread and arranged the way the originals spread and arrange them.
 
-Every level keeps its guarantees by construction, such as every objective being reachable in its phase, so the generator never reads a level back.
+Every level keeps its guarantees by construction, such as every objective being reachable in its phase. The generator never reads a level back.
 
 ### The RANDOM add-on
 

@@ -170,10 +170,12 @@ internal sealed partial class StructureBuilder
         }
 
         var sorted = _edges.Keys.Order(Comparer<GridEdge>.Create(CompareEdges)).ToArray();
-        bool IsShown(GridEdge edge) => _floor.Contains(edge.First) || _floor.Contains(edge.Second);
         _visible = sorted.Where(IsShown).ToArray();
         _hidden = sorted.Where(edge => !IsShown(edge) && (_closets.Contains(edge.First) || _closets.Contains(edge.Second))).ToArray();
         _shown = _visible.ToDictionary(edge => edge, edge => _edges[edge]);
+        return;
+        
+        bool IsShown(GridEdge edge) => _floor.Contains(edge.First) || _floor.Contains(edge.Second);
     }
 
     private bool HasMeetingWall(GridEdge edge)

@@ -95,7 +95,7 @@ internal sealed partial class DoorStage
             return;
         }
 
-        var doors = _doorways.Where(doorway => doorway.Width > 0 && doorway.IsPassable).ToArray();
+        var doors = _doorways.Where(doorway => doorway is { Width: > 0, IsPassable: true }).ToArray();
         foreach (var doorway in doors)
         {
             float current = MeasureGap(doors, doorway, doorway.Origin);

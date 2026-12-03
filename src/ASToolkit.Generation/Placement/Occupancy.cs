@@ -23,6 +23,8 @@ internal sealed class Occupancy
     private const float RoofHeight = 90;
     private const int DetourCells = 3;
     private const float WalkerReach = 12;
+    private const float PassageSlack = 6;
+    private const float PickupSpotReach = 32;
     private const float RouteStep = 4;
     private const float RouteMargin = 48;
     private static readonly Vector2 WalkerHalf = new(12, 9);
@@ -185,7 +187,7 @@ internal sealed class Occupancy
 
     public bool IsUnit(KnownObject id) => !id.IsDecor && _objects.TryFind(id, out var gameObject) && gameObject.SpriteType.HasFlag(SpriteType.Unit);
 
-    public bool CanPlace(KnownObject id, Vector2 point, float z, bool isInScene = false)
+    public bool CanPlace(KnownObject id, Vector2 point, float z, bool isInScene = false, Angle direction = default, bool isSetPiece = false)
     {
         _objects.TryFind(id, out var gameObject);
         if (IsUnit(id))
@@ -193,7 +195,7 @@ internal sealed class Occupancy
             return !_units.Exists(other => MathF.Abs(other.X - point.X) < UnitGap && MathF.Abs(other.Y - point.Y) < UnitGap) && !_obstacles.Exists(obstacle => obstacle.Overlaps(Box.Create(gameObject.Size, point, 0.5f)));
         }
 
-        if ((z < FloorHeight || id.PickupCategory is not null) && _clearance.TryGetDrop(id, out float drop, out float side) && Walls.MeasureDrop(point, side, drop) < drop)
+        if (!isSetPiece && (z < FloorHeight || id.PickupCategory is not null) && _clearance.TryGetDrop(id, out float drop, out float side) && Walls.MeasureDrop(point, side, drop) < drop)
         {
             return false;
         }
@@ -203,14 +205,14 @@ internal sealed class Occupancy
             return false;
         }
 
-        if (!id.IsDoor && !id.IsAttached && IsInDoorFront(point, 0.5f * MathF.Max(gameObject.Size.X, gameObject.Size.Y)))
+        if (id is { IsDoor: false, IsAttached: false } && IsInDoorFront(point, 0.5f * MathF.Max(gameObject.Size.X, gameObject.Size.Y)))
         {
             return false;
         }
 
         if (id.PickupCategory is not null)
         {
-            return !_pickups.Exists(other => Vector2.Distance(other, point) < PickupGap) && !_blockers.Exists(box => box.Contains(point));
+            return !_pickups.Exists(other => Vector2.Distance(other, point) < PickupGap) && !_blockers.Exists(blocker => blocker.Contains(point)) && HasSpotNear(point, []);
         }
 
         bool isSolid = gameObject.IsSolid;
@@ -248,11 +250,13 @@ internal sealed class Occupancy
             return false;
         }
 
-        var cells = GetCells(gameObject, point);
-        return (isInScene || !cells.Overlaps(_reserved)) && (!IsFloorBlocker(gameObject, z) || IsFloorKeptJoined(cells) && (z >= HeadHeight || IsRouteKeptWide(gameObject, point)));
+        var walkerBoxes = GetWalkerBoxes(id, gameObject, point, direction);
+        var cells = GetCells(gameObject, point, walkerBoxes);
+        return (isInScene || !cells.Overlaps(_reserved)) &&
+            (!IsFloorBlocker(gameObject, z) || IsFloorJoinedWithout(cells) && (z >= HeadHeight || CanPassAround(walkerBoxes) && CanReachPickups(walkerBoxes)));
     }
 
-    public void AddObject(KnownObject id, Vector2 point, float z)
+    public void AddObject(KnownObject id, Vector2 point, float z, Angle direction = default)
     {
         if (id == KnownObject.DynamiteSite)
         {
@@ -280,7 +284,7 @@ internal sealed class Occupancy
             _obstacles.Add(Box.Create(gameObject.Size, point, 0.5f));
         }
 
-        if (!gameObject.IsSolid && !gameObject.IsHittable)
+        if (gameObject is { IsSolid: false, IsHittable: false })
         {
             return;
         }
@@ -293,12 +297,13 @@ internal sealed class Occupancy
 
         if (IsFloorBlocker(gameObject, z))
         {
+            var walkerBoxes = GetWalkerBoxes(id, gameObject, point, direction);
             if (z < HeadHeight)
             {
-                _closers.Add(GetWalkerBox(gameObject, point));
+                _closers.AddRange(walkerBoxes);
             }
 
-            _open.ExceptWith(GetCells(gameObject, point));
+            _open.ExceptWith(GetCells(gameObject, point, walkerBoxes));
         }
     }
 
@@ -358,7 +363,19 @@ internal sealed class Occupancy
 
     private static bool IsFloorBlocker(GameObject gameObject, float z) => gameObject.IsSolid || z < HeadHeight && gameObject.IsHittable && gameObject.MoveMask != 0;
 
-    private static Box GetWalkerBox(GameObject gameObject, Vector2 point) => new(point, gameObject.Size.AsVector2() * 0.5f + WalkerHalf);
+    private static Box[] GetWalkerBoxes(KnownObject id, GameObject gameObject, Vector2 point, Angle direction)
+    {
+        var margin = WalkerHalf + new Vector2(PassageSlack);
+        var raised = RaisedFootprints.Get(id, direction.GetDirectionIndex(Math.Max(1, gameObject.Directions)));
+        var boxes = new Box[raised.Length + 1];
+        boxes[0] = new Box(point, gameObject.Size.AsVector2() * 0.5f + margin);
+        for (int index = 0; index < raised.Length; index++)
+        {
+            boxes[index + 1] = new Box(point + raised[index].Center, raised[index].Half + margin);
+        }
+
+        return boxes;
+    }
 
     private static bool MarkBox(Span<bool> marks, int columns, int rows, Vector2 corner, Box box, float margin, bool isBucketed = false)
     {
@@ -402,8 +419,7 @@ internal sealed class Occupancy
             while (head < tail)
             {
                 int index = queue[head++];
-                int row = index / columns;
-                int column = index % columns;
+                (int row, int column) = Math.DivRem(index, columns);
                 foreach (var step in Steps)
                 {
                     int nextColumn = column + step.Width;
@@ -451,6 +467,25 @@ internal sealed class Occupancy
 
         var box = Box.Create(gameObject.Size, point, ExtentShare);
         return _keepClear.Exists(spot => box.GetDistance(spot.Center) < spot.Reach);
+    }
+
+    private HashSet<Point> GetCells(GameObject gameObject, Vector2 point, ReadOnlySpan<Box> walkerBoxes)
+    {
+        var cells = GetCells(gameObject, point);
+        var margin = WalkerHalf + new Vector2(PassageSlack);
+        foreach (var box in walkerBoxes[1..])
+        {
+            var half = box.Half - margin;
+            for (int x = -1; x <= 1; x++)
+            {
+                for (int y = -1; y <= 1; y++)
+                {
+                    cells.Add(Grid.GetCell(box.Center + new Vector2(x * half.X, y * half.Y)));
+                }
+            }
+        }
+
+        return cells;
     }
 
     private HashSet<Point> GetCells(GameObject gameObject, Vector2 point)
@@ -511,7 +546,7 @@ internal sealed class Occupancy
     {
         var low = GetBucket(window.Center - window.Half);
         var high = GetBucket(window.Center + window.Half);
-        var reach = new Box(window.Center, window.Half + new Vector2(WalkerReach + 1));
+        var reach = new Box(window.Center, window.Half + new Vector2(WalkerReach + PassageSlack + 1));
         bool isAnyBlocked = false;
         for (int x = low.X - 1; x <= high.X + 1; x++)
         {
@@ -526,7 +561,7 @@ internal sealed class Occupancy
                 {
                     if (reach.Overlaps(wall))
                     {
-                        isAnyBlocked |= MarkBox(isBlocked, columns, rows, corner, wall, WalkerReach, true);
+                        isAnyBlocked |= MarkBox(isBlocked, columns, rows, corner, wall, WalkerReach + PassageSlack, true);
                     }
                 }
             }
@@ -535,10 +570,17 @@ internal sealed class Occupancy
         return isAnyBlocked;
     }
 
-    private bool IsRouteKeptWide(GameObject gameObject, Vector2 point)
+    private bool CanPassAround(Box[] walkerBoxes)
     {
-        var piece = GetWalkerBox(gameObject, point);
-        var window = new Box(point, piece.Half + new Vector2(RouteMargin));
+        var low = walkerBoxes[0].Center - walkerBoxes[0].Half;
+        var high = walkerBoxes[0].Center + walkerBoxes[0].Half;
+        foreach (var box in walkerBoxes)
+        {
+            low = Vector2.Min(low, box.Center - box.Half);
+            high = Vector2.Max(high, box.Center + box.Half);
+        }
+
+        var window = new Box((low + high) / 2, (high - low) / 2 + new Vector2(RouteMargin));
         int columns = (int)(window.Half.X * 2 / RouteStep) + 1;
         int rows = (int)(window.Half.Y * 2 / RouteStep) + 1;
         int size = columns * rows;
@@ -562,7 +604,10 @@ internal sealed class Occupancy
 
         var isBlockedAfter = _routeBlockedAfter.AsSpan(0, size);
         isBlocked.CopyTo(isBlockedAfter);
-        MarkBox(isBlockedAfter, columns, rows, corner, piece, 0);
+        foreach (var box in walkerBoxes)
+        {
+            MarkBox(isBlockedAfter, columns, rows, corner, box, 0);
+        }
         var before = _routeLabels.AsSpan(0, size);
         var after = _routeLabelsAfter.AsSpan(0, size);
         var queue = _routeQueue.AsSpan(0, size);
@@ -572,8 +617,7 @@ internal sealed class Occupancy
         joined.Fill(-1);
         for (int index = 0; index < size; index++)
         {
-            int row = index / columns;
-            int column = index % columns;
+            (int row, int column) = Math.DivRem(index, columns);
             bool isBorder = row == 0 || column == 0 || row == rows - 1 || column == columns - 1;
             if (!isBorder || before[index] == 0)
             {
@@ -593,7 +637,67 @@ internal sealed class Occupancy
         return true;
     }
 
-    private bool IsFloorKeptJoined(HashSet<Point> cells)
+    private bool CanReachPickups(Box[] walkerBoxes)
+    {
+        foreach (var pickup in _pickups)
+        {
+            foreach (var box in walkerBoxes)
+            {
+                if (box.GetDistance(pickup) < PickupSpotReach && !HasSpotNear(pickup, walkerBoxes))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private bool HasSpotNear(Vector2 point, Box[] walkerBoxes)
+    {
+        var window = new Box(point, new Vector2(PickupSpotReach));
+        int columns = (int)(window.Half.X * 2 / RouteStep) + 1;
+        int rows = (int)(window.Half.Y * 2 / RouteStep) + 1;
+        int size = columns * rows;
+        EnsureRouteBuffers(size);
+        var corner = window.Center - window.Half;
+        var isBlocked = _routeBlocked.AsSpan(0, size);
+        isBlocked.Clear();
+        if (_structure.Cells.Count != 0)
+        {
+            MarkOutsideRooms(isBlocked, columns, rows, corner);
+        }
+
+        MarkWallsNear(isBlocked, columns, rows, corner, window);
+        foreach (var closer in _closers)
+        {
+            if (closer.Overlaps(window))
+            {
+                MarkBox(isBlocked, columns, rows, corner, closer, 0);
+            }
+        }
+
+        foreach (var box in walkerBoxes)
+        {
+            MarkBox(isBlocked, columns, rows, corner, box, 0);
+        }
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                var spot = corner + new Vector2(column, row) * RouteStep;
+                if (!isBlocked[row * columns + column] && Vector2.Distance(spot, point) <= PickupSpotReach)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsFloorJoinedWithout(HashSet<Point> cells)
     {
         var closing = new List<Point>(cells.Count);
         foreach (var cell in cells)

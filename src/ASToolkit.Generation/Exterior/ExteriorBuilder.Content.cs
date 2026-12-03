@@ -73,19 +73,18 @@ internal abstract partial class ExteriorBuilder
     {
         foreach (var scene in scenes.TakeWhile(_ => _placed.Count < target))
         {
-            var anchor = TryPlaceScene(scene, anchors[scene.Kind].ToArray());
-            if (anchor is not null)
-                _placed.Add(new PlacedScene(scene.Pieces, anchor.Value));
+            if (TryPlaceScene(scene, anchors[scene.Kind].ToArray(), out var anchor))
+                _placed.Add(new PlacedScene(scene.Pieces, anchor));
         }
     }
 
-    protected PointF? TryPlaceScene(Scene scene, PointF[] options)
+    protected bool TryPlaceScene(Scene scene, PointF[] options, out PointF placed, bool isSetPiece = false)
     {
         bool isRemains = scene.Kind == SceneKind.Open && scene.Pieces.Where(piece => !Decor.Contains(piece.Id)).All(piece => piece.Id == KnownObject.SoldierCorpse);
         for (int attempt = 0; attempt < PlaceTries && options.Length > 0; attempt++)
         {
             var anchor = options[_rng.Next(options.Length)];
-            var all = scene.Pieces.Select(piece => (piece.Id, piece.Z, Cell: ToCell(new PointF(anchor.X + piece.U, anchor.Y + piece.V)), World: _grid.ToWorld(new Vector2(anchor.X + piece.U, anchor.Y + piece.V)))).ToArray();
+            var all = scene.Pieces.Select(piece => (piece.Id, piece.Z, piece.Direction, Cell: ToCell(new PointF(anchor.X + piece.U, anchor.Y + piece.V)), World: _grid.ToWorld(new Vector2(anchor.X + piece.U, anchor.Y + piece.V)))).ToArray();
             var solid = all.Where(piece => !Decor.Contains(piece.Id)).ToArray();
             var lights = all
                 .Where(piece => piece.Id == KnownObject.BigOutdoorLight)
@@ -93,25 +92,26 @@ internal abstract partial class ExteriorBuilder
                 .ToArray();
 
             if (all.Any(piece => _interiors.Contains(piece.Cell) || Explosives.Contains(piece.Id) && _blastFree.Contains(piece.Cell)) || solid.Any(piece => !CanPieceStand(piece.Cell, piece.Id, isRemains))
-                || lights.Any(light => _lights.Any(other => Math.Max(Math.Abs(other.X - light.X), Math.Abs(other.Y - light.Y)) < LightSpacing)) || !solid.All(piece => _occupancy!.CanPlace(piece.Id, piece.World, piece.Z)))
+                || lights.Any(light => _lights.Any(other => Math.Max(Math.Abs(other.X - light.X), Math.Abs(other.Y - light.Y)) < LightSpacing)) || !solid.All(piece => _occupancy!.CanPlace(piece.Id, piece.World, piece.Z, isSetPiece, piece.Direction, isSetPiece)))
                 continue;
 
             foreach (var piece in solid)
             {
-                _occupancy!.AddObject(piece.Id, piece.World, piece.Z);
+                _occupancy!.AddObject(piece.Id, piece.World, piece.Z, piece.Direction);
             }
 
             _lights.AddRange(lights);
-            return anchor;
+            placed = anchor;
+            return true;
         }
 
-        return null;
+        placed = default;
+        return false;
     }
 
     protected void PlacePacks(IEnumerable<PointF> open, PointF start)
     {
         var t = _template;
-        float DrawJitter() => (_rng.NextSingle() * 2 - 1) * PackJitter;
         var packs = new List<PointF>();
         var blasts = _placed.SelectMany(scene => scene.Pieces.Where(piece => Explosives.Contains(piece.Id)).Select(piece => new PointF(scene.Anchor.X + piece.U, scene.Anchor.Y + piece.V))).ToArray();
         var far = open.Where(anchor => GetChebyshevDistance(anchor, start) >= t.PackStartReach && blasts.All(blast => GetChebyshevDistance(anchor, blast) >= BlastFreeReach + t.PackSpread)).ToArray();
@@ -147,6 +147,10 @@ internal abstract partial class ExteriorBuilder
             packs.Add(center);
             _placed.Add(new PlacedScene(monsters, center));
         }
+
+        return;
+
+        float DrawJitter() => (_rng.NextSingle() * 2 - 1) * PackJitter;
     }
 
     protected void LayPlacedScenes()

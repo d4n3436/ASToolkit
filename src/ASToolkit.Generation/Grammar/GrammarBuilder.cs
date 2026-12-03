@@ -45,7 +45,7 @@ internal sealed partial class GrammarBuilder
     private static bool Matches(Part part, Pick pick) => pick.Match switch
     {
         Match.Rooms => part.Rule.Kind != RoomKind.Joint && (part.Rule.Role & RoomRole.Closet) == 0,
-        Match.Passages => part.Rule.Kind == RoomKind.Room && part.Rule.Type == RoomType.Passage && part.Id != Label.Neck,
+        Match.Passages => part.Rule is { Kind: RoomKind.Room, Type: RoomType.Passage } && part.Id != Label.Neck,
         Match.Plain => part.Rule.Kind == RoomKind.Room && part.Rule.Type != RoomType.Passage && (part.Rule.Role & PathRoles) == 0,
         _ => !pick.IsEmpty && pick.Labels.Contains(part.Id) && (pick.Number is null || pick.Number == part.Number)
     };
@@ -71,7 +71,7 @@ internal sealed partial class GrammarBuilder
 
         (int lo, int hi) = isAcross ? (Math.Max(host.Top, room.Top), Math.Min(host.Bottom, room.Bottom)) : (Math.Max(host.Left, room.Left), Math.Min(host.Right, room.Right));
         (int start, int end) = isAcross ? (room.Top, room.Bottom) : (room.Left, room.Right);
-        var spots = Enumerable.Range(lo, hi - lo - MinWall + 1)
+        int[] spots = Enumerable.Range(lo, hi - lo - MinWall + 1)
             .Where(at => at - start != 1 && end - at - MinWall != 1)
             .ToArray();
 
@@ -162,16 +162,16 @@ internal sealed partial class GrammarBuilder
         }
 
         _host = _hosts.Select(index => _parts[index].Rects.Aggregate(Rectangle.Union)).Aggregate(Rectangle.Union);
-        var sides = Enumerable.Range(0, 4)
+        int[] sides = Enumerable.Range(0, 4)
             .Where(side => frame.Sides == Sides.Any || frame.Sides.HasFlag((Sides)(1 << side)))
             .ToArray();
 
         _side = sides[_random.Next(sides.Length)];
-        int GetLength(int side) => side < 2 ? _host.Height : _host.Width;
         _side = frame.Chance > 0 ? sides.MinBy(side => PackOffset(side, GetLength(side), frame.Min.Width)) : _side;
         int length = GetLength(_side);
         _offset = frame.Min.Width == 0 ? PickIntBetween(frame.Min.Height, frame.Max.Height) : frame.Chance > 0 ? PackOffset(_side, length, frame.Min.Width) : PickIntBetween(0, Math.Max(0, length - frame.Min.Width));
         return true;
+        int GetLength(int side) => side < 2 ? _host.Height : _host.Width;
     }
 
     private int PackOffset(int side, int length, int extent)
@@ -231,9 +231,9 @@ internal sealed partial class GrammarBuilder
     private int[] GetGroup(Pick pick)
     {
         if (pick.Match is Match.Last)
-            return _walks.TryGetValue(pick.Label, out var walk) ? [walk[^1]] : [];
+            return _walks.TryGetValue(pick.Label, out int[]? walk) ? [walk[^1]] : [];
 
-        var local = FindParts(pick, _scope);
+        int[] local = FindParts(pick, _scope);
         return local.Length > 0 ? local : FindParts(pick, 0);
     }
 
@@ -308,11 +308,11 @@ internal sealed partial class GrammarBuilder
 
     private bool WalkRooms(Rule rule)
     {
-        var group = GetGroup(rule.Name);
-        var from = GetGroup(rule.Host);
-        var to = GetGroup(rule.To);
+        int[] group = GetGroup(rule.Name);
+        int[] from = GetGroup(rule.Host);
+        int[] to = GetGroup(rule.To);
         var path = new List<int>();
-        var starts = group.Where(room => IsEndpoint(room, from)).ToArray();
+        int[] starts = group.Where(room => IsEndpoint(room, from)).ToArray();
         _random.Shuffle(starts);
         if (!starts.Any(ExtendPath))
         {
@@ -333,7 +333,7 @@ internal sealed partial class GrammarBuilder
         bool ExtendPath(int room)
         {
             path.Add(room);
-            var next = group.Where(other => !path.Contains(other) && GetWall(room, other) >= MinWall).ToArray();
+            int[] next = group.Where(other => !path.Contains(other) && GetWall(room, other) >= MinWall).ToArray();
             _random.Shuffle(next);
             if (path.Count == group.Length ? IsEndpoint(room, to) : next.Any(ExtendPath))
             {
@@ -392,7 +392,7 @@ internal sealed partial class GrammarBuilder
 
         var role = _parts[b].Rule.Role & (RoomRole.SecondWing | RoomRole.PodWing);
         bool isMerged = Math.Min(neck.Width, neck.Height) <= NeckDepth;
-        int index = AddPart(isMerged ? Label.Stub : Label.Pass, FindParts(Pick.Of(isMerged ? new[] { Label.Neck, Label.Stub } : new[] { Label.Pass }), 0).Length, new Rule(Operation.Box, Type: RoomType.Passage, Role: role, IsSealed: _parts[b].Rule.IsSealed), _parts[b].Rule.Phase, [neck]);
+        int index = AddPart(isMerged ? Label.Stub : Label.Pass, FindParts(Pick.Of(isMerged ? [Label.Neck, Label.Stub] : [Label.Pass]), 0).Length, new Rule(Operation.Box, Type: RoomType.Passage, Role: role, IsSealed: _parts[b].Rule.IsSealed), _parts[b].Rule.Phase, [neck]);
         if (isMerged)
         {
             _necks[index] = b;
@@ -406,7 +406,7 @@ internal sealed partial class GrammarBuilder
 
     private bool AttachRoom(Rule rule)
     {
-        var hosts = (rule.IsLast && _walks.TryGetValue(rule.Host.Label, out var walk) ? [walk[^1]] : GetGroup(rule.Host)).Where(host => rule.Depth == 0 || _parts[host].Depth < rule.Depth).ToArray();
+        int[] hosts = (rule.IsLast && _walks.TryGetValue(rule.Host.Label, out int[]? walk) ? [walk[^1]] : GetGroup(rule.Host)).Where(candidate => rule.Depth == 0 || _parts[candidate].Depth < rule.Depth).ToArray();
         var found = new List<AttachSpot>();
         for (int attempt = 0; attempt < 200 && hosts.Length > 0 && found.Count < 10; attempt++)
         {
@@ -431,7 +431,7 @@ internal sealed partial class GrammarBuilder
 
             var rect = GetRectangleBeside(at, side, gap, offset, size);
             var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-            if (!IsFree(rect, index, rule.Clear) || (rule.IsGrown && !rule.HasJogs && HasJog(_parts[index].Rects.Append(rect).ToList())) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+            if (!IsFree(rect, index, rule.Clear) || (rule is { IsGrown: true, HasJogs: false } && HasJog(_parts[index].Rects.Append(rect).ToList())) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
             {
                 continue;
             }
@@ -482,7 +482,7 @@ internal sealed partial class GrammarBuilder
             level.AddRoom(cells, _parts[i].Rule.Kind, _parts[i].Rule.Type, _parts[i].Rule.Phase, _parts[i].Rule.Role);
         }
 
-        var sealedRooms = Enumerable.Range(0, _parts.Count)
+        int[] sealedRooms = Enumerable.Range(0, _parts.Count)
             .Where(i => _parts[i].Rule.IsSealed)
             .ToArray();
 

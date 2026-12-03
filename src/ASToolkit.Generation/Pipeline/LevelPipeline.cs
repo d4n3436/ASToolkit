@@ -124,26 +124,40 @@ public sealed class LevelPipeline
 
     private PipelineLevel BuildExterior(LevelBrief brief, int seed, int levelSeed)
     {
-        var random = new Random(levelSeed);
-        var (map, script) = brief.OutdoorKind switch
+        string failure = "";
+        for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            OutdoorKind.City => new Exterior.CityBuilder(random, Exterior.ExteriorTemplate.City, _armies, _objects, _model).Build(),
-            OutdoorKind.Compound => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Compound, _armies, _objects, _model).Build(),
-            _ => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Campaign, _armies, _objects, _model).Build()
-        };
+            var random = new Random(unchecked(levelSeed + attempt * AttemptStride));
+            Exterior.ExteriorBuilder builder = brief.OutdoorKind switch
+            {
+                OutdoorKind.City => new Exterior.CityBuilder(random, Exterior.ExteriorTemplate.City, _armies, _objects, _model),
+                OutdoorKind.Compound => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Compound, _armies, _objects, _model),
+                _ => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Campaign, _armies, _objects, _model)
+            };
 
-        return new PipelineLevel
-        {
-            Number = brief.Level,
-            GameLevel = new GameLevel(GameType.Random, brief.Number),
-            Building = brief.Building,
-            WallSet = brief.WallSet,
-            Map = map,
-            Script = script,
-            Briefing = FormatBriefing(brief.Number, seed, brief.Building),
-            Summary = new LevelSummary(0, 0, 0, brief.HitPoints)
-        };
+            var (map, script) = builder.Build();
+            if (builder.Failure is null)
+            {
+                return CreateExteriorLevel(brief, seed, map, script);
+            }
+
+            failure = builder.Failure;
+        }
+
+        throw new InvalidOperationException($"Could not build level {brief.Number} in {MaxAttempts} attempts: {failure}");
     }
+
+    private static PipelineLevel CreateExteriorLevel(LevelBrief brief, int seed, MapResourceBuilder map, LevelScript script) => new()
+    {
+        Number = brief.Level,
+        GameLevel = new GameLevel(GameType.Random, brief.Number),
+        Building = brief.Building,
+        WallSet = brief.WallSet,
+        Map = map,
+        Script = script,
+        Briefing = FormatBriefing(brief.Number, seed, brief.Building),
+        Summary = new LevelSummary(0, 0, 0, brief.HitPoints)
+    };
 
     private PipelineLevel? BuildInterior(LevelBrief brief, int seed, int levelSeed, out string failure)
     {

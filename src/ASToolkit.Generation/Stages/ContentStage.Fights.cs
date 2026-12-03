@@ -23,8 +23,8 @@ internal sealed partial class ContentStage
     private readonly Dictionary<int, Point[]> _floors = [];
     private readonly Dictionary<int, float> _crowds = [];
     private readonly Dictionary<int, int> _stood = [];
+    private readonly Flow _flow;
     private Vector2[] _cannons = [];
-    private Flow _flow = null!;
 
     private void ReleaseFights(IReadOnlyList<PlannedFight> fights)
     {
@@ -215,7 +215,7 @@ internal sealed partial class ContentStage
     private void ReleaseFromCloset(PlannedFight fight, Vector2 center, int radius)
     {
         int closet = fight.Closet!.Value;
-        var door = _level.Doors.FirstOrDefault(door => door.Style == DoorStyle.SpawnWall && (door.A == closet || door.B == closet));
+        var door = _level.Doors.FirstOrDefault(other => other.Style == DoorStyle.SpawnWall && (other.A == closet || other.B == closet));
         if (door.Length == 0 || !_structure.SpawnWalls.TryGetValue(door.Origin, out int wallIndex))
         {
             _level.Fail($"The closet {closet} has no spawn wall.");

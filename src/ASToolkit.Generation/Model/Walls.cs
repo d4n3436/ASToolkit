@@ -18,7 +18,7 @@ internal sealed class Walls
         _edges = edges;
     }
 
-    public bool IsBlocking(GridEdge edge) => _edges.TryGetValue(edge, out var kind) && kind is EdgeKind.Wall or EdgeKind.SecretWall or EdgeKind.SpawnWall;
+    public bool IsBlocking(GridEdge edge) => _edges.TryGetValue(edge, out var kind) && kind is EdgeKind.Wall or EdgeKind.SecretWall or EdgeKind.SpawnWall or EdgeKind.ShutDoor;
 
     public float MeasureClearance(Vector2 point)
     {
@@ -153,8 +153,6 @@ internal sealed class Walls
         if (Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) != 1)
             return false;
 
-        var edge = GridEdge.Between(from, to);
-
-        return IsBlocking(edge) || _edges.GetValueOrDefault(edge) == EdgeKind.ShutDoor;
+        return IsBlocking(GridEdge.Between(from, to));
     }
 }

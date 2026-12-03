@@ -66,6 +66,8 @@ public sealed class RoutePlanner
         _isInPool = new bool[grid.Count];
     }
 
+    private ReadOnlySpan<Vector2> PathSpan => CollectionsMarshal.AsSpan(_path);
+
     /// <summary>
     /// Attempts to plan the route.
     /// </summary>
@@ -113,11 +115,11 @@ public sealed class RoutePlanner
         _ => 0
     };
 
-    private static float[] MeasureArcs(List<Vector2> path)
+    private static float[] MeasureArcs(ReadOnlySpan<Vector2> path)
     {
-        float[] arcs = new float[path.Count];
+        float[] arcs = new float[path.Length];
 
-        for (int index = 1; index < path.Count; index++)
+        for (int index = 1; index < path.Length; index++)
         {
             arcs[index] = arcs[index - 1] + Vector2.Distance(path[index], path[index - 1]);
         }
@@ -125,13 +127,13 @@ public sealed class RoutePlanner
         return arcs;
     }
 
-    private static int FindHit(List<Vector2> path, PlannedObjective objective)
+    private static int FindHit(ReadOnlySpan<Vector2> path, PlannedObjective objective)
     {
         float reachSquared = objective.Reach * objective.Reach;
 
-        for (int index = 0; index < path.Count; index++)
+        for (int index = 0; index < path.Length; index++)
         {
-            if (index % 2 != 0 && index != path.Count - 1)
+            if (index % 2 != 0 && index != path.Length - 1)
                 continue;
 
             foreach (var point in objective.Points)
@@ -193,8 +195,9 @@ public sealed class RoutePlanner
 
         var next = ChooseNext(reachable);
         _search.TryGetPath(next.Stand, _path);
-        CloseGatesTheLegDoesNotCross();
-        float[] arcs = MeasureArcs(_path);
+        bool isCut = CutAtBlackout();
+        RestoreUnusedGates();
+        float[] arcs = MeasureArcs(PathSpan);
         var phase = _doorsLocked ? RoutePhase.DoorsLocked : _fencesUp ? RoutePhase.FencesUp : RoutePhase.Free;
         var relaxed = _relaxed;
         LockDoorsAtBlackout();
@@ -210,10 +213,32 @@ public sealed class RoutePlanner
         _search.SimplifyPath(_path, closed);
         _legs.Add(new RouteLeg(phase, _path.ToArray(), legPixels, relaxed));
         _arc += legPixels;
+        if (isCut)
+        {
+            _current = _grid.GetCell(_path[^1]);
+            return true;
+        }
+
         _current = next.Stand;
         CompleteObjective(next, _arc);
 
         return next.Kind != ObjectiveKind.Exit;
+    }
+
+    private bool CutAtBlackout()
+    {
+        if (_blackoutCell < 0 || _doorsLocked)
+            return false;
+
+        var area = _script.Blackout!.Value;
+        var center = area.Center.ToVector2();
+        int entered = _path.FindIndex(point => Vector2.DistanceSquared(point, center) <= area.Radius * area.Radius);
+
+        if (entered < 0 || entered == _path.Count - 1 || !CrossesGate(PathSpan[entered..], ClosedGates.Doors))
+            return false;
+
+        _path.RemoveRange(entered + 1, _path.Count - entered - 1);
+        return true;
     }
 
     private List<PlannedObjective> FindReachable()
@@ -279,15 +304,15 @@ public sealed class RoutePlanner
         return next;
     }
 
-    private void CloseGatesTheLegDoesNotCross()
+    private void RestoreUnusedGates()
     {
-        if (_isDestructiblesRelaxedForNow && !CrossesGate(_path, ClosedGates.Destructibles))
+        if (_isDestructiblesRelaxedForNow && !CrossesGate(PathSpan, ClosedGates.Destructibles))
         {
             _destructiblesClosed = true;
             _relaxed &= ~ClosedGates.Destructibles;
         }
 
-        if (_isBreakableWallsRelaxedForNow && !CrossesGate(_path, ClosedGates.BreakableWalls))
+        if (_isBreakableWallsRelaxedForNow && !CrossesGate(PathSpan, ClosedGates.BreakableWalls))
         {
             _breakableWallsClosed = true;
             _relaxed &= ~ClosedGates.BreakableWalls;
@@ -322,7 +347,7 @@ public sealed class RoutePlanner
             if (objective == next || objective.Kind == ObjectiveKind.Exit)
                 continue;
 
-            objective.Hit = FindHit(_path, objective);
+            objective.Hit = FindHit(PathSpan, objective);
             bool isReachNeeded = objective.Kind is ObjectiveKind.DynamiteSite or ObjectiveKind.Breaker or ObjectiveKind.Generator or ObjectiveKind.Dynamite;
 
             if (objective.Hit >= 0 && (!isReachNeeded || objective.Stand >= 0))
@@ -379,9 +404,9 @@ public sealed class RoutePlanner
 
     private bool IsOpened(PlannedObjective objective) => objective.Need is null || !_todo.Contains(objective.Need);
 
-    private bool CrossesGate(List<Vector2> path, ClosedGates gate)
+    private bool CrossesGate(ReadOnlySpan<Vector2> path, ClosedGates gate)
     {
-        for (int index = 1; index < path.Count; index++)
+        for (int index = 1; index < path.Length; index++)
         {
             if (_grid.CrossesGate(path[index - 1], path[index], gate))
                 return true;

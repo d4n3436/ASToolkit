@@ -19,11 +19,11 @@ internal sealed partial class ContentStage
     private readonly ObjectTable _objects;
     private readonly Random _rng;
     private readonly LevelScript _script;
-    private Dictionary<int, Point[]> _roomCells = [];
-    private FightPlanner _planner = null!;
-    private Placer _placer = null!;
-    private Occupancy _occupancy = null!;
-    private Point _start;
+    private readonly Dictionary<int, Point[]> _roomCells;
+    private readonly FightPlanner _planner;
+    private readonly Placer _placer;
+    private readonly Occupancy _occupancy;
+    private readonly Point _start;
 
     public ContentStage(Level level, StructureBuilder structure, LevelBrief brief, StyleModel model, ObjectTable objects, Random rng)
     {
@@ -72,7 +72,7 @@ internal sealed partial class ContentStage
 
         foreach (var sprite in _structure.Writer.Sprites.Where(sprite => sprite.Id.Family is not null))
         {
-            _occupancy.AddObject(sprite.Id, sprite.Position.AsVector2(), sprite.Position.Z);
+            _occupancy.AddObject(sprite.Id, sprite.Position.AsVector2(), sprite.Position.Z, sprite.Direction);
         }
 
         PlaceBreaker();

@@ -306,7 +306,7 @@ public partial class MapViewerViewModel : ViewModelBase
         }
 
         float reach = (float)(HoverDistance / zoom);
-        var helper = ShownHelpers.FirstOrDefault(helper => Vector2.Distance(helper.Sprite.Position.ToDrawPosition(), position) <= reach);
+        var helper = ShownHelpers.FirstOrDefault(shown => Vector2.Distance(shown.Sprite.Position.ToDrawPosition(), position) <= reach);
         if (helper is not null)
         {
             return $"{helper.Kind.ToString().ToLowerInvariant()} helper {(int)helper.Sprite.Vid.Id} {helper.Sprite.Vid.Name}    army {helper.Sprite.Army}";

@@ -478,7 +478,7 @@ internal sealed class FightPlanner
         }
 
         var pending = _pending is not null && offered.Keys.Any(id => id.MonsterFamily == _pending) ? _pending : null;
-        var family = forced?.MonsterFamily ?? pending ?? _rng.NextWeighted(offered.GroupBy(pair => pair.Key.MonsterFamily).ToDictionary(variants => variants.Key, variants => variants.Sum(pair => pair.Value * GetHitPoints(pair.Key))));
+        var family = forced?.MonsterFamily ?? pending ?? _rng.NextWeighted(offered.GroupBy(pair => pair.Key.MonsterFamily).ToDictionary(kind => kind.Key, kind => kind.Sum(pair => pair.Value * GetHitPoints(pair.Key))));
         var variants = offered.Where(pair => pair.Key.MonsterFamily == family).ToArray();
         if (variants.Length > 1 && _rng.NextSingle() < Rule.PureShare)
         {
@@ -506,7 +506,6 @@ internal sealed class FightPlanner
 
     private int DrawVariant(KeyValuePair<KnownObject, float>[] variants, int[] counts, int size)
     {
-        bool IsOpen(int i) => counts[i] < Rule.MixedVariantMax * (size + 1);
         bool anyOpen = Enumerable.Range(0, variants.Length).Any(IsOpen);
         int[] allowed = Enumerable.Range(0, variants.Length)
             .Where(i => !anyOpen || IsOpen(i))
@@ -523,6 +522,7 @@ internal sealed class FightPlanner
         }
 
         return allowed[^1];
+        bool IsOpen(int i) => counts[i] < Rule.MixedVariantMax * (size + 1);
     }
 
     private Link? FindTrigger(Room room, ILookup<int, Link> doors, Room[] rooms) => doors.Contains(room.Id) ? doors[room.Id].First() : GetTriggerChokes(room, doors, rooms).LastOrDefault();

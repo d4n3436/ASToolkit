@@ -73,7 +73,7 @@ internal sealed partial class PlayerBot
         _farthest = Math.Max(_farthest, cursor);
     }
 
-    private void SnapCursorToNearestTourPoint()
+    private void SnapCursorToTour()
     {
         int best = _cursor;
         float bestDistance = _tour[_cursor].NearLength(HeroAt);
@@ -91,7 +91,7 @@ internal sealed partial class PlayerBot
         AdvanceTourCursor(best);
     }
 
-    private void WalkTowardNextTourPoint()
+    private void FollowTour()
     {
         while (true)
         {

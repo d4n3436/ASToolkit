@@ -56,7 +56,7 @@ internal sealed class CityBuilder : ExteriorBuilder
 
     private PointF Middle => new(_grid.ToGrid((_size / 2).ToVector2()));
 
-    public (MapResourceBuilder Map, LevelScript Script) Build()
+    public override (MapResourceBuilder Map, LevelScript Script) Build()
     {
         _streets.UnionWith(GetMapCells());
         DrawBlocks().ForEach(FillBlock);

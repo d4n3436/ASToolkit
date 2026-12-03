@@ -244,7 +244,7 @@ internal sealed partial class PlayerBot
         return _sideStep;
     }
 
-    private bool CanStandAfterStep(Vector3 start, Vector2 step)
+    private bool IsStepClear(Vector3 start, Vector2 step)
     {
         for (float distance = SideStepGrain; distance <= SideStepClearance; distance += SideStepGrain)
         {
@@ -259,7 +259,7 @@ internal sealed partial class PlayerBot
 
     private bool IsStepOpen(StepClearance clearance, Vector2 step) => clearance switch
     {
-        StepClearance.Standing => CanStandAfterStep(Hero.Position, step),
+        StepClearance.Standing => IsStepClear(Hero.Position, step),
         StepClearance.Wide => CanMoveClear(Hero.Position, step, SideStepClearance),
         _ => CanMoveClear(Hero.Position, step, SideStepGrain)
     };

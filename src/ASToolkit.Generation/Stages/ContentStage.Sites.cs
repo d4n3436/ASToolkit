@@ -114,11 +114,6 @@ internal sealed partial class ContentStage
     private GridEdge? FindHoleWall(Room room)
     {
         var cells = _roomCells[room.Id].ToHashSet();
-        bool IsHoleWall(GridEdge edge)
-        {
-            var (floor, outside) = edge.IsSlash ? (edge.Second, edge.First) : (edge.First, edge.Second);
-            return _structure.Edges.GetValueOrDefault(edge, EdgeKind.Doorway) == EdgeKind.Wall && cells.Contains(floor) && _occupancy.Distance.ContainsKey(floor) && !_structure.Cells.ContainsKey(outside);
-        }
 
         var taken = _holes.Keys.SelectMany(hole => StructureBuilder.GetHoleAlcove(hole)).ToHashSet();
         var walls = cells
@@ -134,6 +129,12 @@ internal sealed partial class ContentStage
             .ToArray();
 
         return walls.Length == 0 ? null : walls[_rng.Next(walls.Length)];
+
+        bool IsHoleWall(GridEdge edge)
+        {
+            var (floor, outside) = edge.IsSlash ? (edge.Second, edge.First) : (edge.First, edge.Second);
+            return _structure.Edges.GetValueOrDefault(edge, EdgeKind.Doorway) == EdgeKind.Wall && cells.Contains(floor) && _occupancy.Distance.ContainsKey(floor) && !_structure.Cells.ContainsKey(outside);
+        }
     }
 
     private bool IsSpawnerBehindSolid(GridEdge edge)
@@ -163,7 +164,7 @@ internal sealed partial class ContentStage
 
             var target = _level.Rooms.Where(other => (other.Role & (RoomRole.Key | RoomRole.GateRoom)) != 0 && other.Phase == room.Phase - 1 && _roomCells.ContainsKey(other.Id)).MaxBy(GetProgress) ?? room;
             var link = _flow.Links.FirstOrDefault(other => other.To == target.Id);
-            var trigger = GetCenter(link is null ? _roomCells[target.Id][0] : link.Door.GetEdges().Select(edge => _structure.Cells.GetValueOrDefault(edge.First, -1) == target.Id ? edge.First : edge.Second).First());
+            var trigger = GetCenter(link is null ? _roomCells[target.Id][0] : link.Door.GetEdges().Select(doorEdge => _structure.Cells.GetValueOrDefault(doorEdge.First, -1) == target.Id ? doorEdge.First : doorEdge.Second).First());
             var program = SpawnerProgram.Create(Enumerable.Range(0, builds).Select(_ => Grammar.DrawEndlessGenerator(_rng, _brief.Level, _unitLeavingGenerators)), new TriggerArea(Point.Truncate(new PointF(trigger)), (int)Grammar.TriggerRadius), []);
             var piece = _structure.Grid.GetPiecePosition(edge);
             _structure.Writer.Add(KnownObject.Spawner, piece + new Vector2(Grammar.Spawner.X * (edge.IsSlash ? 1 : -1), Grammar.Spawner.Y), Grammar.SpawnerZ, default, false, program.ToPayload(), Army.Monsters);
