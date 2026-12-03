@@ -1065,6 +1065,37 @@ public partial class Map : IDisposable
     /// <param name="sprite">The sprite.</param>
     public void DeleteSprite(Sprite sprite) => sprite.Destruct();
 
+    /// <summary>
+    /// Destroys the map with its mouse, players, sound, vids and graphics.
+    /// </summary>
+    [EngineRoutine(0x0040b180)]
+    public virtual void Destruct()
+    {
+        Mouse?.Destruct();
+        foreach (var player in _players)
+        {
+            player.Destruct();
+        }
+
+        Session.Strings = null;
+        Session.Sound?.Destruct();
+        Session.Sound = null;
+        for (int i = _vidCount - 1; i >= 0; i--)
+        {
+            if (_vids[i] is not null)
+            {
+                _vids[i]!.Destruct();
+                _vids[i] = null;
+            }
+        }
+
+        _vidCount = 0;
+        Session.Error.Log($"Vid    release {Session.TextureMemoryInUse} {Session.VidMemoryInUse}");
+        Session.Graphics.Destruct();
+        _mouseTips.Clear();
+        CloseDemoFile();
+    }
+
     internal static ReadOnlySpan<byte> GetProgramName(string programPath) =>
         GameTextEncoding.Cyrillic.GetBytes(programPath).AsSpan().AfterLast("\\"u8).BeforeLast("."u8);
 
@@ -1257,31 +1288,6 @@ public partial class Map : IDisposable
         {
             link.SetGamma(gamma);
         }
-    }
-
-    [EngineRoutine(0x0040b180)]
-    private protected virtual void Destruct()
-    {
-        Mouse?.Destruct();
-        foreach (var player in _players)
-        {
-            player.Destruct();
-        }
-
-        Session.Strings = null;
-        for (int i = _vidCount - 1; i >= 0; i--)
-        {
-            if (_vids[i] is not null)
-            {
-                _vids[i]!.Destruct();
-                _vids[i] = null;
-            }
-        }
-
-        _vidCount = 0;
-        Session.Error.Log($"Vid    release {Session.TextureMemoryInUse} {Session.VidMemoryInUse}");
-        _mouseTips.Clear();
-        CloseDemoFile();
     }
 
     private void SetFlag(MapFlags flag, bool isSet) => _flags = (isSet ? flag : MapFlags.None) | _flags & ~flag;

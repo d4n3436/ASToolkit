@@ -1,3 +1,4 @@
+using System.Globalization;
 using ASToolkit.Formats;
 
 namespace ASToolkit.Engine.IO;
@@ -100,6 +101,17 @@ internal sealed class MyError : IDisposable
     [EngineRoutine(0x00408840)]
     public void Window(string text) => Log(text);
 
+    [EngineRoutine(0x004088d0)]
+    public void LogTmp(string text)
+    {
+        if (_stream is null)
+            return;
+
+        long start = _stream.Position;
+        WriteLine(GameTextEncoding.Cyrillic.GetBytes(text));
+        _stream.Position = start;
+    }
+
     [EngineRoutine(0x00408950)]
     public void Log(string text)
     {
@@ -110,7 +122,7 @@ internal sealed class MyError : IDisposable
     }
 
     [EngineRoutine(0x004089b0)]
-    public void Fatal(string text)
+    public void LogExit(string text)
     {
         Log(text);
         _stream?.Dispose();
@@ -123,7 +135,7 @@ internal sealed class MyError : IDisposable
         if (_stream is null)
             return;
 
-        string time = _time.GetLocalNow().ToString(MyLib.TimeFormat);
+        string time = _time.GetLocalNow().ToString(MyLib.TimeFormat, CultureInfo.InvariantCulture);
         Log($"!!!ERROR {time}!!!{tag}: {FormatError(code, value, text)}");
     }
 
@@ -132,7 +144,7 @@ internal sealed class MyError : IDisposable
     [EngineRoutine(0x00406900)]
     private static string FormatFileTimes(DateTime? written)
     {
-        string stamp = (written ?? new DateTime(1601, 1, 1)).ToString($"{MyLib.DateFormat} hh:mm:ss");
+        string stamp = (written ?? new DateTime(1601, 1, 1)).ToString($"{MyLib.DateFormat} hh:mm:ss", CultureInfo.InvariantCulture);
 
         return $"{CreatedPrefix}{stamp}{AccessedPrefix}{stamp}{WrittenPrefix}{stamp}";
     }

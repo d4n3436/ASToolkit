@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -240,12 +241,12 @@ public sealed class Texture
         if (_deviceLength != 0)
         {
             _session.TextureMemoryInUse -= GetTexelBytes(Format) * Size.Width * Size.Height;
-            _session.Texels.Return(_deviceTexels);
+            ArrayPool<ushort>.Shared.Return(_deviceTexels);
             _deviceTexels = [];
             _deviceLength = 0;
         }
 
-        _session.Texels.Return(_systemTexels);
+        ArrayPool<ushort>.Shared.Return(_systemTexels);
         _systemTexels = [];
         _systemLength = 0;
     }
@@ -296,27 +297,27 @@ public sealed class Texture
         SetPalette(entries);
     }
 
-    private ushort[] GetDeviceTexels()
-    {
-        if (_deviceTexels.Length != _deviceLength)
-        {
-            _deviceTexels = _session.Texels.Rent(_deviceLength);
-        }
-
-        return _deviceTexels;
-    }
-
-    private ushort[] GetSystemTexels()
-    {
-        if (_systemTexels.Length != _systemLength)
-        {
-            _systemTexels = _session.Texels.Rent(_systemLength);
-        }
-
-        return _systemTexels;
-    }
-
     private static int GetTexelBytes(VidPixelFormat format) => format == VidPixelFormat.P8 ? PaletteTexelBytes : ColorTexelBytes;
+
+    private Span<ushort> GetDeviceTexels()
+    {
+        if (_deviceTexels.Length < _deviceLength)
+        {
+            _deviceTexels = ArrayPool<ushort>.Shared.RentAndClear(_deviceLength);
+        }
+
+        return _deviceTexels.AsSpan(0, _deviceLength);
+    }
+
+    private Span<ushort> GetSystemTexels()
+    {
+        if (_systemTexels.Length < _systemLength)
+        {
+            _systemTexels = ArrayPool<ushort>.Shared.RentAndClear(_systemLength);
+        }
+
+        return _systemTexels.AsSpan(0, _systemLength);
+    }
 
     private VidPixelFormat ReplacePalette(VidPixelFormat format) => format == VidPixelFormat.P8 && !_session.IsTexturePaletteSupported ? VidPixelFormat.R5G6B5 : format;
 

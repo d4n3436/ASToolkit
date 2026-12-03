@@ -20,7 +20,6 @@ public sealed class GameSession : IDisposable
     internal float SnowWindSpeed = Graphics.NoWind;
     internal int TexturePaletteCount;
     internal int TextureMemoryInUse;
-    internal readonly TexelPool Texels = new();
     internal bool IsTextureSquareRequired;
     internal bool IsTextureDynamicSupported;
     internal bool IsTexturePaletteSupported;

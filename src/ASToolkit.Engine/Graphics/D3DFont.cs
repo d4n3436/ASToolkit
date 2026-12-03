@@ -70,6 +70,16 @@ public sealed class D3DFont
     public float Scale { get; private set; }
 
     /// <summary>
+    /// Deletes the drawing states and releases the texture of glyphs.
+    /// </summary>
+    [EngineRoutine(0x004349a0)]
+    public void Destruct()
+    {
+        InvalidateDeviceObjects();
+        DeleteDeviceObjects();
+    }
+
+    /// <summary>
     /// Renders the 256 glyphs into a texture.
     /// </summary>
     /// <param name="maxTextureSize">The largest texture width and height accepted by the device.</param>
@@ -129,6 +139,29 @@ public sealed class D3DFont
     {
         _blend = QuadBlend.Alpha;
         _minimumAlpha = MinimumAlpha;
+    }
+
+    /// <summary>
+    /// Deletes the alpha blending and alpha test states used for drawing text.
+    /// </summary>
+    /// <returns>Zero.</returns>
+    [EngineRoutine(0x00435010)]
+    public int InvalidateDeviceObjects()
+    {
+        _blend = default;
+        _minimumAlpha = 0;
+        return 0;
+    }
+
+    /// <summary>
+    /// Releases the texture of glyphs.
+    /// </summary>
+    /// <returns>Zero.</returns>
+    [EngineRoutine(0x00435080)]
+    public int DeleteDeviceObjects()
+    {
+        _texels = [];
+        return 0;
     }
 
     /// <summary>

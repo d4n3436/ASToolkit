@@ -68,6 +68,13 @@ internal sealed class OggMusic
         _isPlaying = true;
     }
 
+    [EngineRoutine(0x0041c3e0)]
+    public void Destruct()
+    {
+        Stop();
+        _buffer = default;
+    }
+
     [EngineRoutine(0x0041c540)]
     public void Stop()
     {

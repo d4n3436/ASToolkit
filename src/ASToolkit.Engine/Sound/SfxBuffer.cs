@@ -25,6 +25,16 @@ internal struct SfxBuffer
 
     public int Start { get; set; }
 
+    [EngineRoutine(0x0041e4e0)]
+    public void Destruct(Sound sound)
+    {
+        if (Buffer != Sound.NoBuffer)
+        {
+            sound.ReleaseBuffer(Buffer);
+            Buffer = Sound.NoBuffer;
+        }
+    }
+
     [EngineRoutine(0x0041e530)]
     public void Destroy(Sound sound)
     {

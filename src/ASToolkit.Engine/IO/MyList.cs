@@ -235,7 +235,7 @@ public class MyList<T> : IReadOnlyList<T>
     {
         if (capacity > Array.MaxLength)
         {
-            Error?.Fatal($"!!!ERROR!!!::LIST: Not enough memory {capacity}");
+            Error?.LogExit($"!!!ERROR!!!::LIST: Not enough memory {capacity}");
             throw new OutOfMemoryException();
         }
 

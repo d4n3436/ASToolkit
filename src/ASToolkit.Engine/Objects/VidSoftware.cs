@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using ASToolkit.Engine.IO;
@@ -71,7 +72,7 @@ public partial class VidSoftware : Vid
     /// <summary>
     /// Gets the palettes followed by the frame records.
     /// </summary>
-    public ReadOnlySpan<byte> Frames => _buffer;
+    public ReadOnlySpan<byte> Frames => _buffer.AsSpan(0, _bufferSize);
 
     /// <summary>
     /// Gets the channel layout of the 16-bit back buffer.
@@ -126,6 +127,7 @@ public partial class VidSoftware : Vid
     {
         if (NextMirror == this)
         {
+            ArrayPool<byte>.Shared.Return(_buffer);
             _buffer = [];
             FrameOffsets = [];
             _map.Session.VidMemoryInUse -= _bufferSize;
@@ -197,7 +199,7 @@ public partial class VidSoftware : Vid
             return;
         }
 
-        _buffer = new byte[_bufferSize];
+        _buffer = ArrayPool<byte>.Shared.RentAndClear(_bufferSize);
         int position = 0;
         if (hasPalette)
         {
@@ -218,7 +220,6 @@ public partial class VidSoftware : Vid
             position = paletteSize * 2;
         }
 
-
         bool isConverted = !FileType.HasFlag(VidType.Palette) && Format.IsRgb555 && IsHighColor && !FileType.HasFlag(VidType.Blended);
         int length = 0;
         for (int frame = 0; frame < FileFrameCount; frame++)
@@ -228,7 +229,7 @@ public partial class VidSoftware : Vid
             if (length != 0)
             {
                 int count = coder is null ? (int)Math.Min((uint)length, (uint)resource.Remaining) : length;
-                if (count < 0 || position < 0 || count > _buffer.Length - position)
+                if (count < 0 || position < 0 || count > _bufferSize - position)
                     throw new InvalidDataException($"Frame {frame} of '{Path}' does not fit in its frame buffer.");
 
                 var destination = _buffer.AsSpan(position, count);
@@ -242,13 +243,13 @@ public partial class VidSoftware : Vid
 
             if (length == AliasBody)
             {
-                FrameOffsets[frame] = FrameOffsets[MemoryMarshal.AsRef<short>(_buffer.AsSpan(position))];
+                FrameOffsets[frame] = FrameOffsets[MemoryMarshal.AsRef<short>(Frames[position..])];
             }
             else
             {
                 if (isConverted)
                 {
-                    var runs = new RunWalker(_buffer, FrameRows.Read(_buffer, position), sizeof(ushort));
+                    var runs = new RunWalker(Frames, FrameRows.Read(Frames, position), sizeof(ushort));
                     while (runs.MoveNext())
                     {
                         var pixels = MemoryMarshal.Cast<byte, ushort>(_buffer.AsSpan(runs.Pixels, runs.Length * sizeof(ushort)));
@@ -392,15 +393,17 @@ public partial class VidSoftware : Vid
         Gammas[army] = gamma;
         if (!FileType.HasFlag(VidType.PaletteVariants))
         {
+            int unsplitSize = _bufferSize;
             _bufferSize += size * 3;
             _map.Session.VidMemoryInUse += size * 3;
             if (!isSkipped)
             {
-                byte[] split = new byte[_bufferSize];
-                _buffer.AsSpan(size).CopyTo(split.AsSpan(size * ArmyPalettes));
+                byte[] split = ArrayPool<byte>.Shared.RentAndClear(_bufferSize);
+                _buffer.AsSpan(size, unsplitSize - size).CopyTo(split.AsSpan(size * ArmyPalettes));
                 split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(0, size));
                 split.AsSpan(size * ArmyPalettes, size).CopyTo(split.AsSpan(size, size));
                 split.AsSpan(0, size * 2).CopyTo(split.AsSpan(size * 2, size * 2));
+                ArrayPool<byte>.Shared.Return(_buffer);
                 _buffer = split;
             }
 
@@ -414,6 +417,7 @@ public partial class VidSoftware : Vid
             {
                 mirror.FileType |= VidType.PaletteVariants;
                 ((VidSoftware)mirror)._buffer = _buffer;
+                ((VidSoftware)mirror)._bufferSize = _bufferSize;
             }
         }
 

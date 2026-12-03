@@ -25,6 +25,7 @@ public sealed partial class Graphics
     internal static readonly bool CanTextureFromNonLocalVideoMemory = false;
     private const int GrayLength = 256;
     private const int DeviceFailure = 1;
+    private const int DeviceReleaseCount = 1;
 
     private static readonly ushort[] DefaultTable = CreateColorTable(HighColorFormat.Rgb565);
 
@@ -165,6 +166,43 @@ public sealed partial class Graphics
             TextureStageState.AlphaArgument2 => current with { AlphaArgument2 = (TextureArgument)value },
             _ => current
         };
+    }
+
+    [EngineRoutine(0x00401b10)]
+    internal void Destruct()
+    {
+        Movie.Release();
+        IsDepthLocked = false;
+        if (DeviceFont is not null)
+        {
+            DeviceFont.Destruct();
+            DeviceFont = null;
+        }
+
+        AlphaBuffer?.Destruct();
+        AlphaBuffer = null;
+        LightBuffer?.Destruct();
+        LightBuffer = null;
+        HighBuffer?.Destruct();
+        HighBuffer = null;
+        if (Device is not null)
+        {
+            Error.Log($"d3dDevice release {DeviceReleaseCount}");
+        }
+
+        if (Screen is not null)
+        {
+            Error.LogTmp("backBuffer release 0");
+            Screen = null;
+        }
+
+        if (Device is not null)
+        {
+            Device = null;
+            Error.Log("d3d release 0");
+        }
+
+        Movie.Release();
     }
 
     [EngineRoutine(0x00401c80)]

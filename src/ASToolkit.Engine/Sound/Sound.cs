@@ -230,6 +230,26 @@ public sealed class Sound
         ReleaseDevice();
     }
 
+    [EngineRoutine(0x0041cc90)]
+    internal void Destruct()
+    {
+        _music?.Destruct();
+        _music = null;
+        Disable();
+        for (int i = _sfx.Length - 1; i >= 0; i--)
+        {
+            _sfx[i].Release();
+        }
+
+        _trackName = default;
+        for (int i = _voices.Length - 1; i >= 0; i--)
+        {
+            _voices[i].Destruct(this);
+        }
+
+        _sfx = [];
+    }
+
     /// <summary>
     /// Stops the music, releases the sound device and restores the volume of the auxiliary and wave output devices.
     /// </summary>

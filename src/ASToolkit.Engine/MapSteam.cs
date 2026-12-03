@@ -237,6 +237,17 @@ public sealed class MapSteam : Map
         return sprite;
     }
 
+    /// <summary>
+    /// Releases the level.
+    /// </summary>
+    [EngineRoutine(0x00405130)]
+    public override void Destruct()
+    {
+        _mouseTips.Clear();
+        Release();
+        base.Destruct();
+    }
+
     [EngineRoutine(0x00405160)]
     internal override void DeletePointerToSprite(Sprite removed)
     {
@@ -277,14 +288,6 @@ public sealed class MapSteam : Map
                 Sprites.Listed[index].DrawGoalLine();
             }
         }
-    }
-
-    [EngineRoutine(0x00405130)]
-    private protected override void Destruct()
-    {
-        _mouseTips.Clear();
-        Release();
-        base.Destruct();
     }
 
     private void SetGammaOverrides(bool clear)
