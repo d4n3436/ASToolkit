@@ -341,9 +341,12 @@ public class ExecFuncTests
               MenuLoad("maps\\gamemenu.men");
             }
             """);
-        var texts = Enumerable.Range(0, 17).SelectMany(layer => map.GetLayer(layer))
-            .Select(entry => (entry as SText)?.Shown.ToArray()).Where(text => text is not null)
-            .Select(text => Encoding.ASCII.GetString(text!)).ToList();
+        var texts = Enumerable.Range(0, 17)
+            .SelectMany(layer => map.GetLayer(layer))
+            .Select(entry => (entry as SText)?.Shown.ToArray())
+            .Where(text => text is not null)
+            .Select(text => Encoding.ASCII.GetString(text!))
+            .ToList();
 
         Assert.Contains("BACK", texts);
         Assert.Contains("MAIN MENU", texts);
@@ -395,26 +398,6 @@ public class ExecFuncTests
         Assert.Equal(EngineTestMap.MapName.ToArray(), demo.MapName.ToArray());
     }
 
-    private static (int First, int Second) FindWeaponPair(Map map)
-    {
-        var vids = map.Vids;
-        for (int i = 0; i < vids.Length; i++)
-        {
-            var first = vids[i];
-            if (first is null || first.WeaponIndex == 0 || first.LinkVid is not null)
-                continue;
-
-            for (int j = i + 1; j < vids.Length; j++)
-            {
-                var second = vids[j];
-                if (second is not null && second.WeaponIndex == first.WeaponIndex && second.LinkVid is null)
-                    return (i, j);
-            }
-        }
-
-        throw new InvalidOperationException("There is no pair of object IDs sharing a weapon.");
-    }
-
     [Fact]
     public void ExecFunc_ExecAndFReadWithoutFile_ShareTheTextBuffer()
     {
@@ -449,8 +432,12 @@ public class ExecFuncTests
               MenuLoad("maps\\gamemenu.men");
             }
             """);
-        var texts = Enumerable.Range(0, 17).SelectMany(layer => map.GetLayer(layer)).OfType<SText>()
-            .Where(text => !text.Description.IsEmpty).Take(2).ToArray();
+        var texts = Enumerable.Range(0, 17)
+            .SelectMany(layer => map.GetLayer(layer))
+            .OfType<SText>()
+            .Where(text => !text.Description.IsEmpty)
+            .Take(2)
+            .ToArray();
 
         int address = texts[0].Action(ActionCode.GetTextDesc, 0, 0, 0);
         texts[1].Action(ActionCode.SetText, address, 0, 0);
@@ -491,6 +478,26 @@ public class ExecFuncTests
         Assert.Equal(7, vid.Counts[0]);
         Assert.Equal(9u, vid.Gammas[0].Positive);
         Assert.Throws<NotSupportedException>(() => vid.SetArmyMaxUnits(-6, 0));
+    }
+
+    private static (int First, int Second) FindWeaponPair(Map map)
+    {
+        var vids = map.Vids;
+        for (int i = 0; i < vids.Length; i++)
+        {
+            var first = vids[i];
+            if (first is null || first.WeaponIndex == 0 || first.LinkVid is not null)
+                continue;
+
+            for (int j = i + 1; j < vids.Length; j++)
+            {
+                var second = vids[j];
+                if (second is not null && second.WeaponIndex == first.WeaponIndex && second.LinkVid is null)
+                    return (i, j);
+            }
+        }
+
+        throw new InvalidOperationException("There is no pair of object IDs sharing a weapon.");
     }
 
     private static (Map Map, Script Script) Run(string text)

@@ -96,7 +96,7 @@ public class DemoReplayTests
 
     private static DemoResource ReadDemo(string fixture) => new(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture + ".dem")));
 
-    private static Map LoadDemo(string fixture, IReadOnlyList<int>? loadingScreenRecords = null, bool isRequested = true)
+    private static Map LoadDemo(string fixture, ReadOnlySpan<int> loadingScreenRecords = default, bool isRequested = true)
     {
         string game = TestGameFolder.RequireFolder();
         string demoPath = "demos\\" + fixture + ".dem";
@@ -107,7 +107,7 @@ public class DemoReplayTests
         var registry = EngineTestMap.CreateCaptureRegistry();
         var map = new MapSteam(new GameSession(files, EngineTestMap.ProgramPath, EngineTestMap.CaptureDisplayModes, registry, clock, writeLog: false) { Objects = TestGameFolder.Objects }, EngineTestMap.CaptureDisplaySettings, "");
         int readsBefore = isRequested ? ClockReadsBeforeTheLoad + ClockReadsBeforeTheLoadBar : ClockReadsBeforeTheLoadBar;
-        clock.Schedule((loadingScreenRecords ?? []).Select(record => record + readsBefore));
+        clock.ScheduleRedraws(loadingScreenRecords.ToArray().Select(record => record + readsBefore));
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         if (isRequested)
         {

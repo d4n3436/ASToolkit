@@ -1,8 +1,7 @@
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
-using ASToolkit.Analysis.Levels;
+using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Style;
-using ASToolkit.Analysis.Survey;
 using Xunit;
 
 namespace ASToolkit.Tests.Style;
@@ -18,10 +17,9 @@ public class CampaignModelIntegrationTests
         var model = Create(GenerationStyle.Campaign);
 
         Assert.Equal(10, model.LevelCount);
-        Assert.Equal(9, model.HitPoints.Samples);
         Assert.Equal([OutdoorKind.Campaign], model.FirstLevels.Select(level => level.Kind));
-        Assert.Equal([LevelStyle.Fenced], model.Gates[WallSet.Concrete].Value.Select(gate => gate.GateStyle));
-        Assert.Equal([LevelStyle.LockedDoors, LevelStyle.Blackout, LevelStyle.Ungated], model.Gates[WallSet.Basement].Value.Select(gate => gate.GateStyle));
+        Assert.Equal([LevelStyle.Fenced], model.Gates[WallSet.Concrete].Select(gate => gate.GateStyle));
+        Assert.Equal([LevelStyle.LockedDoors, LevelStyle.Blackout, LevelStyle.Ungated], model.Gates[WallSet.Basement].Select(gate => gate.GateStyle));
     }
 
     [Fact]
@@ -31,21 +29,13 @@ public class CampaignModelIntegrationTests
 
         Assert.DoesNotContain(campaign.Monsters, kind => kind.Id is KnownObject.Flyer or KnownObject.TankMonster);
         Assert.Empty(campaign.Monsters.Select(kind => kind.Id).Intersect(campaign.Bosses.Select(kind => kind.Id)));
-        Assert.True(campaign.MonsterHitPoints.Value.Slope > 0);
-    }
-
-    [Fact]
-    public void FloorSet_Originals_MatchesTheFloorSetOfEveryOriginalOfTheBuilding()
-    {
-        var originals = TestGameFolder.Originals;
-
-        Assert.All(originals.Levels, level => Assert.Equal(originals.GetSurvey(level).FloorSet, OriginalLevels.GetBuilding(level).FloorSet));
+        Assert.True(campaign.MonsterHitPoints.Slope > 0);
     }
 
     [Fact]
     public void Create_Campaign_DrawsOnlyLabsAndWarehouses()
     {
-        var campaign = Create(GenerationStyle.Campaign).Buildings.Value;
+        var campaign = Create(GenerationStyle.Campaign).Buildings;
 
         Assert.Equal([Building.UndergroundLab, Building.Warehouse], campaign.Select(share => share.Building));
         Assert.All(campaign, share => Assert.True(share.IsRequired));
@@ -59,7 +49,7 @@ public class CampaignModelIntegrationTests
         for (int seed = 1; seed <= Seeds; seed++)
         {
             var levels = campaign.PlanAddOn(new Random(seed), CampaignPlanner.PlanFirstLevel(new Random(seed), firstLevels), GenerationStyle.AddOn.LevelCount).Levels;
-            var played = campaign.Plan(new Random(seed)).Levels;
+            var played = campaign.PlanCampaign(new Random(seed)).Levels;
 
             Assert.Equal(5, levels.Count);
             Assert.NotEqual(OutdoorKind.Campaign, levels[0].OutdoorKind);
@@ -74,7 +64,9 @@ public class CampaignModelIntegrationTests
     private static List<IReadOnlyList<LevelBrief>> Plan(CampaignModel model)
     {
         var planner = new CampaignPlanner(model);
-        return Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels).ToList();
+        return Enumerable.Range(1, Seeds)
+            .Select(seed => planner.PlanCampaign(new Random(seed)).Levels)
+            .ToList();
     }
 
     private static CampaignModel Create(GenerationStyle style) => StyleModel.Create(style, TestGameFolder.Objects).Campaign;

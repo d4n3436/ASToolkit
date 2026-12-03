@@ -27,7 +27,7 @@ public class LinkTests
     [Fact]
     public void CreateMap_PlacedTeleportPad_BuildsItsEndlessGenerator()
     {
-        var pad = new MergedMapSprite(1, KnownObject.TeleportPad, new Vector3(1000, 1000, 0), 0, 0, []);
+        var pad = new MergedMapSprite(1, KnownObject.TeleportPad, new Vector3(1000, 1000, 0), 0, 0, default);
 
         var map = EngineTestMap.CreateMap(sprites: [pad]);
 

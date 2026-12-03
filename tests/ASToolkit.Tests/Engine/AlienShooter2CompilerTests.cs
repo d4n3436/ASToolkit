@@ -65,14 +65,11 @@ public class AlienShooter2CompilerTests
     }
 
     [Fact]
-    public void Load_CompileError_LeavesTheScriptEmptyWithTheError()
+    public void Load_CompileError_Throws()
     {
         var script = new Script(ScriptVersion.AlienShooter2, CreateSource("!!!!not used any more\nmain()\n{\n}\n"));
 
-        Assert.True(script.Load(ScriptPath));
-        Assert.True(script.Code.IsEmpty);
-        Assert.Equal(-1, script.MainIndex);
-        Assert.NotNull(script.CompileError);
+        Assert.Throws<InvalidDataException>(() => script.Load(ScriptPath));
     }
 
     [Fact]
@@ -106,7 +103,6 @@ public class AlienShooter2CompilerTests
         {
             var script = new Script(ScriptVersion.AlienShooter2, fileSystem);
             Assert.True(script.Load("maps\\" + level));
-            Assert.Null(script.CompileError);
             Assert.False(script.Code.IsEmpty, level);
         }
     }

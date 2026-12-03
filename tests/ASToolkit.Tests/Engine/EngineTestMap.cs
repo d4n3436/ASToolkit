@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Text;
@@ -32,6 +33,8 @@ internal static class EngineTestMap
           CompaignGameTact();
         }
         """;
+    private static readonly ConcurrentDictionary<ConvertedPictureKey, ReadOnlyMemory<byte>> ConvertedPictures = [];
+
     private static readonly DisplayMode[] CaptureAdapterModes =
     [
         new(new Size(320, 200), VidPixelFormat.X8R8G8B8),
@@ -101,12 +104,12 @@ internal static class EngineTestMap
         return file;
     }
 
-    public static Map CreateMap(PlayerLoadout? loadout = null, IReadOnlyList<MergedMapSprite>? sprites = null, int frameTime = FramePacer.DefaultFrameTime,
+    public static Map CreateMap(PlayerLoadout? loadout = null, ReadOnlySpan<MergedMapSprite> sprites = default, int frameTime = FramePacer.DefaultFrameTime,
         MapEnvironment environment = MapEnvironment.None, DemoResource? demo = null, string? blood = null, TimeProvider? time = null, bool writeLog = false, string script = Script, Gamma ambient = default, bool placePlayer = true, Vector2 camera = default, bool recordDemo = false)
     {
         var files = CreateFiles(sprites, environment, script, ambient, placePlayer, camera);
 
-        var map = new MapSteam(new GameSession(files, ProgramPath, Playthrough.AdapterModes, CreateRegistry(loadout, blood), time ?? new SteppedClock(), writeLog) { Objects = TestGameFolder.Objects }, Playthrough.DisplaySettings, "");
+        var map = new MapSteam(new GameSession(files, ProgramPath, Playthrough.AdapterModes, CreateRegistry(loadout, blood), time ?? new SteppedClock(), writeLog) { Objects = TestGameFolder.Objects, SpeedFlags = SpeedFlags.ReuseConvertedPictures, ConvertedPictures = ConvertedPictures }, Playthrough.DisplaySettings, "");
         map.Pace([frameTime]);
         map.Input.PostMessage(WindowMessageId.ActivateApp, 1, 0);
         if (recordDemo)
@@ -131,16 +134,16 @@ internal static class EngineTestMap
         return map;
     }
 
-    public static MemoryWriteOverlay CreateFiles(IReadOnlyList<MergedMapSprite>? sprites = null, MapEnvironment environment = MapEnvironment.None, string script = Script, Gamma ambient = default,
+    public static MemoryWriteOverlay CreateFiles(ReadOnlySpan<MergedMapSprite> sprites = default, MapEnvironment environment = MapEnvironment.None, string script = Script, Gamma ambient = default,
         bool placePlayer = true, Vector2 camera = default)
     {
         var placed = new List<MergedMapSprite>();
         if (placePlayer)
         {
-            placed.Add(new MergedMapSprite(StartHandle, KnownObject.PlayerLegs, new Vector3(1000, 1000, 0), default, Army.Player, []));
+            placed.Add(new MergedMapSprite(StartHandle, KnownObject.PlayerLegs, new Vector3(1000, 1000, 0), default, Army.Player, default));
         }
 
-        placed.AddRange(sprites ?? []);
+        placed.AddRange(sprites);
         var map = new MapResourceBuilder
         {
             Sprites = placed,

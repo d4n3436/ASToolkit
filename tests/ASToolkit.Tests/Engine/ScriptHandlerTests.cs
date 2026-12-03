@@ -67,7 +67,7 @@ public class ScriptHandlerTests
         for (int tick = 0; tick < 10; tick++)
         {
             map.Play(default);
-            log.Update(map);
+            log.UpdateLog(map);
             seen.Add(map.Flagman(0)!.MaxSpeed);
         }
 
@@ -90,7 +90,7 @@ public class ScriptHandlerTests
         Step(map, 10);
         Assert.True(second.Animation < SpriteAnimation.Death);
 
-        map.Flagman(0)!.Position += new Vector3(300, 0, 0);
+        map.Flagman(0)!.ChangeCoor(map.Flagman(0)!.Position + new Vector3(300, 0, 0));
         float before = Vector2.Distance(drone.Position.AsVector2(), map.Flagman(0)!.Position.AsVector2());
         Step(map, 100);
         Assert.True(Vector2.Distance(drone.Position.AsVector2(), map.Flagman(0)!.Position.AsVector2()) < before);

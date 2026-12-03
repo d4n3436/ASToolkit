@@ -1,9 +1,8 @@
 using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
-using ASToolkit.Analysis.Levels;
+using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Style;
-using ASToolkit.Analysis.Survey;
 using Xunit;
 
 namespace ASToolkit.Tests.Generation;
@@ -25,8 +24,8 @@ public class CampaignPlannerTests
     {
         var planner = new CampaignPlanner(CreateModel());
 
-        var first = planner.Plan(new Random(7)).Levels;
-        var second = planner.Plan(new Random(7)).Levels;
+        var first = planner.PlanCampaign(new Random(7)).Levels;
+        var second = planner.PlanCampaign(new Random(7)).Levels;
 
         Assert.Equal(first.Select(Describe), second.Select(Describe));
     }
@@ -35,7 +34,7 @@ public class CampaignPlannerTests
     public void Plan_Seeds_NeverLowerHitPointsOrEndMoney()
     {
         var planner = new CampaignPlanner(CreateModel());
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             var indoor = levels.Skip(1).ToArray();
             Assert.All(indoor.Zip(indoor.Skip(1)), pair => Assert.True(pair.Second.HitPoints >= pair.First.HitPoints));
@@ -50,7 +49,7 @@ public class CampaignPlannerTests
     {
         var model = CreateModel();
         var planner = new CampaignPlanner(model);
-        foreach (var brief in Enumerable.Range(1, Seeds).SelectMany(seed => planner.Plan(new Random(seed)).Levels.Skip(1)))
+        foreach (var brief in Enumerable.Range(1, Seeds).SelectMany(seed => planner.PlanCampaign(new Random(seed)).Levels.Skip(1)))
         {
             var range = model.RoomRates[brief.WallSet];
             double rooms = brief.FloorPixels / 1_000_000.0;
@@ -72,24 +71,24 @@ public class CampaignPlannerTests
     {
         var model = CreateModel();
         var planner = new CampaignPlanner(model);
-        var buildingOrder = model.Buildings.Value
+        var buildingOrder = model.Buildings
             .Select(share => share.Building)
             .ToArray();
 
         var basementOrder = new[] { LevelStyle.LockedDoors, LevelStyle.Blackout, LevelStyle.Ungated };
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             Assert.Equal(Building.Grounds, levels[0].Building);
 
             int[] buildings = levels
                 .Skip(1)
-                .Select(brief => Array.IndexOf(buildingOrder, brief.Building))
+                .Select(brief => buildingOrder.IndexOf(brief.Building))
                 .ToArray();
 
             Assert.Equal(buildings.Order(), buildings);
             Assert.Contains(Building.UndergroundLab, levels.Select(brief => brief.Building));
             Assert.Contains(Building.Warehouse, levels.Select(brief => brief.Building));
-            Assert.All(levels, brief => Assert.Equal(brief.Building.FloorSet, brief.WallSet));
+            Assert.All(levels, brief => Assert.Equal(GetExpectedWallSet(brief.Building), brief.WallSet));
 
             Assert.Equal([LevelStyle.LockedDoors, LevelStyle.LockedDoors, LevelStyle.Blackout], levels.Skip(1).Take(3).Select(brief => brief.GateStyle));
             Assert.All(levels.Skip(1).Take(3), brief => Assert.Equal(Building.UndergroundLab, brief.Building));
@@ -98,7 +97,7 @@ public class CampaignPlannerTests
             int[] basementGates = levels
                 .Skip(4)
                 .Where(brief => brief.WallSet == WallSet.Basement)
-                .Select(brief => Array.IndexOf(basementOrder, brief.GateStyle))
+                .Select(brief => basementOrder.IndexOf(brief.GateStyle))
                 .ToArray();
 
             Assert.Equal(basementGates.Order(), basementGates);
@@ -110,7 +109,7 @@ public class CampaignPlannerTests
     {
         var model = CreateModel();
         var planner = new CampaignPlanner(model);
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             var brought = levels
                 .SelectMany(brief => brief.NewWeapons)
@@ -118,11 +117,13 @@ public class CampaignPlannerTests
 
             Assert.Equal(Weapons.Take(brought.Length), brought);
             int earned = 0;
+            int owned = 0;
             foreach (var brief in levels)
             {
-                Assert.All(brief.NewWeapons, weapon => Assert.True(earned >= model.Affordability.Value * model.WeaponPrices[weapon]));
-                Assert.All(brief.Weapons, weapon => Assert.Contains(weapon, brief.Arsenal));
-                Assert.All(brief.Pickups.Keys.Where(id => id.IsAmmo), ammo => Assert.Contains(ammo, Weapons.Take(brief.Arsenal.Count + 1).Select(weapon => weapon.WeaponAmmo!.Value)));
+                owned += brief.NewWeapons.Count;
+                Assert.All(brief.NewWeapons, weapon => Assert.True(earned >= model.Affordability * model.WeaponPrices[weapon]));
+                Assert.All(brief.Weapons, weapon => Assert.Contains(weapon, Weapons.Take(owned)));
+                Assert.All(brief.Pickups.Keys.Where(id => id.IsAmmo), ammo => Assert.Contains(ammo, Weapons.Take(owned + 1).Select(weapon => weapon.WeaponAmmo!.Value)));
                 int cash = brief.Level == 1 ? model.FirstLevels.Single(level => level.Kind == brief.OutdoorKind).Money : brief.Pickups.GetValueOrDefault(KnownObject.Money) * model.CashValue;
                 earned += brief.EndMoney + cash;
             }
@@ -133,7 +134,7 @@ public class CampaignPlannerTests
     public void Plan_Seeds_BuildLevelOneOutdoorsOnly()
     {
         var planner = new CampaignPlanner(CreateModel());
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             Assert.Equal(OutdoorKind.Campaign, levels[0].OutdoorKind);
             Assert.All(levels.Skip(1), brief => Assert.Null(brief.OutdoorKind));
@@ -146,7 +147,7 @@ public class CampaignPlannerTests
         var model = CreateModel();
         var first = model.Monsters.Concat(model.Bosses).ToDictionary(kind => kind.Id, kind => kind.FirstLevel);
         var planner = new CampaignPlanner(model);
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             Assert.All(levels.Skip(1), brief =>
             {
@@ -162,7 +163,7 @@ public class CampaignPlannerTests
     public void Plan_Seeds_StandMountedCannonsOnWarehouseLevelsSevenAndEightOnly()
     {
         var planner = new CampaignPlanner(CreateModel());
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             Assert.All(levels, brief => Assert.Equal(brief is { Building: Building.Warehouse, Level: 7 or 8 } ? 1 : 0, brief.MountedCannons));
         }
@@ -172,7 +173,7 @@ public class CampaignPlannerTests
     public void Plan_Seeds_BuildLabsOnLevelsTwoToFiveWarehousesAfterAndNeverRepeatASecondWing()
     {
         var planner = new CampaignPlanner(CreateModel());
-        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.Plan(new Random(seed)).Levels))
+        foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
         {
             Assert.All(levels.Where(brief => brief.Level >= 2), brief => Assert.Equal(brief.Level < 6 ? Building.UndergroundLab : Building.Warehouse, brief.Building));
             var wings = levels
@@ -189,7 +190,7 @@ public class CampaignPlannerTests
         $"{brief.Level} {brief.Building} {brief.WallSet} {brief.GateStyle} {brief.HitPoints} {brief.SpawnedShare} {brief.FloorPixels} {brief.SecretClosets} {string.Join(",", brief.Weapons)} "
         + $"{string.Join(",", brief.Pickups.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}"))} {brief.EndMoney} {brief.OutdoorKind}";
 
-    private static FittedValue<LinearFit> Line(float intercept, float slope, float spread) => new(new LinearFit(intercept, slope, spread), 9, IsBackedOff: false);
+    private static LinearFit Line(float intercept, float slope, float spread) => new(intercept, slope, spread);
 
     private static CampaignModel CreateModel() => new()
     {
@@ -197,36 +198,35 @@ public class CampaignPlannerTests
         CashValue = 50,
         HitPoints = Line(-9.91f, 0.8f, 0.39f),
         HitPointDensities = new ValueRange<float>(-8.48f, -2.22f),
-        LastHitPointDensity = new FittedValue<float>(-2.78f, 1, IsBackedOff: false),
+        LastHitPointDensity = -2.78f,
         SpawnedShare = Line(-3.4f, 0.76f, 1.4f),
-        FloorPixels = new FittedValue<WallSetLine>(new WallSetLine(13.9f, 0.35f, -1.1f, 0.23f), 9, IsBackedOff: false),
-        Rooms = new FittedValue<WallSetLine>(new WallSetLine(2.0f, -0.1f, -0.5f, 0.2f), 9, IsBackedOff: false),
+        FloorPixels = new WallSetLine(13.9f, 0.35f, -1.1f, 0.23f),
+        Rooms = new WallSetLine(2.0f, -0.1f, -0.5f, 0.2f),
         RoomRates = new Dictionary<WallSet, ValueRange<float>> { [WallSet.Basement] = new(1.2f, 2.2f), [WallSet.Concrete] = new(0.3f, 1.6f) },
         MaxRooms = new Dictionary<WallSet, int> { [WallSet.Basement] = 38, [WallSet.Concrete] = 29 },
         EndMoney = Line(4.2f, 0.75f, 0.45f),
-        Buildings = new FittedValue<IReadOnlyList<BuildingShare>>(
-        [
+        Buildings = [
             new BuildingShare(Building.UndergroundLab, 0.5f, 0.19f, 4, IsRequired: true),
             new BuildingShare(Building.Warehouse, 0.5f, 0.69f, 4, IsRequired: true)
-        ], 8, IsBackedOff: false),
-        Gates = new Dictionary<WallSet, FittedValue<IReadOnlyList<GateShare>>>
+        ],
+        Gates = new Dictionary<WallSet, IReadOnlyList<GateShare>>
         {
-            [WallSet.Basement] = new([new GateShare(LevelStyle.LockedDoors, 0.5f), new GateShare(LevelStyle.Blackout, 0.25f), new GateShare(LevelStyle.Ungated, 0.25f)], 4, IsBackedOff: false),
-            [WallSet.Concrete] = new([new GateShare(LevelStyle.Fenced, 1)], 5, IsBackedOff: false)
+            [WallSet.Basement] = [new GateShare(LevelStyle.LockedDoors, 0.5f), new GateShare(LevelStyle.Blackout, 0.25f), new GateShare(LevelStyle.Ungated, 0.25f)],
+            [WallSet.Concrete] = [new GateShare(LevelStyle.Fenced, 1)]
         },
         Weapons = Weapons,
         WeaponPrices = Weapons.Zip(Prices).ToDictionary(pair => pair.First, pair => pair.Second),
         WeaponLevels = Line(0.64f, 1.02f, 1.38f),
-        Affordability = new FittedValue<float>(0.5f, 8, IsBackedOff: false),
+        Affordability = 0.5f,
         RepeatedWeapons = Line(0.3f, 0.1f, 1),
-        PickupRates = new Dictionary<ItemCategory, FittedValue<LinearFit>>
+        PickupRates = new Dictionary<ItemCategory, LinearFit>
         {
             [ItemCategory.Health] = Line(5.5f, -0.36f, 1.3f),
             [ItemCategory.Armor] = Line(0.5f, 0.03f, 0.2f),
             [ItemCategory.Ammo] = Line(8, -0.41f, 3),
             [ItemCategory.Money] = Line(12.5f, -1.4f, 1.6f)
         },
-        PickupShares = new Dictionary<KnownObject, FittedValue<LinearFit>>
+        PickupShares = new Dictionary<KnownObject, LinearFit>
         {
             [KnownObject.Health] = Line(1.1f, -0.12f, 0.1f),
             [KnownObject.BigHealth] = Line(0, 0.08f, 0.1f),
@@ -240,10 +240,17 @@ public class CampaignPlannerTests
         ],
         MonsterHitPoints = Line(0.33f, 0.54f, 1.05f),
         Bosses = [new MonsterKind(KnownObject.Boss1, 3, 1000), new MonsterKind(KnownObject.Boss4, 5, 3000)],
-        AmmoAges = new FittedValue<IReadOnlyList<float>>([0.1f, 0.3f, 0.1f, 0.15f, 0.2f, 0.05f, 0.1f], 258, IsBackedOff: false),
-        SecretClosets = new FittedValue<LinearFit>(new LinearFit(1.4f, 0, 0.4f), 4, IsBackedOff: true),
-        DynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => new FittedValue<LinearFit>(new LinearFit(0.5f, 0.1f, 0.3f), 4, IsBackedOff: true)),
+        AmmoAges = [0.1f, 0.3f, 0.1f, 0.15f, 0.2f, 0.05f, 0.1f],
+        SecretClosets = new LinearFit(1.4f, 0, 0.4f),
+        DynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => new LinearFit(0.5f, 0.1f, 0.3f)),
         MaxDynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => 6),
         FirstLevels = [new FirstLevel(OutdoorKind.Campaign, 0, 300)]
+    };
+
+    private static WallSet GetExpectedWallSet(Building building) => building switch
+    {
+        Building.Grounds => WallSet.Outdoor,
+        Building.Warehouse or Building.Prison => WallSet.Concrete,
+        _ => WallSet.Basement
     };
 }

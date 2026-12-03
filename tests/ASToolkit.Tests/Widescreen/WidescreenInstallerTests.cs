@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
-using ASToolkit.Generation.Widescreen;
+using System.Runtime.InteropServices;
+using ASToolkit.Patching;
 using Xunit;
 
 namespace ASToolkit.Tests.Widescreen;
@@ -24,15 +24,15 @@ public sealed class WidescreenInstallerTests : IDisposable
         byte[] exe = CreateExecutable();
         WriteGame(exe, Common);
 
-        WidescreenInstaller.Install(_folder);
+        WidescreenInstaller.InstallMod(_folder);
 
         byte[] patched = File.ReadAllBytes(Path.Combine(_folder, "AlienShooter.exe"));
-        Assert.Equal(1280, BinaryPrimitives.ReadInt32LittleEndian(patched.AsSpan(WidthsOffset + 12)));
-        Assert.Equal(720, BinaryPrimitives.ReadInt32LittleEndian(patched.AsSpan(HeightsOffset + 12)));
-        Assert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(patched.AsSpan(WidthsOffset + 48)));
-        Assert.Equal(32, BinaryPrimitives.ReadInt32LittleEndian(patched.AsSpan(DepthsOffset)));
-        Assert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(patched.AsSpan(DepthsOffset + 4)));
-        Assert.Equal(0xf0000000, BinaryPrimitives.ReadUInt32LittleEndian(patched.AsSpan(0x9de7)));
+        Assert.Equal(1280, MemoryMarshal.AsRef<int>(patched.AsSpan(WidthsOffset + 12)));
+        Assert.Equal(720, MemoryMarshal.AsRef<int>(patched.AsSpan(HeightsOffset + 12)));
+        Assert.Equal(0, MemoryMarshal.AsRef<int>(patched.AsSpan(WidthsOffset + 48)));
+        Assert.Equal(32, MemoryMarshal.AsRef<int>(patched.AsSpan(DepthsOffset)));
+        Assert.Equal(0, MemoryMarshal.AsRef<int>(patched.AsSpan(DepthsOffset + 4)));
+        Assert.Equal(0xf0000000, MemoryMarshal.AsRef<uint>(patched.AsSpan(0x9de7)));
         byte[] common = File.ReadAllBytes(Path.Combine(_folder, "Maps", "COMMON.LGC"));
         Assert.True(common.AsSpan().IndexOf("FADE_GAME_TIME        300"u8) >= 0);
         Assert.True(common.AsSpan().IndexOf("AddCoorY(int unit,int dy)"u8) >= 0);
@@ -42,7 +42,7 @@ public sealed class WidescreenInstallerTests : IDisposable
         Assert.True(statebar.AsSpan().IndexOf("        menu = MenuFind(741,999999);//hp,armor"u8) >= 0);
         Assert.Equal(1, statebar.AsSpan().Count("CreateSprite(741,60,ScreenY()+464, 500);"u8));
 
-        WidescreenInstaller.Install(_folder);
+        WidescreenInstaller.InstallMod(_folder);
         Assert.True(common.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(_folder, "Maps", "COMMON.LGC"))));
 
         WidescreenInstaller.Remove(_folder);
@@ -55,12 +55,15 @@ public sealed class WidescreenInstallerTests : IDisposable
     [Fact]
     public void InstallAndRemove_ScriptsWithHighBytes_KeepEveryByteTheEditsDoNotTouch()
     {
-        byte[] high = Enumerable.Range(0x80, 0x80).Select(value => (byte)value).ToArray();
+        byte[] high = Enumerable.Range(0x80, 0x80)
+            .Select(value => (byte)value)
+            .ToArray();
+
         byte[] common = Concat(high, "//"u8.ToArray(), high, "\r\n"u8.ToArray(), Common.ToArray(), high);
         byte[] exe = CreateExecutable();
         WriteGame(exe, common);
 
-        WidescreenInstaller.Install(_folder);
+        WidescreenInstaller.InstallMod(_folder);
 
         byte[] patched = File.ReadAllBytes(Path.Combine(_folder, "Maps", "COMMON.LGC"));
         Assert.True(patched.AsSpan().StartsWith(common.AsSpan(0, high.Length * 2 + 4)));
@@ -76,10 +79,10 @@ public sealed class WidescreenInstallerTests : IDisposable
     public void Install_ExecutableThatIsNotStock_Throws()
     {
         byte[] exe = CreateExecutable();
-        BinaryPrimitives.WriteInt32LittleEndian(exe.AsSpan(WidthsOffset), 1280);
+        MemoryMarshal.AsRef<int>(exe.AsSpan(WidthsOffset)) = 1280;
         WriteGame(exe, Common);
 
-        Assert.Throws<InvalidDataException>(() => WidescreenInstaller.Install(_folder));
+        Assert.Throws<InvalidDataException>(() => WidescreenInstaller.InstallMod(_folder));
     }
 
     private static byte[] CreateExecutable()
@@ -88,11 +91,11 @@ public sealed class WidescreenInstallerTests : IDisposable
         int[] widths = [640, 800, 1024];
         for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
         {
-            BinaryPrimitives.WriteInt32LittleEndian(exe.AsSpan(WidthsOffset + 4 * widthIndex), widths[widthIndex]);
+            MemoryMarshal.AsRef<int>(exe.AsSpan(WidthsOffset + 4 * widthIndex)) = widths[widthIndex];
         }
 
-        BinaryPrimitives.WriteUInt32LittleEndian(exe.AsSpan(0x9de7), 0xef360000);
-        BinaryPrimitives.WriteUInt32LittleEndian(exe.AsSpan(0x9ded), 0x90ca0000);
+        MemoryMarshal.AsRef<uint>(exe.AsSpan(0x9de7)) = 0xef360000;
+        MemoryMarshal.AsRef<uint>(exe.AsSpan(0x9ded)) = 0x90ca0000;
         return exe;
     }
 

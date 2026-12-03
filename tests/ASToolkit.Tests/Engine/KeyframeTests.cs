@@ -52,27 +52,27 @@ public class KeyframeTests
     private static AlienShooterWeaponRecord CreateWeapon(in AlienShooterWeaponRecord source)
     {
         byte[] bytes = new byte[Marshal.SizeOf<AlienShooterWeaponRecord>()];
-        MemoryMarshal.Write(bytes, source);
-        MemoryMarshal.Write(bytes.AsSpan(64), Period);
+        MemoryMarshal.AsRef<AlienShooterWeaponRecord>(bytes) = source;
+        MemoryMarshal.AsRef<int>(bytes.AsSpan(64)) = Period;
         for (int key = 0; key < WeaponRecord.KeyframeCount; key++)
         {
-            MemoryMarshal.Write(bytes.AsSpan(68 + key * 4), key / (float)(WeaponRecord.KeyframeCount - 1));
-            MemoryMarshal.Write(bytes.AsSpan(100 + key * 4), key * RedStep);
+            MemoryMarshal.AsRef<float>(bytes.AsSpan(68 + key * 4)) = key / (float)(WeaponRecord.KeyframeCount - 1);
+            MemoryMarshal.AsRef<int>(bytes.AsSpan(100 + key * 4)) = key * RedStep;
         }
 
-        return MemoryMarshal.Read<AlienShooterWeaponRecord>(bytes);
+        return MemoryMarshal.AsRef<AlienShooterWeaponRecord>(bytes);
     }
 
     private static WeaponRecord CreateRecord()
     {
         byte[] bytes = new byte[Marshal.SizeOf<WeaponRecord>()];
-        MemoryMarshal.Write(bytes.AsSpan(92), Period);
+        MemoryMarshal.AsRef<int>(bytes.AsSpan(92)) = Period;
         for (int key = 0; key < WeaponRecord.KeyframeCount; key++)
         {
-            MemoryMarshal.Write(bytes.AsSpan(96 + key * 4), key / (float)(WeaponRecord.KeyframeCount - 1));
-            MemoryMarshal.Write(bytes.AsSpan(128 + key * 4), key * RedStep);
+            MemoryMarshal.AsRef<float>(bytes.AsSpan(96 + key * 4)) = key / (float)(WeaponRecord.KeyframeCount - 1);
+            MemoryMarshal.AsRef<int>(bytes.AsSpan(128 + key * 4)) = key * RedStep;
         }
 
-        return MemoryMarshal.Read<WeaponRecord>(bytes);
+        return MemoryMarshal.AsRef<WeaponRecord>(bytes);
     }
 }

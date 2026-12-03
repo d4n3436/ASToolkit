@@ -60,9 +60,7 @@ public class HighSpaceTests
     {
         var script = new Script(ScriptVersion.AlienShooter2, CreateSource(HighSpace));
 
-        script.Load(ScriptPath);
-
-        Assert.NotNull(script.CompileError);
+        Assert.Throws<InvalidDataException>(() => script.Load(ScriptPath));
     }
 
     [Theory]
@@ -76,7 +74,11 @@ public class HighSpaceTests
         source.Set(ScriptPath, "#include \"maps\\export.lgc\"\nmain() { MenuLoad(\"maps\\\\gamemenu.men\"); }"u8.ToArray());
         Assert.True(map.Script.Load(ScriptPath));
         map.Script.CallFunction(-1, 0, 0, 0);
-        var text = Enumerable.Range(0, 17).SelectMany(map.GetLayer).OfType<SText>().First();
+        var text = Enumerable.Range(0, 17)
+            .SelectMany(map.GetLayer)
+            .OfType<SText>()
+            .First();
+
         text.Shown = new byte[] { (byte)'a', character, (byte)'b', (byte)'c' };
         text.VisibleCount = 0;
         text.Timer = 0;

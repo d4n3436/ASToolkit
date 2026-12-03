@@ -20,7 +20,7 @@ public class DrawingTests
 
         Step(drawn, Frames / 2);
         var view = new Rectangle(Point.Round(new PointF(drawn.Shift.X, drawn.Shift.Y)), Size.Round(drawn.Session.Graphics.ScreenSize));
-        using (MapImage.Render(drawn, view, 1f))
+        using (MapImage.RenderMap(drawn, view, 1f))
         {
         }
 

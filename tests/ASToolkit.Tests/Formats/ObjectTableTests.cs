@@ -118,7 +118,7 @@ public class ObjectTableTests
             const int blackWhiteOffset = 692;
             const int blackWhiteValue = 100;
             WriteInt32(body, blackWhiteOffset, blackWhiteValue);
-            Assert.Equal(blackWhiteValue, MemoryMarshal.Read<ZombieShooter2GameObject>(body).BlackWhiteValue);
+            Assert.Equal(blackWhiteValue, MemoryMarshal.AsRef<ZombieShooter2GameObject>(body).BlackWhiteValue);
         }
 
         string path = Path.GetTempFileName();

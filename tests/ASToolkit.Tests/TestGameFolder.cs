@@ -1,5 +1,5 @@
-using ASToolkit.Formats;
 using ASToolkit.Analysis.Scripting;
+using ASToolkit.Formats;
 using Xunit;
 
 namespace ASToolkit.Tests;
@@ -10,7 +10,7 @@ internal static class TestGameFolder
 
     private static readonly Lazy<ObjectTable> LoadedObjects = new(() => ObjectTable.Load(Path.Combine(RequireFolder(), "objects.res")));
     private static readonly Lazy<GameTable> LoadedTable = new(() => GameTable.LoadCommon(RequireFolder()));
-    private static readonly Lazy<OriginalLevels> LoadedOriginals = new(() => OriginalLevels.Load(RequireFolder(), LoadedObjects.Value));
+    private static readonly Lazy<OriginalLevels> LoadedOriginals = new(() => OriginalLevels.Load(RequireFolder()));
 
     public static ObjectTable Objects
     {

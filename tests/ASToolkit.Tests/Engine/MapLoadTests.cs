@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -110,8 +109,8 @@ public class MapLoadTests
         Assert.True(files.TryRead(EngineTestMap.MapPath, out var plain));
         Assert.True(files.TryRead("maps\\engine_test.lgc", out var script));
         var objects = new ResContainer(File.ReadAllBytes(TestGameFolder.Objects.Path));
-        byte[] record = objects.Chunks.First().Records.First(entry => BinaryPrimitives.ReadInt32LittleEndian(entry.Span) == (int)KnownObject.Crate).ToArray();
-        BinaryPrimitives.WriteInt32LittleEndian(record, (int)ExtraId);
+        byte[] record = objects.Chunks.First().Records.First(entry => MemoryMarshal.AsRef<int>(entry.Span) == (int)KnownObject.Crate).ToArray();
+        MemoryMarshal.AsRef<int>(record) = (int)ExtraId;
         var map = ResContainerBuilder.Parse(plain);
         map.Chunks.Add(new ResChunkBuilder { Tag = "OBJ ", Records = [record] });
         files.Set(ExtraMapPath, map.Build());

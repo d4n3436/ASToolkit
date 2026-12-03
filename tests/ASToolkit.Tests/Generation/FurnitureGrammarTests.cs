@@ -1,7 +1,6 @@
 using ASToolkit.Formats;
-using ASToolkit.Generation.Dressing;
-using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Rooms;
+using ASToolkit.Generation.Furnishing;
+using ASToolkit.Generation.Model;
 using Xunit;
 
 namespace ASToolkit.Tests.Generation;

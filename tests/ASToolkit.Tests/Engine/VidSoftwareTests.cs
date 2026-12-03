@@ -58,24 +58,6 @@ public sealed class VidSoftwareTests
         Assert.Equal(new int[file.FrameCount], vid.FrameOffsets);
     }
 
-    private static Map CreateMap(IGameFileSystem fileSystem, TimeProvider? time = null, bool writeLog = false) =>
-        new MapSteam(new GameSession(fileSystem, EngineTestMap.ProgramPath, Playthrough.AdapterModes, time: time, writeLog: writeLog) { Objects = TestGameFolder.Objects }, Playthrough.DisplaySettings, "");
-
-    private static string[] ReadLog(MemoryWriteOverlay fileSystem)
-    {
-        Assert.True(fileSystem.TryRead(LogPath, out var log));
-
-        return GameTextEncoding.Cyrillic.GetString(log.Span).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-    }
-
-    private static VidSoftware LoadSoftware(VidResource file, byte[] data, Map map)
-    {
-        var vid = new VidSoftware(map, KnownObject.None, [default], file, HighColorFormat.Rgb565);
-        vid.Load(file, data);
-
-        return vid;
-    }
-
     [Fact]
     public void Load_RangeCodedFramesPastTheDataChunk_Throw()
     {
@@ -95,6 +77,24 @@ public sealed class VidSoftwareTests
         }
 
         Assert.Fail("Could not find a software sprite file with a palette.");
+    }
+
+    private static Map CreateMap(IGameFileSystem fileSystem, TimeProvider? time = null, bool writeLog = false) =>
+        new MapSteam(new GameSession(fileSystem, EngineTestMap.ProgramPath, Playthrough.AdapterModes, time: time, writeLog: writeLog) { Objects = TestGameFolder.Objects }, Playthrough.DisplaySettings, "");
+
+    private static string[] ReadLog(MemoryWriteOverlay fileSystem)
+    {
+        Assert.True(fileSystem.TryRead(LogPath, out var log));
+
+        return GameTextEncoding.Cyrillic.GetString(log.Span).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static VidSoftware LoadSoftware(VidResource file, byte[] data, Map map)
+    {
+        var vid = new VidSoftware(map, KnownObject.None, [default], file, HighColorFormat.Rgb565);
+        vid.Load(file, data);
+
+        return vid;
     }
 
     private static byte[] RangeCode(byte[] data, bool pad)

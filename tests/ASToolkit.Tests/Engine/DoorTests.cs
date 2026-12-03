@@ -12,7 +12,7 @@ public class DoorTests
     [InlineData(KnownObject.DoubleDoor, 2, 36)]
     public void Step_PlayerNearADoor_SinksItByItsScriptStepEachTick(KnownObject id, int step, int ticks)
     {
-        var door = new MergedMapSprite(1, id, new Vector3(1000, 1000, 0), 0, 0, []);
+        var door = new MergedMapSprite(1, id, new Vector3(1000, 1000, 0), 0, 0, default);
         var map = EngineTestMap.CreateMap(sprites: [door]);
         var body = map.FindFirstSprite(id);
 
@@ -43,7 +43,7 @@ public class DoorTests
     [Fact]
     public void Step_OccupiedDoor_StaysOpenUntilTheDoorsLock()
     {
-        var door = new MergedMapSprite(1, KnownObject.SmallDoor, new Vector3(1000, 1000, 0), 0, 0, []);
+        var door = new MergedMapSprite(1, KnownObject.SmallDoor, new Vector3(1000, 1000, 0), 0, 0, default);
         var map = EngineTestMap.CreateMap(sprites: [door]);
         var body = map.FindFirstSprite(KnownObject.SmallDoor);
         map.CreateSprite(map.FindVid(KnownObject.Monster1), door.Position, default);
@@ -53,7 +53,7 @@ public class DoorTests
         }
 
         Assert.Equal(-64f, body.Position.Z, 0f);
-        map.Flagman(0)!.Position = new Vector3(3000, 1000, 0);
+        map.Flagman(0)!.ChangeCoor(new Vector3(3000, 1000, 0));
         int left = map.CurrentTime;
         while (map.CurrentTime <= left + 3000)
         {

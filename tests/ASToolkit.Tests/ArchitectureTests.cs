@@ -1,12 +1,11 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
-using ASToolkit.Analysis.Routes;
+using ASToolkit.Analysis.Navigation;
 using ASToolkit.Bot;
 using ASToolkit.Core;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
-using ASToolkit.Generation;
+using ASToolkit.Generation.Pipeline;
 using Xunit;
 
 namespace ASToolkit.Tests;
@@ -22,7 +21,7 @@ public sealed class ArchitectureTests
         .ToDictionary(code => code.Value);
 
     private static readonly Lazy<Dictionary<string, HashSet<string>>> Edges = new(() => GetNamespaceEdges([typeof(ValueRange<int>).Assembly, typeof(ObjectTable).Assembly, typeof(Map).Assembly,
-        typeof(RouteAnalysis).Assembly, typeof(LevelGenerator).Assembly, typeof(Playthrough).Assembly]));
+        typeof(RouteAnalysis).Assembly, typeof(LevelPipeline).Assembly, typeof(Playthrough).Assembly]));
 
     [Fact]
     public void NamespacesFormNoCycle()
@@ -39,15 +38,32 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void GenerationRootHoldsOnlyTheGenerator()
+    public void GenerationHasNoTypeInTheDeletedNamespaces()
     {
-        string[] names = typeof(LevelGenerator).Assembly.GetTypes()
-            .Where(type => type is { Namespace: $"{Root}.Generation", IsNested: false } && !type.IsDefined(typeof(CompilerGeneratedAttribute)))
-            .Select(type => type.Name)
+        string[] deleted = ["Architecture", "Buildings", "Content", "Dressing", "Geometry", "Layout", "Mission", "Outdoor", "Indoor"];
+        string[] found = typeof(LevelPipeline).Assembly
+            .GetTypes()
+            .Where(type => type.Namespace is not null && (type.Namespace == $"{Root}.Generation" || deleted.Any(name => type.Namespace.StartsWith($"{Root}.Generation.{name}", StringComparison.Ordinal))))
+            .Select(type => type.FullName!)
+            .Where(name => !name.Contains('<'))
             .Order()
             .ToArray();
 
-        Assert.Equal(["GeneratedLevel", "LevelGenerator"], names);
+        Assert.Empty(found);
+    }
+
+    [Fact]
+    public void GenerationReferencesNoAnalysisAssembly()
+    {
+        string[] references = typeof(LevelPipeline).Assembly
+            .GetReferencedAssemblies()
+            .Select(name => name.Name!)
+            .Where(name => name.StartsWith($"{Root}.", StringComparison.Ordinal))
+            .Order()
+            .ToArray();
+
+        Assert.DoesNotContain($"{Root}.Analysis", references);
+        Assert.DoesNotContain($"{Root}.Bot", references);
     }
 
     private static HashSet<string> GetReach(Dictionary<string, HashSet<string>> edges, string from)

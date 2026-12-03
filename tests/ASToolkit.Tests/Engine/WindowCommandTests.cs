@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using ASToolkit.Bot;
 using ASToolkit.Engine;
 using ASToolkit.Engine.IO;
@@ -26,8 +26,8 @@ public class WindowCommandTests
         byte[] data = written.ToArray();
         var size = Size.Truncate(map.Session.Graphics.ScreenSize);
         Assert.Equal(2, data[2]);
-        Assert.Equal(size.Width, BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)));
-        Assert.Equal(size.Height, BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14)));
+        Assert.Equal(size.Width, MemoryMarshal.AsRef<ushort>(data.AsSpan(12)));
+        Assert.Equal(size.Height, MemoryMarshal.AsRef<ushort>(data.AsSpan(14)));
         Assert.Equal(24, data[16]);
         Assert.Equal(18 + size.Width * size.Height * 3, data.Length);
         Assert.NotEqual(VirtualKey.None, map.Input.VirtualKey);

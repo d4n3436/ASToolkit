@@ -20,7 +20,7 @@ public class OrderStackTests
         Step(map, 60);
 
         Assert.Equal([KnownObject.YellowMonster1], map.Monsters.Select(sprite => sprite.Vid.Id));
-        map.Flagman(0)!.Position = new Vector3(2000, 1000, 0);
+        map.Flagman(0)!.ChangeCoor(new Vector3(2000, 1000, 0));
         Step(map, 60);
 
         Assert.Equal([KnownObject.YellowMonster1, KnownObject.Monster1], map.Monsters.Select(sprite => sprite.Vid.Id));
@@ -66,7 +66,7 @@ public class OrderStackTests
 
     private static (Map Map, Sprite Spawner) CreateSpawner(params StackAction[] stack)
     {
-        var placement = new MergedMapSprite(1, KnownObject.Spawner, new Vector3(1000, 1600, 0), 0, Army.Monsters, []);
+        var placement = new MergedMapSprite(1, KnownObject.Spawner, new Vector3(1000, 1600, 0), 0, Army.Monsters, default);
         var map = EngineTestMap.CreateMap(sprites: [placement]);
         var spawner = map.FindFirstSprite(KnownObject.Spawner);
         spawner.ActionStack.Release();

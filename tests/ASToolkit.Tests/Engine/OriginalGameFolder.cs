@@ -1,5 +1,5 @@
 using ASToolkit.Engine.IO;
-using ASToolkit.Generation.Patching;
+using ASToolkit.Patching;
 
 namespace ASToolkit.Tests.Engine;
 

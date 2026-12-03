@@ -11,7 +11,6 @@ public class ResContainerBuilderIntegrationTests
     {
         string game = TestGameFolder.RequireFolder();
 
-        // Skip files the installer patched, because the backup is the game's file
         var files = Directory.EnumerateFiles(game, "*.map", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(game, "*.men*", SearchOption.AllDirectories).Where(f => !File.Exists(f + ".orig")))
             .Append(Path.Combine(game, "objects.res"))
@@ -31,7 +30,10 @@ public class ResContainerBuilderIntegrationTests
         string game = TestGameFolder.RequireFolder();
         var builder = ResContainerBuilder.Parse(File.ReadAllBytes(Path.Combine(game, "objects.res")));
         var chunk = builder.GetChunk("OBJ ");
-        chunk.Records = chunk.Records.Take(3).Append([1, 2, 3]).ToList();
+        chunk.Records = chunk.Records
+            .Take(3)
+            .Append([1, 2, 3])
+            .ToList();
 
         byte[] bytes = builder.Build();
         var written = new ResContainer(bytes);

@@ -13,7 +13,7 @@ internal static class MapSteppingExtensions
     {
         public void Play(in PlayerCommand command)
         {
-            Drivers.GetValue(map, created => new InputDriver(created, created.Session.Controls)).Press(command);
+            Drivers.GetValue(map, created => new InputDriver(created, created.Session.Controls)).PressCommand(command);
             map.Step();
         }
 
@@ -21,7 +21,7 @@ internal static class MapSteppingExtensions
 
         public FramePacer GetPacer() => Pacers.GetValue(map, _ => new FramePacer(FramePacer.DisplayFrameTimes));
 
-        public bool Step() => map.GetPacer().Step(map);
+        public bool Step() => map.GetPacer().StepMap(map);
 
         public bool StartPacedTact() => map.GetPacer().StartTact(map);
     }

@@ -9,23 +9,6 @@ public class SoundMixerTests
 {
     private const int Rate = 1000;
 
-    private static SoundMixer CreateMixer(params float[] samples) => new(Rate, new FixedSamples(new MixedSample(samples, 1)));
-
-    private static float[] Mix(SoundMixer mixer, int frames)
-    {
-        float[] output = new float[frames * SoundMixer.Channels];
-        mixer.Mix(output);
-
-        return output;
-    }
-
-    private static void Sync(SoundMixer mixer, SoundBufferState state, uint realTime, bool isQuiet = false)
-    {
-        mixer.BeginSync();
-        mixer.Apply(0, state, realTime, isQuiet);
-        mixer.EndSync();
-    }
-
     [Theory]
     [InlineData(0, 1f)]
     [InlineData(-2000, 0.1f)]
@@ -111,6 +94,23 @@ public class SoundMixerTests
         mixer.EndSync();
 
         Assert.Equal([0f, 0f], Mix(mixer, 1));
+    }
+
+    private static SoundMixer CreateMixer(params float[] samples) => new(Rate, new FixedSamples(new MixedSample(samples, 1)));
+
+    private static float[] Mix(SoundMixer mixer, int frames)
+    {
+        float[] output = new float[frames * SoundMixer.Channels];
+        mixer.Mix(output);
+
+        return output;
+    }
+
+    private static void Sync(SoundMixer mixer, SoundBufferState state, uint realTime, bool isQuiet = false)
+    {
+        mixer.BeginSync();
+        mixer.Apply(0, state, realTime, isQuiet);
+        mixer.EndSync();
     }
 
     private sealed class FixedSamples : ISampleSource

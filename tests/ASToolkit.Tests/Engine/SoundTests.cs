@@ -15,47 +15,6 @@ public class SoundTests
 
     private readonly GameSession _session = new(new GameFolder(TestGameFolder.RequireFolder()), EngineTestMap.ProgramPath, Playthrough.AdapterModes, writeLog: false);
 
-    private Sound CreateSound() => Sound.Create(_session, "objects.res"u8);
-
-    private void Tact(Sound sound, int time, uint realTime)
-    {
-        _session.CurrentTime = time;
-        _session.RealCurrentTime = realTime;
-        sound.Tact();
-    }
-
-    private void FadeAndPlayFile(Sound sound, ReadOnlySpan<byte> name, int loop, uint realTime)
-    {
-        _session.RealCurrentTime = realTime;
-        sound.FadeAndPlayFile(name, loop);
-    }
-
-    private bool IsPlayMusic(Sound sound, uint realTime)
-    {
-        _session.RealCurrentTime = realTime;
-
-        return sound.IsPlayMusic();
-    }
-
-    private void StopSfx(Sound sound, int id, uint realTime)
-    {
-        _session.RealCurrentTime = realTime;
-        sound.StopSfx(id);
-    }
-
-    private static int CountDraws(GameRandom random, int startState)
-    {
-        var reference = new GameRandom(startState);
-        int draws = 0;
-        while (reference.State != random.State && draws < MaxDraws)
-        {
-            reference.Next();
-            draws++;
-        }
-
-        return draws;
-    }
-
     [Fact]
     public void Tact_DeviceEndsAVoice_StopsAskingAboutIt()
     {
@@ -213,6 +172,19 @@ public class SoundTests
         Assert.Equal(new MusicState(@"music\mus00.ogg", 100, 0), state);
     }
 
+    private static int CountDraws(GameRandom random, int startState)
+    {
+        var reference = new GameRandom(startState);
+        int draws = 0;
+        while (reference.State != random.State && draws < MaxDraws)
+        {
+            reference.Next();
+            draws++;
+        }
+
+        return draws;
+    }
+
     private static List<SoundBufferState> GetPlayingBuffers(Sound sound)
     {
         var states = new List<SoundBufferState>();
@@ -225,6 +197,34 @@ public class SoundTests
         }
 
         return states;
+    }
+
+    private Sound CreateSound() => Sound.Create(_session, "objects.res"u8);
+
+    private void Tact(Sound sound, int time, uint realTime)
+    {
+        _session.CurrentTime = time;
+        _session.RealCurrentTime = realTime;
+        sound.Tact();
+    }
+
+    private void FadeAndPlayFile(Sound sound, ReadOnlySpan<byte> name, int loop, uint realTime)
+    {
+        _session.RealCurrentTime = realTime;
+        sound.FadeAndPlayFile(name, loop);
+    }
+
+    private bool IsPlayMusic(Sound sound, uint realTime)
+    {
+        _session.RealCurrentTime = realTime;
+
+        return sound.IsPlayMusic();
+    }
+
+    private void StopSfx(Sound sound, int id, uint realTime)
+    {
+        _session.RealCurrentTime = realTime;
+        sound.StopSfx(id);
     }
 
     private sealed class EndingDevice : ISoundDevice

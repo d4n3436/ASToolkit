@@ -42,6 +42,10 @@ public sealed class GameSessionTests
         }
 
         Assert.True(fileSystem.TryRead("logs\\error.log", out var log));
-        return GameTextEncoding.Cyrillic.GetString(log.Span).Split("\r\n").Where(line => line.StartsWith("Vid    release ", StringComparison.Ordinal)).ToArray();
+        return GameTextEncoding.Cyrillic
+            .GetString(log.Span)
+            .Split("\r\n")
+            .Where(line => line.StartsWith("Vid    release ", StringComparison.Ordinal))
+            .ToArray();
     }
 }

@@ -1,5 +1,5 @@
-using ASToolkit.Engine;
 using System.Numerics;
+using ASToolkit.Engine;
 using ASToolkit.Formats;
 using Xunit;
 

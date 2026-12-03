@@ -1,7 +1,7 @@
 using System.Text;
-using ASToolkit.Generation.Style;
 using ASToolkit.Analysis.Scripting;
-using ASToolkit.Generation.Patching;
+using ASToolkit.Generation.Style;
+using ASToolkit.Patching;
 using Xunit;
 
 namespace ASToolkit.Tests.Patching;
@@ -32,7 +32,7 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         var before = Files.ToDictionary(f => f, f => File.ReadAllBytes(Path.Combine(game, f)));
         string[] unbacked = Files.Where(f => !File.Exists(Path.Combine(game, f + ScriptEditor.BackupExtension))).ToArray();
 
-        RandomAddOnInstaller.Install(game, GenerationStyle.AddOn, seed: 1, [], [700, 3000, 9000, 15000, 0]);
+        RandomAddOnInstaller.InstallLevels(game, GenerationStyle.AddOn, [], [700, 3000, 9000, 15000, 0]);
         foreach (string file in unbacked.Where(f => !before[f].AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, f)))))
         {
             Assert.True(before[file].AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, file + ScriptEditor.BackupExtension))), file);
@@ -47,7 +47,7 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(game, "Maps", RandomAddOnInstaller.FolderName, "Level_05.map")));
         Assert.False(File.Exists(Path.Combine(game, "Maps", RandomAddOnInstaller.FolderName, "Level_06.map")));
 
-        RandomAddOnInstaller.Install(game, GenerationStyle.Campaign, seed: 1, [], []);
+        RandomAddOnInstaller.InstallLevels(game, GenerationStyle.Campaign, [], []);
         Assert.Contains("#define RANDOM_LEVELS 10", File.ReadAllText(Path.Combine(game, "Maps/common_table.lgc"), Encoding.ASCII));
         Assert.True(File.Exists(Path.Combine(game, "Maps", RandomAddOnInstaller.FolderName, "Level_10.map")));
 
@@ -68,11 +68,14 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         string game = CopyGame();
         RandomAddOnInstaller.Remove(game);
         string table = Path.Combine(game, "Maps/common_table.lgc");
-        byte[] high = Enumerable.Range(0x80, 0x80).Select(value => (byte)value).ToArray();
+        byte[] high = Enumerable.Range(0x80, 0x80)
+            .Select(value => (byte)value)
+            .ToArray();
+
         byte[] original = Concat(File.ReadAllBytes(table), "\n//"u8.ToArray(), high, "\n"u8.ToArray());
         File.WriteAllBytes(table, original);
 
-        RandomAddOnInstaller.Install(game, GenerationStyle.AddOn, seed: 1, [], [700, 3000, 9000, 15000, 0]);
+        RandomAddOnInstaller.InstallLevels(game, GenerationStyle.AddOn, [], [700, 3000, 9000, 15000, 0]);
 
         byte[] installed = File.ReadAllBytes(table);
         Assert.True(installed.AsSpan().StartsWith(original));
@@ -89,12 +92,12 @@ public sealed class RandomAddOnInstallerTests : IDisposable
         string game = CopyGame();
         RandomAddOnInstaller.Remove(game);
         string menu = Path.Combine(game, "Maps/PlayWithAddon1.men");
-        RandomAddOnInstaller.Install(game, GenerationStyle.AddOn, seed: 1, [], [700, 3000, 9000, 15000, 0]);
+        RandomAddOnInstaller.InstallLevels(game, GenerationStyle.AddOn, [], [700, 3000, 9000, 15000, 0]);
         File.Delete(menu + ".orig");
         RandomAddOnInstaller.Remove(game);
         byte[] table = File.ReadAllBytes(Path.Combine(game, "Maps/common_table.lgc"));
 
-        Assert.Throws<InvalidDataException>(() => RandomAddOnInstaller.Install(game, GenerationStyle.AddOn, seed: 1, [], [700, 3000, 9000, 15000, 0]));
+        Assert.Throws<InvalidDataException>(() => RandomAddOnInstaller.InstallLevels(game, GenerationStyle.AddOn, [], [700, 3000, 9000, 15000, 0]));
 
         Assert.False(File.Exists(menu + ".orig"));
         Assert.Equal(table, File.ReadAllBytes(Path.Combine(game, "Maps/common_table.lgc")));
