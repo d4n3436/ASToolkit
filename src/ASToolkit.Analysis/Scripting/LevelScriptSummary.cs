@@ -1,7 +1,9 @@
+using ASToolkit.Formats;
+
 namespace ASToolkit.Analysis.Scripting;
 
 /// <summary>
-/// Represents the doors, triggers and objectives a level script sets up for the route.
+/// Represents the doors and the trigger areas set up by a level script.
 /// </summary>
 public sealed class LevelScriptSummary
 {
@@ -26,32 +28,7 @@ public sealed class LevelScriptSummary
     public IReadOnlyList<TriggerArea> Checkpoints { get; init; } = [];
 
     /// <summary>
-    /// Gets a value indicating whether the level is won once its dynamite sites are gone.
-    /// </summary>
-    public bool IsWonAfterSites { get; init; }
-
-    /// <summary>
     /// Gets the trigger that wins the level, or null.
     /// </summary>
     public TriggerArea? Exit { get; init; }
-
-    /// <summary>
-    /// Gets the one-time blocks the script runs when the player reaches their areas.
-    /// </summary>
-    public IReadOnlyList<ScriptTrigger> Triggers { get; init; } = [];
-
-    /// <summary>
-    /// Gets the handlers the script defines for the deaths of objects.
-    /// </summary>
-    public IReadOnlyList<ScriptHandler> Handlers { get; init; } = [];
-
-    /// <summary>
-    /// Gets the rules that place objects while too many objects of one kind exist.
-    /// </summary>
-    public IReadOnlyList<ScriptCrowdRule> CrowdRules { get; init; } = [];
-
-    /// <summary>
-    /// Gets the if blocks of the level script's own code, not of its includes, with each block listed after the blocks inside it.
-    /// </summary>
-    public IReadOnlyList<ScriptBlock> Blocks { get; init; } = [];
 }

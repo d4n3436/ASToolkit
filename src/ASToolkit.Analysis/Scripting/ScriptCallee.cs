@@ -6,7 +6,7 @@ internal readonly record struct ScriptCallee(int Id, int CallOperand, int FirstV
 {
     public static ScriptCallee None { get; } = new(-1, -1, 0, 0);
 
-    public static ScriptCallee Find(Script script, ReadOnlySpan<byte> name)
+    public static ScriptCallee FindCallee(Script script, ReadOnlySpan<byte> name)
     {
         int found = script.Objects.Location(name);
         if (found < 0)
@@ -36,20 +36,4 @@ internal readonly record struct ScriptCallee(int Id, int CallOperand, int FirstV
         Id >= 0 && index >= 0 && index < code.Length && code[index].IsExternCall && (int)code[index].Opcode == Id;
 
     public bool IsExternCallAt(ReadOnlySpan<ScriptInstruction> code, int index) => IsExternAt(code, SkipDefaults(code, index));
-
-    public bool IsFunctionCallAt(ReadOnlySpan<ScriptInstruction> code, int index) =>
-        CallOperand >= 0 && index >= 0 && index < code.Length && code[index].Opcode == ScriptOpcode.Call && code[index].Operand == CallOperand;
-
-    public bool IsCallAt(ReadOnlySpan<ScriptInstruction> code, int index) => IsFunctionCallAt(code, index) || IsExternAt(code, index);
-
-    public bool IsCalledIn(ReadOnlySpan<ScriptInstruction> code)
-    {
-        for (int i = 0; i < code.Length; i++)
-        {
-            if (IsCallAt(code, i))
-                return true;
-        }
-
-        return false;
-    }
 }
