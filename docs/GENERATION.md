@@ -61,7 +61,7 @@ Each stage meets its guarantees by construction. When a stage can't, it records 
 
 ### Randomness
 
-Each level uses separate `Random` streams seeded from the campaign seed and the level number. The layout, the doors, the structure and the content each have their own stream. Changes in one stage leave the output of the earlier stages unchanged. The same seed and level always give the same files (`Generate_SameSeedTwice_WritesTheSameFiles`), and `GeneratedFingerprintTests` records a hash of the map and script of every level of seeds 1 to 10 in both styles.
+Each level uses separate `Random` streams seeded from the campaign seed and the level number. The layout, the doors, the structure and the content each have their own stream. Changes in one stage leave the output of the earlier stages unchanged. The same seed and level always give the same files (`Generate_SameSeedTwice_WritesTheSameFiles`).
 
 ## Style model
 
@@ -237,12 +237,11 @@ The generation tests generate seeds 1 to 10 of both styles and check, among othe
 - the floor stays joined after the furniture, doorway fronts stay empty and pickups have their spacing;
 - charges equal sites and come before them in play order, and the breaker is present on locked and blackout levels;
 - every spawn trigger is crossed by every walk through the key to the end, and the checkpoint is passed before the biggest fight;
-- placed hit points match each phase's plan, and furniture follows the measured spacing and wall distances;
-- the files of every level match the recorded fingerprints.
+- placed hit points match each phase's plan, and furniture follows the measured spacing and wall distances.
 
 ## Debugging
 
 - `ascli preview --game <folder> --seed <s> --level <n> --out <file.map>` builds one level the way `generate` does.
 - `ascli analyze --levels <folder>` draws the route with objectives, gates and triggers.
 - When a step places nothing, its cells are usually taken or reserved in the occupancy.
-- Output that changes for a seed after an unrelated edit comes from the random streams ([Randomness](#randomness)); `GeneratedFingerprintTests` lists the levels that changed.
+- Output that changes for a seed after an unrelated edit comes from the random streams ([Randomness](#randomness)).
