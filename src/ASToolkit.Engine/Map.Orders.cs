@@ -5,7 +5,6 @@ namespace ASToolkit.Engine;
 
 public partial class Map
 {
-
     internal static ReadOnlySpan<byte> ItemsEnd => [2];
 
     /// <summary>
@@ -13,7 +12,7 @@ public partial class Map
     /// </summary>
     /// <param name="building">The building.</param>
     /// <returns>The shared data of the object ID, or null when the building is idle.</returns>
-    public Vid? GetPendingBuild(Sprite building) => (building as Building)?.PendingVid;
+    public static Vid? GetPendingBuild(Sprite building) => (building as Building)?.PendingVid;
 
     /// <summary>
     /// Creates the goal sprite of an order on a point.

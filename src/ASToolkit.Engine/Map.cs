@@ -1082,7 +1082,7 @@ public partial class Map : IDisposable
     /// Deletes a sprite.
     /// </summary>
     /// <param name="sprite">The sprite.</param>
-    public void DeleteSprite(Sprite sprite) => sprite.Destruct();
+    public static void DeleteSprite(Sprite sprite) => sprite.Destruct();
 
     /// <summary>
     /// Destroys the map with its mouse, players, sound, vids and graphics.

@@ -50,14 +50,14 @@ internal sealed class Message
         {
             if (_lines[i] is not null)
             {
-                _map.DeleteSprite(_lines[i]!);
+                Map.DeleteSprite(_lines[i]!);
             }
 
             _lines[i] = null;
 
             if (_markers[i] is not null)
             {
-                _map.DeleteSprite(_markers[i]!);
+                Map.DeleteSprite(_markers[i]!);
             }
 
             _markers[i] = null;
@@ -190,12 +190,12 @@ internal sealed class Message
         }
     }
 
-    private void Remove(Sprite?[] sprites, int index)
+    private static void Remove(Sprite?[] sprites, int index)
     {
         var sprite = sprites[index];
         if (sprite is not null)
         {
-            _map.DeleteSprite(sprite);
+            Map.DeleteSprite(sprite);
         }
 
         sprites[index] = null;

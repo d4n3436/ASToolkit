@@ -63,7 +63,7 @@ public class SpriteList : MyList<Sprite>
             return 0;
         }
 
-        sprite.Map.DeleteSprite(sprite);
+        Map.DeleteSprite(sprite);
 
         return 0;
     }
@@ -115,7 +115,7 @@ public class SpriteList : MyList<Sprite>
             }
             else if (references == 0)
             {
-                sprite.Map.DeleteSprite(sprite);
+                Map.DeleteSprite(sprite);
             }
             else if (i < Count)
             {

@@ -52,6 +52,7 @@ internal sealed class Movie
         IsOpen = true;
     }
 
+    // stubs
     [EngineRoutine(0x00434650)]
     public bool Update() => true;
 

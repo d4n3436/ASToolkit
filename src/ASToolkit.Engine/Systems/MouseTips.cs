@@ -98,7 +98,7 @@ internal sealed class MouseTips
     {
         if (_tip is not null)
         {
-            _map.DeleteSprite(_tip);
+            Map.DeleteSprite(_tip);
         }
 
         _tip = null;

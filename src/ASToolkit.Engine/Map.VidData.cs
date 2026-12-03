@@ -4,7 +4,7 @@ public partial class Map
 {
     internal const int Percent = 100;
 
-    internal void DropLinks(Sprite owner)
+    internal static void DropLinks(Sprite owner)
     {
         for (var vid = owner.Vid.LinkVid; vid is not null; vid = vid.LinkVid)
         {

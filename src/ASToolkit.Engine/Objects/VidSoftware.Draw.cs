@@ -308,7 +308,7 @@ public partial class VidSoftware
             var indexes = Frames[(runs.Pixels + runs.Offset)..];
             int depthIndex = runs.Row * target.DepthPitch + runs.First;
             int colorIndex = runs.Row * target.Pitch + runs.First;
-            if (target.IsTrueColor && runs.IsClipped)
+            if (RunTarget<TColor>.IsTrueColor && runs.IsClipped)
             {
                 DrawPaletteRun(MemoryMarshal.Cast<TColor, uint>(target.Colors), target.Depths, MemoryMarshal.Cast<TColor, uint>(palette), indexes, depthIndex, colorIndex, runs.Count, (short)rowDepth);
                 continue;
@@ -379,7 +379,7 @@ public partial class VidSoftware
             var indexes = Frames[(runs.Pixels + runs.Offset)..];
             int depthIndex = runs.Row * target.DepthPitch + runs.First;
             int colorIndex = runs.Row * target.Pitch + runs.First;
-            if (target.IsTrueColor)
+            if (RunTarget<TColor>.IsTrueColor)
             {
                 BlendRun32(MemoryMarshal.Cast<TColor, uint>(target.Colors), target.Depths, palette, indexes, depthIndex, colorIndex, runs.Count, rowKey);
             }

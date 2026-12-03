@@ -24,7 +24,7 @@ internal sealed class EnemyStock
             int count = _alive;
             foreach (var builder in _map.UpdatedSprites)
             {
-                if (builder.ActionStack.Count != 0 || _map.GetPendingBuild(builder) is not null)
+                if (builder.ActionStack.Count != 0 || Map.GetPendingBuild(builder) is not null)
                 {
                     count += CountUnbuilt(builder);
                 }
@@ -76,7 +76,7 @@ internal sealed class EnemyStock
 
     private int CountUnbuilt(Sprite builder)
     {
-        var pending = _map.GetPendingBuild(builder);
+        var pending = Map.GetPendingBuild(builder);
         int key = builder.ActionStack.Count * 2 + (pending is null ? 0 : 1);
 
         if (_unbuilt.TryGetValue(builder, out var cached) && cached.StackKey == key)

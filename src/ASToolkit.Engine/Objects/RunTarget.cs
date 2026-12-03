@@ -28,7 +28,7 @@ internal readonly ref struct RunTarget<TColor>
 
     public HighColorFormat Format { get; }
 
-    public bool IsTrueColor => typeof(TColor) == typeof(uint);
+    public static bool IsTrueColor => typeof(TColor) == typeof(uint);
 
     public TColor ToColor(ushort pixel)
     {

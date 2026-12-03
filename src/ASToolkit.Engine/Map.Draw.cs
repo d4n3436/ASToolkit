@@ -27,7 +27,7 @@ public partial class Map
             {
                 if (!sprite.IsInvisible && (!IsDrawingSkipped || sprite.IsDrawnWhenSkipped))
                 {
-                    DrawSprite(screen, sprite);
+                    sprite.Draw(screen);
                 }
             }
         }
@@ -45,7 +45,7 @@ public partial class Map
 
                 if (isNear || (int)sprite.Position.Y - center.Y >= CullHalfSize.Height)
                 {
-                    DrawSprite(screen, sprite);
+                    sprite.Draw(screen);
                 }
             }
         }
@@ -75,9 +75,7 @@ public partial class Map
     {
         if ((layer is null || sprite.Vid.Layer == layer) && !sprite.IsInvisible && (!IsDrawingSkipped || sprite.IsDrawnWhenSkipped))
         {
-            DrawSprite(screen, sprite);
+            sprite.Draw(screen);
         }
     }
-
-    private void DrawSprite(Screen screen, Sprite sprite) => sprite.Draw(screen);
 }
