@@ -118,7 +118,7 @@ internal sealed class SpriteStackReader
     private void AddAnimationEffect(StackAction action)
     {
         var animation = (SpriteAnimation)action.Act;
-        bool other = action.Var1 > 0 && _objects.TryFind((KnownObject)action.Var1, out _);
+        bool other = action.Var1 > 0 && _objects.Contains((KnownObject)action.Var1);
         bool nearby = action is { Var2: 0, Var3: 0 };
         string subject = !other ? "" : nearby ? $" {GetObjectName(action.Var1)} nearby" : $" {GetObjectName(action.Var1)} near ({action.Var2}, {action.Var3})";
         var target = other ? (KnownObject)action.Var1 : _sprite.Id;
@@ -134,7 +134,7 @@ internal sealed class SpriteStackReader
 
     private string GetObjectName(int id)
     {
-        if (!_objects.TryFind((KnownObject)id, out _))
+        if (!_objects.Contains((KnownObject)id))
             return $"object {id}";
 
         string name = _objects.GetName((KnownObject)id);

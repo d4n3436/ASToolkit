@@ -16,11 +16,12 @@ public static class ObjectTableExtensions
         /// <returns>How the object blocks the player.</returns>
         public BlockingClass GetBlocking(KnownObject id)
         {
-            if (!objects.TryFind(id, out var gameObject))
+            if (!objects.Contains(id))
             {
                 return BlockingClass.WalkThrough;
             }
 
+            ref readonly var gameObject = ref objects[id];
             return gameObject.IsSolid ? BlockingClass.Solid : gameObject.IsHittable ? BlockingClass.Hittable : BlockingClass.WalkThrough;
         }
     }

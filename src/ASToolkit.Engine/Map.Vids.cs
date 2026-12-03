@@ -29,12 +29,6 @@ public partial class Map
     private const string TrueTypeExtension = ".ttf";
     private const string AnimationExtension = ".flc";
 
-
-    /// <summary>
-    /// Gets the sprite parts of the object IDs.
-    /// </summary>
-    public SpritePartReader Parts { get; }
-
     /// <summary>
     /// Gets the shared data, without frames, of the cursor and goal sprites.
     /// </summary>
@@ -155,10 +149,9 @@ public partial class Map
                 continue;
 
             var target = slot.Identity;
-            _objects.TryFind(id, out var gameObject);
             target.SetWeapons(_weapons!);
             target.Name = GetVidName(target);
-            target.LoadParameters(gameObject);
+            target.LoadParameters(in _objects.GetValueOrDefault(id));
         }
 
         foreach (var vid in Vids)
@@ -271,6 +264,13 @@ public partial class Map
                 vid.Report(LogError.Invalid, child, "child"u8);
             }
         }
+    }
+
+    private static void PrepareVid(Vid vid, in GameObject record, string name, string path)
+    {
+        vid.Name = name;
+        vid.Path = path;
+        vid.LoadParameters(record);
     }
 
     private void LogUnopened(string path) => Session.Error.Log($"LOAD::Can't open file {path}");
@@ -451,7 +451,7 @@ public partial class Map
             return font;
         }
 
-        var file = data.IsEmpty ? Parts.GetFile(path) : new VidResource(data);
+        var file = data.IsEmpty ? ReadVidFile(path) : new VidResource(data);
         if (file is null)
         {
             new Resource(Session.Error, FileSystem).Open(Encoding.ASCII.GetBytes(path), Resource.AnyTag);
@@ -470,7 +470,7 @@ public partial class Map
         }
         else if (type.HasFlag(VidType.Light))
         {
-            bytes = data.IsEmpty ? GetVidBytes(path) : data;
+            bytes = sprite.Data;
             vid = new VidLight(this, id, _weapons!, sprite);
         }
         else if (type.HasFlag(VidType.Hardware) && !(type.HasFlag(VidType.Blended) && type.HasFlag(VidType.ZBuffer)))
@@ -479,7 +479,7 @@ public partial class Map
         }
         else
         {
-            bytes = data.IsEmpty ? GetVidBytes(path) : data;
+            bytes = sprite.Data;
             if (type.HasFlag(VidType.Hardware))
             {
                 vid = new VidDepthFaded(this, id, _weapons!, sprite, format);
@@ -500,18 +500,6 @@ public partial class Map
         return vid;
     }
 
-    private ReadOnlyMemory<byte> GetVidBytes(string path)
-    {
-        lock (Parts)
-        {
-            return Parts.GetBytes(path);
-        }
-    }
-
-    private void PrepareVid(Vid vid, in GameObject record, string name, string path)
-    {
-        vid.Name = name;
-        vid.Path = path;
-        vid.LoadParameters(record);
-    }
+    private VidResource? ReadVidFile(string path) =>
+        path.EndsWith(SpritePartReader.SpriteFileExtension, StringComparison.OrdinalIgnoreCase) && FileSystem.TryRead(path, out var data) ? new VidResource(data) : null;
 }

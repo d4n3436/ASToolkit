@@ -53,7 +53,7 @@ internal sealed partial class ContentStage
 
     private bool IsMarked(int room) => _level[room].FightShare > 0;
 
-    private float GetHalfSize(KnownObject id) => _objects.TryFind(id, out var gameObject) ? Math.Max(gameObject.Size.X, gameObject.Size.Y) / 2 : 0;
+    private float GetHalfSize(KnownObject id) => Math.Max(_objects.GetValueOrDefault(id).Size.X, _objects.GetValueOrDefault(id).Size.Y) / 2;
 
     private int[] GetSpawnRooms(PlannedFight fight)
     {

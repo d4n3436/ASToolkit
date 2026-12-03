@@ -9,7 +9,9 @@ internal sealed partial class GrammarBuilder
     private const int IslandArea = 25;
     private const int NeckDepth = 2;
     private const int MaxNeck = 8;
+    private const int MaxStackRects = 128;
     private const RoomRole PathRoles = RoomRole.Start | RoomRole.Key | RoomRole.End | RoomRole.Trigger | RoomRole.GateRoom | RoomRole.Run;
+    private static readonly Size[] JogSteps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
 
     private readonly Random _random;
     private readonly List<Part> _parts = [];
@@ -17,6 +19,11 @@ internal sealed partial class GrammarBuilder
     private readonly List<RoomJoin> _joins = [];
     private readonly Dictionary<Label, int[]> _walks = [];
     private readonly Dictionary<int, int> _necks = [];
+    private readonly List<Rectangle> _outline = [];
+    private readonly List<Rectangle> _shape = [];
+    private readonly List<Rectangle> _others = [];
+    private readonly List<Rectangle> _cut = [];
+    private readonly List<int> _snaps = [];
     private bool _isThroat;
     private Rectangle _host;
     private int[] _hosts = [];
@@ -179,11 +186,19 @@ internal sealed partial class GrammarBuilder
         int start = side < 2 ? _host.Top : _host.Left;
         int edge = side switch { 0 => _host.Right, 1 => _host.Left, 2 => _host.Bottom, _ => _host.Top };
         int reach = 1;
-        foreach (var rect in Enumerable.Range(0, _scope).Where(i => !_hosts.Contains(i)).SelectMany(i => _parts[i].Rects))
+        for (int i = 0; i < _scope; i++)
         {
-            bool isBeside = side switch { 0 => rect.Right > edge, 1 => rect.Left < edge, 2 => rect.Bottom > edge, _ => rect.Top < edge };
-            (int low, int high) = side < 2 ? (rect.Top, rect.Bottom) : (rect.Left, rect.Right);
-            reach = isBeside && low < start + length && high > start ? Math.Max(reach, high - start) : reach;
+            if (_hosts.AsSpan().Contains(i))
+            {
+                continue;
+            }
+
+            foreach (var rect in _parts[i].Rects)
+            {
+                bool isBeside = side switch { 0 => rect.Right > edge, 1 => rect.Left < edge, 2 => rect.Bottom > edge, _ => rect.Top < edge };
+                (int low, int high) = side < 2 ? (rect.Top, rect.Bottom) : (rect.Left, rect.Right);
+                reach = isBeside && low < start + length && high > start ? Math.Max(reach, high - start) : reach;
+            }
         }
 
         int offset = reach + PickIntBetween(3, 5);
@@ -239,7 +254,19 @@ internal sealed partial class GrammarBuilder
 
     private int[] FindParts(Pick pick, int from) => Enumerable.Range(from, _parts.Count - from).Where(i => Matches(_parts[i], pick)).ToArray();
 
-    private int GetWall(int a, int b) => _parts[a].Rects.Sum(x => _parts[b].Rects.Sum(y => GetWall(x, y)));
+    private int GetWall(int a, int b)
+    {
+        int wall = 0;
+        foreach (var x in _parts[a].Rects)
+        {
+            foreach (var y in _parts[b].Rects)
+            {
+                wall += GetWall(x, y);
+            }
+        }
+
+        return wall;
+    }
 
     private bool IsFree(Rectangle rect, int host, int clear)
     {
@@ -370,7 +397,7 @@ internal sealed partial class GrammarBuilder
                 foreach (var y in _parts[room].Rects)
                 {
                     var neck = GetNeck(x, y);
-                    if (!neck.IsEmpty && IsFree(neck, host, 0) && !HasZigzag(GetOutline(room).Append(neck).ToList()))
+                    if (!neck.IsEmpty && IsFree(neck, host, 0) && !HasZigzag(GetOutlineWith(room, neck)))
                     {
                         AddLinked(host, room, neck, mark);
                         return true;
@@ -431,7 +458,7 @@ internal sealed partial class GrammarBuilder
 
             var rect = GetRectangleBeside(at, side, gap, offset, size);
             var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-            if (!IsFree(rect, index, rule.Clear) || (rule is { IsGrown: true, HasJogs: false } && HasJog(_parts[index].Rects.Append(rect).ToList())) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+            if (!IsFree(rect, index, rule.Clear) || (rule is { IsGrown: true, HasJogs: false } && HasJog(GetShapeWith(index, rect))) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
             {
                 continue;
             }

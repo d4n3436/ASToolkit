@@ -209,7 +209,6 @@ public partial class Map : IDisposable
         _resourceName = config.TryGetString(GameSection, "Resource"u8, out var resourceName) ? resourceName : "objects.res"u8.ToArray();
         string resourceFile = Encoding.ASCII.GetString(_resourceName.Span);
         _objects = Session.Objects ?? (FileSystem.TryRead(resourceFile, out var objectsData) ? ObjectTable.Load(objectsData, resourceFile) : throw new FileNotFoundException($"Could not find '{resourceFile}'."));
-        Parts = new SpritePartReader(FileSystem, _objects);
         var objectsFile = new Resource(Session.Error, FileSystem);
         if (objectsFile.Open(_resourceName.Span, "DATA"u8) != 0)
         {

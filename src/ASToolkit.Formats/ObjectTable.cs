@@ -10,6 +10,7 @@ namespace ASToolkit.Formats;
 /// </summary>
 public sealed class ObjectTable
 {
+    private static readonly GameObject DefaultObject = default;
     private static readonly int BodySize = Unsafe.SizeOf<GameObject>();
     private static readonly int AlienShooterBodySize = Unsafe.SizeOf<AlienShooterGameObject>();
     private static readonly int ZombieShooterBodySize = Unsafe.SizeOf<ZombieShooterGameObject>();
@@ -101,6 +102,14 @@ public sealed class ObjectTable
     public uint HoveredGamma { get; private init; }
 
     /// <summary>
+    /// Gets the entry with the given ID.
+    /// </summary>
+    /// <param name="id">The ID of the entry.</param>
+    /// <returns>A read-only reference to the entry.</returns>
+    /// <exception cref="KeyNotFoundException">The table doesn't contain an entry with the ID.</exception>
+    public ref readonly GameObject this[KnownObject id] => ref GetEntry(id).Object;
+
+    /// <summary>
     /// Reads objects.res.
     /// </summary>
     /// <param name="path">The path of objects.res.</param>
@@ -151,16 +160,21 @@ public sealed class ObjectTable
     }
 
     /// <summary>
-    /// Attempts to find the entry with the given ID.
+    /// Determines whether the table has an entry with the given ID.
     /// </summary>
     /// <param name="id">The ID of the entry.</param>
-    /// <param name="obj">The entry if it was found; otherwise, the default entry.</param>
     /// <returns><see langword="true"/> if the table has an entry with the ID; otherwise, <see langword="false"/>.</returns>
-    public bool TryFind(KnownObject id, out GameObject obj)
+    public bool Contains(KnownObject id) => _entries.ContainsKey(id);
+
+    /// <summary>
+    /// Gets the entry with the given ID, or the default entry if the table doesn't contain one.
+    /// </summary>
+    /// <param name="id">The ID of the entry.</param>
+    /// <returns>A read-only reference to the entry, or to the default entry.</returns>
+    public ref readonly GameObject GetValueOrDefault(KnownObject id)
     {
-        bool found = _entries.TryGetValue(id, out var entry);
-        obj = entry.Object;
-        return found;
+        ref readonly var entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
+        return ref Unsafe.IsNullRef(in entry) ? ref DefaultObject : ref entry.Object;
     }
 
     /// <summary>
@@ -168,14 +182,14 @@ public sealed class ObjectTable
     /// </summary>
     /// <param name="id">The ID of the entry.</param>
     /// <returns>The name of the entry.</returns>
-    public string GetName(KnownObject id) => _entries[id].Name;
+    public string GetName(KnownObject id) => GetEntry(id).Name;
 
     /// <summary>
     /// Returns the sprite file of an entry.
     /// </summary>
     /// <param name="id">The ID of the entry.</param>
     /// <returns>The sprite file of the entry.</returns>
-    public string GetPath(KnownObject id) => _entries[id].Path;
+    public string GetPath(KnownObject id) => GetEntry(id).Path;
 
     /// <summary>
     /// Attempts to get the weapon record an object points at, or the first record for an index past the last.
@@ -270,5 +284,16 @@ public sealed class ObjectTable
         }
 
         return true;
+    }
+
+    private ref readonly ObjectEntry GetEntry(KnownObject id)
+    {
+        ref readonly var entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
+        if (Unsafe.IsNullRef(in entry))
+        {
+            throw new KeyNotFoundException($"Could not find object {id} in the object table.");
+        }
+
+        return ref entry;
     }
 }

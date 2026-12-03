@@ -61,7 +61,7 @@ internal sealed partial class ContentStage
     {
         _unitLeavingGenerators = Enumerable.Sequence((int)KnownObject.EndlessGenerator1, (int)KnownObject.RedEndlessGenerator6, 1)
             .Select(id => (KnownObject)id)
-            .Where(id => !_objects.TryFind(id, out var gameObject) || HasDeathUnit(gameObject.Children[0], 0))
+            .Where(id => !_objects.Contains(id) || HasDeathUnit(_objects[id].Children[0], 0))
             .ToHashSet();
 
         int count = _brief.DynamiteSites;
@@ -144,7 +144,7 @@ internal sealed partial class ContentStage
         return Enumerable.Range(-SpawnerMargin, 2 * SpawnerMargin + 1).All(dx => Enumerable.Range(-SpawnerMargin, 2 * SpawnerMargin + 1).All(dy => !_structure.Cells.ContainsKey(new Point(at.X + dx, at.Y + dy))));
     }
 
-    private float GetSize(KnownObject id) => _objects.TryFind(id, out var gameObject) ? MathF.Max(gameObject.Size.X, gameObject.Size.Y) : 0;
+    private float GetSize(KnownObject id) => MathF.Max(_objects.GetValueOrDefault(id).Size.X, _objects.GetValueOrDefault(id).Size.Y);
 
     private void PlaceSites()
     {
@@ -200,15 +200,17 @@ internal sealed partial class ContentStage
 
     private bool HasDeathUnit(int id, int depth)
     {
-        if (!_objects.TryFind((KnownObject)id, out var gameObject))
+        if (!_objects.Contains((KnownObject)id))
         {
             return false;
         }
 
+        ref readonly var gameObject = ref _objects[(KnownObject)id];
+
         foreach (var death in new[] { SpriteAnimation.Death, SpriteAnimation.Death2 })
         {
             int child = gameObject.Children[(int)death];
-            if (child != 0 && _objects.TryFind((KnownObject)child, out var left) && (left.SpriteType.HasFlag(SpriteType.Unit) || depth < MaxDeathDepth && HasDeathUnit(child, depth + 1)))
+            if (child != 0 && _objects.Contains((KnownObject)child) && (_objects[(KnownObject)child].SpriteType.HasFlag(SpriteType.Unit) || depth < MaxDeathDepth && HasDeathUnit(child, depth + 1)))
             {
                 return true;
             }

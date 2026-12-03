@@ -17,6 +17,8 @@ internal sealed partial class ContentStage
     private readonly LevelBrief _brief;
     private readonly StyleModel _model;
     private readonly ObjectTable _objects;
+    private readonly List<Point> _pileCells = [];
+    private readonly List<Vector2> _laid = [];
     private readonly Random _rng;
     private readonly LevelScript _script;
     private readonly Dictionary<int, Point[]> _roomCells;
@@ -138,9 +140,32 @@ internal sealed partial class ContentStage
 
     private Vector2 GetCenter(Point cell) => _structure.Grid.GetCenter(cell);
 
-    private Point[] GetFree(Room room, bool isInner = false) => _roomCells[room.Id]
-        .Where(cell => _occupancy.IsFree(cell) && (!isInner || Enumerable.Range(0, 4).All(side => _structure.Cells.GetValueOrDefault(GridEdge.Of(cell, side).GetOther(cell), -1) == room.Id)))
-        .ToArray();
+    private Point[] GetFree(Room room, bool isInner = false)
+    {
+        var free = new List<Point>();
+        foreach (var cell in _roomCells[room.Id])
+        {
+            if (_occupancy.IsFree(cell) && (!isInner || IsInner(cell, room.Id)))
+            {
+                free.Add(cell);
+            }
+        }
+
+        return free.ToArray();
+    }
+
+    private bool IsInner(Point cell, int room)
+    {
+        for (int side = 0; side < 4; side++)
+        {
+            if (_structure.Cells.GetValueOrDefault(GridEdge.Of(cell, side).GetOther(cell), -1) != room)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private Point[] GetKeepClear()
     {

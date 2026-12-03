@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Drawing;
 using System.Numerics;
 using ASToolkit.Formats;
@@ -37,6 +38,11 @@ internal sealed class Occupancy
     private readonly DoorClearance _doorClearance;
     private readonly WallClearanceTable _clearance;
     private readonly HashSet<Point> _open;
+    private readonly HashSet<Point> _flooded = [];
+    private readonly Queue<Point> _floodQueue = new();
+    private readonly HashSet<Point> _cells = [];
+    private readonly HashSet<Point> _sides = [];
+    private readonly List<Point> _closing = [];
     private readonly List<Box> _closers = [];
     private readonly HashSet<Point> _closets = [];
     private readonly HashSet<Point> _reserved = [];
@@ -50,6 +56,7 @@ internal sealed class Occupancy
     private readonly List<Box> _obstacles = [];
     private readonly List<Box> _blockers = [];
     private readonly Dictionary<Point, List<Box>> _walls = [];
+    private Box[] _walkerBoxes = new Box[4];
     private bool[] _routeBlocked = [];
     private bool[] _routeBlockedAfter = [];
     private int[] _routeLabels = [];
@@ -91,6 +98,8 @@ internal sealed class Occupancy
 
     public IReadOnlySet<Point> Reserved => _reserved;
 
+    public IReadOnlyDictionary<Point, int> Cells => _structure.Cells;
+
     public static bool IsInDoorFront(DoorwayLine doorway, Vector2 point, float half)
     {
         var along = doorway.To - doorway.From;
@@ -100,23 +109,47 @@ internal sealed class Occupancy
         return across - half <= DoorFrontDepth && position + half > 0 && position - half < length;
     }
 
+    public static bool IsNearAny(List<Vector2> points, Vector2 point, float reach)
+    {
+        foreach (var other in points)
+        {
+            if (Vector2.Distance(other, point) < reach)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public void IndexWalls()
     {
         _closets.Clear();
         _closets.UnionWith(_structure.Cells.Where(pair => pair.Value < 0 || (_structure.Level[pair.Value].Role & (RoomRole.Closet | RoomRole.Secret)) != 0).Select(pair => pair.Key));
         foreach (var sprite in _structure.Writer.Sprites.Where(sprite => KnownObject.BasementWalls.Contains(sprite.Id) || KnownObject.ConcreteWalls.Contains(sprite.Id) || sprite.Id == KnownObject.Fence))
         {
-            if (_objects.TryFind(sprite.Id, out var gameObject))
+            if (_objects.Contains(sprite.Id))
             {
                 var bucket = GetBucket(sprite.Position.AsVector2());
-                (_walls.TryGetValue(bucket, out var list) ? list : _walls[bucket] = []).Add(new Box(sprite.Position.AsVector2(), gameObject.Size.AsVector2()));
+                (_walls.TryGetValue(bucket, out var list) ? list : _walls[bucket] = []).Add(new Box(sprite.Position.AsVector2(), _objects[sprite.Id].Size.AsVector2()));
             }
         }
     }
 
     public bool IsDropClear(KnownObject id, Vector2 point) => !_clearance.TryGetDrop(id, out float drop, out float side) || Walls.MeasureDrop(point, side, drop) >= drop;
 
-    public bool IsInDoorFront(Vector2 point, float half) => _doorways.Exists(doorway => IsInDoorFront(doorway, point, half));
+    public bool IsInDoorFront(Vector2 point, float half)
+    {
+        foreach (var doorway in _doorways)
+        {
+            if (IsInDoorFront(doorway, point, half))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public float GetProgress(Point cell) => Distance.GetValueOrDefault(cell) / (float)RouteLength;
 
@@ -137,9 +170,13 @@ internal sealed class Occupancy
         return true;
     }
 
-    public HashSet<Point> GetFootprint(KnownObject id, Vector2 point) => _objects.TryFind(id, out var gameObject) && gameObject.IsSolid ? GetCells(gameObject, point) : [];
-
-    public IReadOnlyDictionary<Point, int> Cells => _structure.Cells;
+    public void AddFootprint(KnownObject id, Vector2 point, HashSet<Point> cells)
+    {
+        if (_objects.GetValueOrDefault(id).IsSolid)
+        {
+            AddCells(in _objects[id], point, cells);
+        }
+    }
 
     public bool IsFloor(Point cell) => _structure.Cells.ContainsKey(cell);
 
@@ -149,7 +186,11 @@ internal sealed class Occupancy
 
     public float GetClearance(Vector2 point) => Walls.MeasureClearance(point);
 
-    public float GetRestingHeight(KnownObject id) => _objects.TryFind(id, out var gameObject) && gameObject.Link != 0 && gameObject.LinkOffset.Z < 0 ? 1 - gameObject.LinkOffset.Z : 0;
+    public float GetRestingHeight(KnownObject id)
+    {
+        ref readonly var gameObject = ref _objects.GetValueOrDefault(id);
+        return gameObject.Link != 0 && gameObject.LinkOffset.Z < 0 ? 1 - gameObject.LinkOffset.Z : 0;
+    }
 
     public bool IsInWall(Vector2 point, float margin = 6)
     {
@@ -185,14 +226,31 @@ internal sealed class Occupancy
         return true;
     }
 
-    public bool IsUnit(KnownObject id) => !id.IsDecor && _objects.TryFind(id, out var gameObject) && gameObject.SpriteType.HasFlag(SpriteType.Unit);
+    public bool IsUnit(KnownObject id) => !id.IsDecor && _objects.GetValueOrDefault(id).SpriteType.HasFlag(SpriteType.Unit);
 
     public bool CanPlace(KnownObject id, Vector2 point, float z, bool isInScene = false, Angle direction = default, bool isSetPiece = false)
     {
-        _objects.TryFind(id, out var gameObject);
+        ref readonly var gameObject = ref _objects.GetValueOrDefault(id);
         if (IsUnit(id))
         {
-            return !_units.Exists(other => MathF.Abs(other.X - point.X) < UnitGap && MathF.Abs(other.Y - point.Y) < UnitGap) && !_obstacles.Exists(obstacle => obstacle.Overlaps(Box.Create(gameObject.Size, point, 0.5f)));
+            var unit = Box.Create(gameObject.Size, point, 0.5f);
+            foreach (var other in _units)
+            {
+                if (MathF.Abs(other.X - point.X) < UnitGap && MathF.Abs(other.Y - point.Y) < UnitGap)
+                {
+                    return false;
+                }
+            }
+
+            foreach (var obstacle in _obstacles)
+            {
+                if (obstacle.Overlaps(unit))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         if (!isSetPiece && (z < FloorHeight || id.PickupCategory is not null) && _clearance.TryGetDrop(id, out float drop, out float side) && Walls.MeasureDrop(point, side, drop) < drop)
@@ -200,7 +258,7 @@ internal sealed class Occupancy
             return false;
         }
 
-        if (id == KnownObject.DynamiteSite && _sites.Exists(site => Vector2.Distance(site, point) < SiteGap))
+        if (id == KnownObject.DynamiteSite && IsNearAny(_sites, point, SiteGap))
         {
             return false;
         }
@@ -212,21 +270,40 @@ internal sealed class Occupancy
 
         if (id.PickupCategory is not null)
         {
-            return !_pickups.Exists(other => Vector2.Distance(other, point) < PickupGap) && !_blockers.Exists(blocker => blocker.Contains(point)) && HasSpotNear(point, []);
+            if (IsNearAny(_pickups, point, PickupGap))
+            {
+                return false;
+            }
+
+            foreach (var blocker in _blockers)
+            {
+                if (blocker.Contains(point))
+                {
+                    return false;
+                }
+            }
+
+            return HasSpotNear(point, []);
         }
 
         bool isSolid = gameObject.IsSolid;
         bool isBlocking = isSolid || gameObject.IsHittable;
-        if (!isInScene && z < FloorHeight && (id.Family is not null || isBlocking) && IsInKeptSpace(gameObject, point))
+        if (!isInScene && z < FloorHeight && (id.Family is not null || isBlocking) && IsInKeptSpace(in gameObject, point))
         {
             return false;
         }
 
         bool isOnFloor = z < FloorHeight && isBlocking;
         float? clearance = isOnFloor && isSolid ? _doorClearance.Solid : _doorClearance.Hittable;
-        if ((isOnFloor || id.IsWallMounted) && clearance is not null && _doorways.Exists(doorway => MeasureDoorway(doorway, point) < clearance.Value))
+        if ((isOnFloor || id.IsWallMounted) && clearance is not null)
         {
-            return false;
+            foreach (var doorway in _doorways)
+            {
+                if (MeasureDoorway(doorway, point) < clearance.Value)
+                {
+                    return false;
+                }
+            }
         }
 
         if (!isBlocking)
@@ -245,15 +322,21 @@ internal sealed class Occupancy
         }
 
         var box = Box.Create(gameObject.Size, point, OverlapShare);
-        if (id.IsWallMounted && _standing.Exists(standing => Box.Create(standing.Size, standing.Position, OverlapShare).Overlaps(box)))
+        if (id.IsWallMounted)
         {
-            return false;
+            foreach (var standing in _standing)
+            {
+                if (Box.Create(standing.Size, standing.Position, OverlapShare).Overlaps(box))
+                {
+                    return false;
+                }
+            }
         }
 
-        var walkerBoxes = GetWalkerBoxes(id, gameObject, point, direction);
-        var cells = GetCells(gameObject, point, walkerBoxes);
+        var walkerBoxes = GetWalkerBoxes(id, in gameObject, point, direction);
+        var cells = GetCells(in gameObject, point, walkerBoxes);
         return (isInScene || !cells.Overlaps(_reserved)) &&
-            (!IsFloorBlocker(gameObject, z) || IsFloorJoinedWithout(cells) && (z >= HeadHeight || CanPassAround(walkerBoxes) && CanReachPickups(walkerBoxes)));
+            (!IsFloorBlocker(in gameObject, z) || IsFloorJoinedWithout(cells) && (z >= HeadHeight || CanPassAround(walkerBoxes) && CanReachPickups(walkerBoxes)));
     }
 
     public void AddObject(KnownObject id, Vector2 point, float z, Angle direction = default)
@@ -274,12 +357,14 @@ internal sealed class Occupancy
             _pickups.Add(point);
         }
 
-        if (!_objects.TryFind(id, out var gameObject))
+        if (!_objects.Contains(id))
         {
             return;
         }
 
-        if (z < FloorHeight && IsBlockingUnit(id, gameObject))
+        ref readonly var gameObject = ref _objects[id];
+
+        if (z < FloorHeight && IsBlockingUnit(id, in gameObject))
         {
             _obstacles.Add(Box.Create(gameObject.Size, point, 0.5f));
         }
@@ -295,15 +380,15 @@ internal sealed class Occupancy
             _blockers.Add(Box.Create(gameObject.Size, point, ExtentShare));
         }
 
-        if (IsFloorBlocker(gameObject, z))
+        if (IsFloorBlocker(in gameObject, z))
         {
-            var walkerBoxes = GetWalkerBoxes(id, gameObject, point, direction);
+            var walkerBoxes = GetWalkerBoxes(id, in gameObject, point, direction);
             if (z < HeadHeight)
             {
                 _closers.AddRange(walkerBoxes);
             }
 
-            _open.ExceptWith(GetCells(gameObject, point, walkerBoxes));
+            _open.ExceptWith(GetCells(in gameObject, point, walkerBoxes));
         }
     }
 
@@ -340,11 +425,11 @@ internal sealed class Occupancy
         return path.ToArray();
     }
 
-    public Dictionary<Point, int> MeasureDistances(Point start) => MeasureDistances(start, new HashSet<Point>());
+    public Dictionary<Point, int> MeasureDistances(Point start) => MeasureDistances(start, FrozenSet<Point>.Empty, FrozenSet<GridEdge>.Empty);
 
-    public Dictionary<Point, int> MeasureDistances(Point start, IReadOnlySet<Point> blocked) => MeasureDistances(start, blocked, new HashSet<GridEdge>());
+    public Dictionary<Point, int> MeasureDistances(Point start, IReadOnlySet<Point> blocked) => MeasureDistances(start, blocked, FrozenSet<GridEdge>.Empty);
 
-    public Dictionary<Point, int> MeasureDistances(Point start, IReadOnlySet<GridEdge> closedEdges) => MeasureDistances(start, new HashSet<Point>(), closedEdges);
+    public Dictionary<Point, int> MeasureDistances(Point start, IReadOnlySet<GridEdge> closedEdges) => MeasureDistances(start, FrozenSet<Point>.Empty, closedEdges);
 
     private static bool IsNearBucket(Point bucket, Point other) => Math.Abs(bucket.X - other.X) <= 1 && Math.Abs(bucket.Y - other.Y) <= 1;
 
@@ -357,25 +442,11 @@ internal sealed class Occupancy
         return Vector2.Distance(point, doorway.From + along * t);
     }
 
-    private static bool IsBlockingUnit(KnownObject id, GameObject gameObject) =>
+    private static bool IsBlockingUnit(KnownObject id, in GameObject gameObject) =>
         (id == KnownObject.Crate || !(gameObject.SpriteType.HasFlag(SpriteType.Unit) || gameObject.SpriteType.HasFlag(SpriteType.Avia) || gameObject.SpriteType.HasFlag(SpriteType.Cannon) || gameObject.SpriteClass == SpriteClass.Man))
         && (gameObject.IsSolid || gameObject.Properties.HasFlag(ObjectProperties.BuildSizeToGridZ) || gameObject.IsHittable && gameObject.MoveMask != 0);
 
-    private static bool IsFloorBlocker(GameObject gameObject, float z) => gameObject.IsSolid || z < HeadHeight && gameObject.IsHittable && gameObject.MoveMask != 0;
-
-    private static Box[] GetWalkerBoxes(KnownObject id, GameObject gameObject, Vector2 point, Angle direction)
-    {
-        var margin = WalkerHalf + new Vector2(PassageSlack);
-        var raised = RaisedFootprints.Get(id, direction.GetDirectionIndex(Math.Max(1, gameObject.Directions)));
-        var boxes = new Box[raised.Length + 1];
-        boxes[0] = new Box(point, gameObject.Size.AsVector2() * 0.5f + margin);
-        for (int index = 0; index < raised.Length; index++)
-        {
-            boxes[index + 1] = new Box(point + raised[index].Center, raised[index].Half + margin);
-        }
-
-        return boxes;
-    }
+    private static bool IsFloorBlocker(in GameObject gameObject, float z) => gameObject.IsSolid || z < HeadHeight && gameObject.IsHittable && gameObject.MoveMask != 0;
 
     private static bool MarkBox(Span<bool> marks, int columns, int rows, Vector2 corner, Box box, float margin, bool isBucketed = false)
     {
@@ -437,11 +508,30 @@ internal sealed class Occupancy
         return label;
     }
 
+    private ReadOnlySpan<Box> GetWalkerBoxes(KnownObject id, in GameObject gameObject, Vector2 point, Angle direction)
+    {
+        var margin = WalkerHalf + new Vector2(PassageSlack);
+        var raised = RaisedFootprints.Get(id, direction.GetDirectionIndex(Math.Max(1, gameObject.Directions)));
+        if (_walkerBoxes.Length < raised.Length + 1)
+        {
+            _walkerBoxes = new Box[raised.Length + 1];
+        }
+
+        var boxes = _walkerBoxes.AsSpan(0, raised.Length + 1);
+        boxes[0] = new Box(point, gameObject.Size.AsVector2() * 0.5f + margin);
+        for (int index = 0; index < raised.Length; index++)
+        {
+            boxes[index + 1] = new Box(point + raised[index].Center, raised[index].Half + margin);
+        }
+
+        return boxes;
+    }
+
     private Dictionary<Point, int> MeasureDistances(Point start, IReadOnlySet<Point> blocked, IReadOnlySet<GridEdge> closedEdges)
     {
         var steps = new Dictionary<Point, int> { [start] = 0 };
-        var queue = new Queue<Point>([start]);
-        while (queue.TryDequeue(out var cell))
+        _floodQueue.Enqueue(start);
+        while (_floodQueue.TryDequeue(out var cell))
         {
             foreach (var step in Steps)
             {
@@ -450,7 +540,7 @@ internal sealed class Occupancy
                 if (_structure.Cells.ContainsKey(next) && !steps.ContainsKey(next) && !IsBlocking(edge) && !closedEdges.Contains(edge) && !blocked.Contains(next))
                 {
                     steps[next] = steps[cell] + 1;
-                    queue.Enqueue(next);
+                    _floodQueue.Enqueue(next);
                 }
             }
         }
@@ -458,20 +548,32 @@ internal sealed class Occupancy
         return steps;
     }
 
-    private bool IsInKeptSpace(GameObject gameObject, Vector2 point)
+    private bool IsInKeptSpace(in GameObject gameObject, Vector2 point)
     {
-        if (_sites.Exists(site => point.Y > site.Y && Vector2.Distance(site, point) < SiteFrontClearance))
+        foreach (var site in _sites)
         {
-            return true;
+            if (point.Y > site.Y && Vector2.Distance(site, point) < SiteFrontClearance)
+            {
+                return true;
+            }
         }
 
         var box = Box.Create(gameObject.Size, point, ExtentShare);
-        return _keepClear.Exists(spot => box.GetDistance(spot.Center) < spot.Reach);
+        foreach (var spot in _keepClear)
+        {
+            if (box.GetDistance(spot.Center) < spot.Reach)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private HashSet<Point> GetCells(GameObject gameObject, Vector2 point, ReadOnlySpan<Box> walkerBoxes)
+    private HashSet<Point> GetCells(in GameObject gameObject, Vector2 point, ReadOnlySpan<Box> walkerBoxes)
     {
-        var cells = GetCells(gameObject, point);
+        _cells.Clear();
+        AddCells(in gameObject, point, _cells);
         var margin = WalkerHalf + new Vector2(PassageSlack);
         foreach (var box in walkerBoxes[1..])
         {
@@ -480,18 +582,17 @@ internal sealed class Occupancy
             {
                 for (int y = -1; y <= 1; y++)
                 {
-                    cells.Add(Grid.GetCell(box.Center + new Vector2(x * half.X, y * half.Y)));
+                    _cells.Add(Grid.GetCell(box.Center + new Vector2(x * half.X, y * half.Y)));
                 }
             }
         }
 
-        return cells;
+        return _cells;
     }
 
-    private HashSet<Point> GetCells(GameObject gameObject, Vector2 point)
+    private void AddCells(in GameObject gameObject, Vector2 point, HashSet<Point> cells)
     {
         var half = gameObject.Size.AsVector2() * ExtentShare;
-        var cells = new HashSet<Point>();
         for (int x = -1; x <= 1; x++)
         {
             for (int y = -1; y <= 1; y++)
@@ -499,8 +600,6 @@ internal sealed class Occupancy
                 cells.Add(Grid.GetCell(point + new Vector2(x * half.X, y * half.Y)));
             }
         }
-
-        return cells;
     }
 
     private void EnsureRouteBuffers(int size)
@@ -570,7 +669,7 @@ internal sealed class Occupancy
         return isAnyBlocked;
     }
 
-    private bool CanPassAround(Box[] walkerBoxes)
+    private bool CanPassAround(ReadOnlySpan<Box> walkerBoxes)
     {
         var low = walkerBoxes[0].Center - walkerBoxes[0].Half;
         var high = walkerBoxes[0].Center + walkerBoxes[0].Half;
@@ -637,7 +736,7 @@ internal sealed class Occupancy
         return true;
     }
 
-    private bool CanReachPickups(Box[] walkerBoxes)
+    private bool CanReachPickups(ReadOnlySpan<Box> walkerBoxes)
     {
         foreach (var pickup in _pickups)
         {
@@ -653,7 +752,7 @@ internal sealed class Occupancy
         return true;
     }
 
-    private bool HasSpotNear(Vector2 point, Box[] walkerBoxes)
+    private bool HasSpotNear(Vector2 point, ReadOnlySpan<Box> walkerBoxes)
     {
         var window = new Box(point, new Vector2(PickupSpotReach));
         int columns = (int)(window.Half.X * 2 / RouteStep) + 1;
@@ -699,34 +798,34 @@ internal sealed class Occupancy
 
     private bool IsFloorJoinedWithout(HashSet<Point> cells)
     {
-        var closing = new List<Point>(cells.Count);
+        _closing.Clear();
         foreach (var cell in cells)
         {
             if (_open.Contains(cell))
             {
-                closing.Add(cell);
+                _closing.Add(cell);
             }
         }
 
-        if (closing.Count == 0)
+        if (_closing.Count == 0)
         {
             return true;
         }
 
-        if (closing.Contains(Start))
+        if (_closing.Contains(Start))
         {
             return false;
         }
 
-        _open.ExceptWith(closing);
-        bool isJoined = IsJoinedAround(closing) || FloodOpen(Start, null).Count == _open.Count;
-        _open.UnionWith(closing);
+        _open.ExceptWith(_closing);
+        bool isJoined = IsJoinedAround(_closing) || FloodOpen(Start, null).Count == _open.Count;
+        _open.UnionWith(_closing);
         return isJoined;
     }
 
     private bool IsJoinedAround(List<Point> closing)
     {
-        var sides = new HashSet<Point>();
+        _sides.Clear();
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
         foreach (var cell in closing)
         {
@@ -739,18 +838,25 @@ internal sealed class Occupancy
                 var other = cell + step;
                 if (_open.Contains(other) && !IsBlocking(GridEdge.Between(cell, other)))
                 {
-                    sides.Add(other);
+                    _sides.Add(other);
                 }
             }
         }
 
-        if (sides.Count <= 1)
+        if (_sides.Count <= 1)
         {
             return true;
         }
 
-        var reached = FloodOpen(sides.First(), new Rectangle(minX - DetourCells, minY - DetourCells, maxX - minX + 2 * DetourCells + 1, maxY - minY + 2 * DetourCells + 1));
-        foreach (var side in sides)
+        var first = default(Point);
+        foreach (var side in _sides)
+        {
+            first = side;
+            break;
+        }
+
+        var reached = FloodOpen(first, new Rectangle(minX - DetourCells, minY - DetourCells, maxX - minX + 2 * DetourCells + 1, maxY - minY + 2 * DetourCells + 1));
+        foreach (var side in _sides)
         {
             if (!reached.Contains(side))
             {
@@ -763,20 +869,21 @@ internal sealed class Occupancy
 
     private HashSet<Point> FloodOpen(Point from, Rectangle? window)
     {
-        var reached = new HashSet<Point> { from };
-        var queue = new Queue<Point>([from]);
-        while (queue.TryDequeue(out var cell))
+        _flooded.Clear();
+        _flooded.Add(from);
+        _floodQueue.Enqueue(from);
+        while (_floodQueue.TryDequeue(out var cell))
         {
             foreach (var step in Steps)
             {
                 var next = cell + step;
-                if (_open.Contains(next) && (window is null || window.Value.Contains(next)) && !IsBlocking(GridEdge.Between(cell, next)) && reached.Add(next))
+                if (_open.Contains(next) && (window is null || window.Value.Contains(next)) && !IsBlocking(GridEdge.Between(cell, next)) && _flooded.Add(next))
                 {
-                    queue.Enqueue(next);
+                    _floodQueue.Enqueue(next);
                 }
             }
         }
 
-        return reached;
+        return _flooded;
     }
 }

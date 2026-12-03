@@ -599,7 +599,7 @@ internal sealed class FightPlanner
         return spawners.ToArray();
     }
 
-    private int GetHitPoints(KnownObject id) => _objects.TryFind(id, out var found) ? found.MaxHp : 0;
+    private int GetHitPoints(KnownObject id) => _objects.GetValueOrDefault(id).MaxHp;
 
     private sealed record FightRule(float[] OpeningRanks, float OpeningAmbushShare, float PureShare, float MixedVariantMax);
 }

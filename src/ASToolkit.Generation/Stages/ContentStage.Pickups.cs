@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
@@ -48,7 +49,7 @@ internal sealed partial class ContentStage
     private void PlacePickups()
     {
         _solids = _structure.Writer.Sprites
-            .Where(sprite => sprite.Position.Z <= 0 && sprite.Id.PickupCategory is null && !KnownObject.Floors.Contains(sprite.Id) && _objects.TryFind(sprite.Id, out var gameObject) && gameObject.IsSolid)
+            .Where(sprite => sprite.Position.Z <= 0 && sprite.Id.PickupCategory is null && !KnownObject.Floors.Contains(sprite.Id) && _objects.Contains(sprite.Id) && _objects[sprite.Id].IsSolid)
             .Select(sprite => sprite.Position.AsVector2())
             .ToLookup(GetBucket);
 
@@ -273,42 +274,45 @@ internal sealed partial class ContentStage
     {
         bool isCash = heap[0].PickupCategory == ItemCategory.Money;
         bool isCloset = IsCloset(room);
-        var cells = _roomCells[room.Id]
-            .Where(cell => !_occupancy.Taken.Contains(cell) && (isCloset || _occupancy.Distance.ContainsKey(cell)) && (spot is null || GetSpot(cell) == spot))
-            .Select(cell => (Cell: cell, Point: FindPileSpot(cell)))
-            .Where(pair => pair.Point is not null && Allows(pair.Point.Value) && heap.All(id => _occupancy.CanPlace(id, pair.Point.Value, 0)))
-            .ToArray();
-
-        _rng.Shuffle(cells);
-        foreach (var (cell, point) in cells)
+        _pileCells.Clear();
+        foreach (var cell in _roomCells[room.Id])
         {
-            var origin = point!.Value;
-            var laid = new List<Vector2>();
+            if (!_occupancy.Taken.Contains(cell) && (isCloset || _occupancy.Distance.ContainsKey(cell)) && (spot is null || GetSpot(cell) == spot))
+            {
+                _pileCells.Add(cell);
+            }
+        }
+
+        var order = CollectionsMarshal.AsSpan(_pileCells);
+        _rng.Shuffle(order);
+        foreach (var cell in order)
+        {
+            var point = FindPileSpot(cell);
+            if (point is null || !CanPileAt(point.Value, isCloset, isCash) || !CanPlaceAll(heap, point.Value))
+            {
+                continue;
+            }
+
+            _laid.Clear();
             foreach (var id in heap)
             {
-                var at = PileOffsets
-                    .Select(offset => origin + offset * scale)
-                    .Where(candidate => _occupancy.GetClearance(candidate) >= PileClearance && Allows(candidate) && _occupancy.CanPlace(id, candidate, 0) && laid.TrueForAll(other => Vector2.Distance(other, candidate) >= Occupancy.PickupGap))
-                    .OrderBy(candidate => spot is null or PartSpot.Center || GetSpot(_structure.Grid.GetCell(candidate)) == spot ? 0 : 1)
-                    .Cast<Vector2?>()
-                    .FirstOrDefault();
-
+                var at = FindPileOffset(id, point.Value, scale, spot, _laid, isCloset, isCash);
                 if (at is null)
                 {
                     break;
                 }
 
-                laid.Add(at.Value);
+                _laid.Add(at.Value);
             }
 
-            if (laid.Count < heap.Length)
+            if (_laid.Count < heap.Length)
             {
                 continue;
             }
 
             for (int i = 0; i < heap.Length; i++)
             {
-                _placer.CommitObject(heap[i], laid[i], _occupancy.GetRestingHeight(heap[i]), default(Angle), default, null);
+                _placer.CommitObject(heap[i], _laid[i], _occupancy.GetRestingHeight(heap[i]), default(Angle), default, null);
             }
 
             _occupancy.Taken.Add(cell);
@@ -316,7 +320,50 @@ internal sealed partial class ContentStage
         }
 
         return false;
-        bool Allows(Vector2 at) => (isCloset || _occupancy.IsVisible(at)) && (!isCash || IsBySolid(at));
+    }
+
+    private bool CanPileAt(Vector2 at, bool isCloset, bool isCash) => (isCloset || _occupancy.IsVisible(at)) && (!isCash || IsBySolid(at));
+
+    private bool CanPlaceAll(ReadOnlySpan<KnownObject> heap, Vector2 point)
+    {
+        foreach (var id in heap)
+        {
+            if (!_occupancy.CanPlace(id, point, 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Vector2? FindPileOffset(KnownObject id, Vector2 origin, float scale, PartSpot? spot, List<Vector2> laid, bool isCloset, bool isCash)
+    {
+        Vector2? fallback = null;
+        foreach (var offset in PileOffsets)
+        {
+            var candidate = origin + offset * scale;
+            bool isPreferred = spot is null or PartSpot.Center || GetSpot(_structure.Grid.GetCell(candidate)) == spot;
+            if (!isPreferred && fallback is not null)
+            {
+                continue;
+            }
+
+            if (_occupancy.GetClearance(candidate) < PileClearance || !CanPileAt(candidate, isCloset, isCash)
+                || !_occupancy.CanPlace(id, candidate, 0) || Occupancy.IsNearAny(laid, candidate, Occupancy.PickupGap))
+            {
+                continue;
+            }
+
+            if (isPreferred)
+            {
+                return candidate;
+            }
+
+            fallback = candidate;
+        }
+
+        return fallback;
     }
 
     private Vector2? FindPileSpot(Point cell)
@@ -352,12 +399,12 @@ internal sealed partial class ContentStage
 
     private PartSpot GetSpot(Point cell)
     {
-        bool[] walled = Enumerable.Range(0, 4)
-            .Select(side => _occupancy.IsBlocking(GridEdge.Of(cell, side)))
-            .ToArray();
-
-        bool isCorner = (walled[0] || walled[1]) && (walled[2] || walled[3]);
-        return isCorner ? PartSpot.Corner : walled.Any(side => side) ? PartSpot.Wall : PartSpot.Center;
+        bool isRightBlocked = _occupancy.IsBlocking(GridEdge.Of(cell, 0));
+        bool isLeftBlocked = _occupancy.IsBlocking(GridEdge.Of(cell, 1));
+        bool isLowerBlocked = _occupancy.IsBlocking(GridEdge.Of(cell, 2));
+        bool isUpperBlocked = _occupancy.IsBlocking(GridEdge.Of(cell, 3));
+        bool isCorner = (isRightBlocked || isLeftBlocked) && (isLowerBlocked || isUpperBlocked);
+        return isCorner ? PartSpot.Corner : isRightBlocked || isLeftBlocked || isLowerBlocked || isUpperBlocked ? PartSpot.Wall : PartSpot.Center;
     }
 
     private T DrawRandom<T>(IReadOnlyList<T> sample) => sample[_rng.Next(sample.Count)];

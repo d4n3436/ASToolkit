@@ -11,11 +11,13 @@ internal sealed class InspectObjectCommand : Command<InspectObjectSettings>
     {
         var objects = ObjectTable.Load(Path.Combine(settings.Game, "objects.res"));
         var id = (KnownObject)settings.Id;
-        if (!objects.TryFind(id, out var obj))
+        if (!objects.Contains(id))
         {
             AnsiConsole.MarkupLine($"[red]Could not find object {settings.Id}.[/]");
             return 1;
         }
+
+        ref readonly var obj = ref objects[id];
 
         var table = new Table().HideHeaders().AddColumns("Field", "Value");
         table.AddRow("id", $"{settings.Id} {Markup.Escape(objects.GetName(id))}");
@@ -40,23 +42,22 @@ internal sealed class InspectObjectCommand : Command<InspectObjectSettings>
 
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLine("[bold]link chain[/]");
-        var current = obj;
         var currentId = id;
         bool isBlocking = false;
-        bool hasPlayer = objects.TryFind(KnownObject.SequelPlayer, out var player);
+        bool hasPlayer = objects.Contains(KnownObject.SequelPlayer);
         for (int depth = 0; depth < MaxLinkDepth; depth++)
         {
-            bool isBlockingHere = current.IsSolid || (objects.IsAlienShooter2 && hasPlayer && current.Blocks(player));
+            ref readonly var current = ref objects[currentId];
+            bool isBlockingHere = current.IsSolid || (objects.IsAlienShooter2 && hasPlayer && current.Blocks(in objects[KnownObject.SequelPlayer]));
             isBlocking |= isBlockingHere;
             AnsiConsole.MarkupLine($"  {(int)currentId} {Markup.Escape(objects.GetName(currentId))}{(isBlockingHere ? " [yellow]blocks[/]" : "")}");
-            if (current.Link == 0 || !objects.TryFind(current.Link, out var next))
+            if (current.Link == 0 || !objects.Contains(current.Link))
             {
                 break;
             }
 
             AnsiConsole.MarkupLine($"    offset ({current.LinkOffset.X}, {current.LinkOffset.Y}, {current.LinkOffset.Z})");
             currentId = current.Link;
-            current = next;
         }
 
         AnsiConsole.MarkupLine($"blocks the player: {(isBlocking ? "[yellow]yes[/]" : "no")}");

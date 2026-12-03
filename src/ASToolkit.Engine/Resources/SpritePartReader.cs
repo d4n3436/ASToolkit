@@ -86,22 +86,23 @@ public sealed class SpritePartReader
         var id = sprite.Id;
         var position = sprite.Position;
         var scale = sprite.Scale;
-        for (int depth = 0; depth < MaxLinkDepth && _objects.TryFind(id, out var obj); depth++)
+        for (int depth = 0; depth < MaxLinkDepth && _objects.Contains(id); depth++)
         {
             string path = _objects.GetPath(id);
             var file = GetFile(path);
             var framed = file is { FrameCount: > 0 } ? file : null;
-            int frame = framed is null ? 0 : obj.GetFrame(sprite.Direction, framed.Value.FrameCount);
-            yield return new SpritePart(id, obj, path, framed, frame, position, scale);
+            int frame = framed is null ? 0 : _objects[id].GetFrame(sprite.Direction, framed.Value.FrameCount);
+            yield return new SpritePart(id, path, framed, frame, position, scale);
 
-            if (obj.Link == 0 || !_objects.TryFind(obj.Link, out var linked))
+            var link = _objects[id].Link;
+            if (link == 0 || !_objects.Contains(link))
             {
                 yield break;
             }
 
-            position += obj.GetLinkOffset(linked, file, frame, sprite.Direction);
+            position += _objects[id].GetLinkOffset(in _objects[link], file, frame, sprite.Direction);
             scale = Vector3.One;
-            id = obj.Link;
+            id = link;
         }
     }
 
@@ -121,9 +122,7 @@ public sealed class SpritePartReader
         return points;
     }
 
-    internal ReadOnlyMemory<byte> GetBytes(string path) => GetFile(path)?.Data ?? default;
-
-    internal VidResource? GetFile(string path)
+    private VidResource? GetFile(string path)
     {
         if (!_files.TryGetValue(path, out var file))
         {

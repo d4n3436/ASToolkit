@@ -344,7 +344,7 @@ public class LevelPipelineIntegrationTests
                 return room >= 0 ? rooms[room].Phase : -1;
             }
 
-            int GetHitPoints(KnownObject id) => id.IsEndlessGenerator || !objects.TryFind(id, out var found) ? 0 : found.MaxHp;
+            int GetHitPoints(KnownObject id) => id.IsEndlessGenerator || !objects.Contains(id) ? 0 : objects[id].MaxHp;
         }
 
         Assert.True(broken.Count == 0, string.Join(Environment.NewLine, broken));
@@ -395,7 +395,7 @@ public class LevelPipelineIntegrationTests
             foreach (var kind in fights.SelectMany(fight => fight.Groups.SelectMany(group => group)).Distinct().Where(kind => firstLevels.GetValueOrDefault(kind) == generated.Number))
             {
                 var first = fights.First(fight => fight.Groups.Any(group => group.Contains(kind)));
-                int single = generated.Objects.TryFind(kind, out var found) ? found.MaxHp : 0;
+                int single = generated.Objects.Contains(kind) ? generated.Objects[kind].MaxHp : 0;
                 bool isAmbush = first.Trigger is not null;
                 if (isAmbush || first.HitPoints > median + LightestIntroduction * single)
                 {
@@ -426,10 +426,10 @@ public class LevelPipelineIntegrationTests
                 .MinBy(door => hops.GetValueOrDefault(door.GetOther(trigger), int.MaxValue));
 
             var edges = entrance.GetEdges();
-            var door = (rooms.Grid.ToWorld(edges[0].At) + rooms.Grid.ToWorld(edges[^1].End)) / 2;
+            var doorway = (rooms.Grid.ToWorld(edges[0].At) + rooms.Grid.ToWorld(edges[^1].End)) / 2;
             (var point, int radius) = generated.Level.Script.Blackout!.Value;
             bool inside = generated.GetRoom(point) == trigger;
-            float distance = Distance(point, new PointF(door.X, door.Y));
+            float distance = Distance(point, new PointF(doorway));
             if (!inside || distance <= radius)
             {
                 broken.Add($"{generated.Name}: trigger {(inside ? "reaching its door" : "outside the trigger room")}");
@@ -485,7 +485,7 @@ public class LevelPipelineIntegrationTests
 
             var objects = generated.Objects;
             var blocked = generated.Level.Map.Sprites.Where(sprite => (sprite.Id.Family is not null || sprite.Id.IsPickup) && !sprite.Id.IsDoor && !sprite.Id.IsAttached && sprite.Id != KnownObject.ElectricPanel
-                && doorways.Any(doorway => Occupancy.IsInDoorFront(doorway, sprite.Position.AsVector2(), objects.TryFind(sprite.Id, out var found) ? 0.5f * MathF.Max(found.Size.X, found.Size.Y) : 0))).ToArray();
+                && doorways.Any(doorway => Occupancy.IsInDoorFront(doorway, sprite.Position.AsVector2(), objects.Contains(sprite.Id) ? 0.5f * MathF.Max(objects[sprite.Id].Size.X, objects[sprite.Id].Size.Y) : 0))).ToArray();
             if (blocked.Length > 0)
             {
                 broken.Add($"{generated.Name}: {string.Join(", ", blocked.Select(sprite => $"{sprite.Id} at {sprite.Position.X:0},{sprite.Position.Y:0} z {sprite.Position.Z:0}"))} in front of a doorway");
@@ -687,11 +687,11 @@ public class LevelPipelineIntegrationTests
 
         foreach (var sprite in blocking)
         {
-            objects.TryFind(sprite.Id, out var obj);
+            ref readonly var obj = ref objects[sprite.Id];
             bool raised = sprite.Position.Z >= DecorFloorHeight;
             foreach (var other in blocking.Where(other => !ReferenceEquals(other, sprite) && other.Position.Z >= DecorFloorHeight == raised))
             {
-                objects.TryFind(other.Id, out var otherObj);
+                ref readonly var otherObj = ref objects[other.Id];
                 float spacing = relations.GetSpacing(wallSet, sprite.Id, other.Id, raised);
                 if (Math.Abs(other.Position.X - sprite.Position.X) < spacing * (obj.Size.X + otherObj.Size.X) - SpacingSlack
                     && Math.Abs(other.Position.Y - sprite.Position.Y) < spacing * (obj.Size.Y + otherObj.Size.Y) - SpacingSlack)
@@ -704,8 +704,8 @@ public class LevelPipelineIntegrationTests
 
         foreach (var pickup in map.Sprites.Where(sprite => sprite.Id.IsPickup))
         {
-            var under = floor.FirstOrDefault(sprite => objects.TryFind(sprite.Id, out var obj)
-                && Math.Abs(pickup.Position.X - sprite.Position.X) <= obj.Size.X * UnderShare && Math.Abs(pickup.Position.Y - sprite.Position.Y) <= obj.Size.Y * UnderShare);
+            var under = floor.FirstOrDefault(sprite => objects.Contains(sprite.Id)
+                && Math.Abs(pickup.Position.X - sprite.Position.X) <= objects[sprite.Id].Size.X * UnderShare && Math.Abs(pickup.Position.Y - sprite.Position.Y) <= objects[sprite.Id].Size.Y * UnderShare);
             if (under is not null)
             {
                 faults.Add($"{name}: {pickup.Id} at ({pickup.Position.X:0}, {pickup.Position.Y:0}) lies under {under.Id}");
@@ -793,8 +793,8 @@ public class LevelPipelineIntegrationTests
     private static PointF ToPoint(Vector2 point) => new(point.X, point.Y);
 
     private static bool HasSupport(ObjectTable objects, MergedMapSprite[] sprites, MergedMapSprite sprite) =>
-        sprites.Any(other => other.Position.Z < sprite.Position.Z - 2 && objects.TryFind(other.Id, out var obj) && obj.Size.Z >= 5
-            && Math.Abs(other.Position.X - sprite.Position.X) <= obj.Size.X + 6 && Math.Abs(other.Position.Y - sprite.Position.Y) <= obj.Size.Y + 6);
+        sprites.Any(other => other.Position.Z < sprite.Position.Z - 2 && objects.Contains(other.Id) && objects[other.Id].Size.Z >= 5
+            && Math.Abs(other.Position.X - sprite.Position.X) <= objects[other.Id].Size.X + 6 && Math.Abs(other.Position.Y - sprite.Position.Y) <= objects[other.Id].Size.Y + 6);
 
     private static (int Raised, int Unsupported) CountSupport(MapResourceBuilder map, ObjectTable objects)
     {

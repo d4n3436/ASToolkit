@@ -186,7 +186,7 @@ public class ExecFuncTests
         Assert.Equal(vid.MaxHp * 2, monster.Hp);
         Assert.Equal(50, Read(script, "exchanged"));
         Assert.Equal(56, Read(script, "reloaded"));
-        TestGameFolder.Objects.TryFind((KnownObject)56, out var record);
+        ref readonly var record = ref TestGameFolder.Objects[(KnownObject)56];
         Assert.NotEqual(77, record.DeathDamage);
         Assert.Equal(record.DeathDamage, Read(script, "restored"));
     }

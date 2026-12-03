@@ -24,7 +24,8 @@ public partial class SpriteViewModel : ViewModelBase
     private readonly Stopwatch _clock = new();
     private Map? _map;
     private Sprite? _sprite;
-    private GameObject _record;
+    private ObjectTable? _objects;
+    private KnownObject _recordId;
     private System.Drawing.Rectangle _drawnArea;
     private int _step;
 
@@ -59,6 +60,8 @@ public partial class SpriteViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string Info { get; set; } = "";
+
+    private ref readonly GameObject Record => ref _objects!.GetValueOrDefault(_recordId);
 
     /// <summary>
     /// Opens the objects of a game to inspect.
@@ -99,8 +102,10 @@ public partial class SpriteViewModel : ViewModelBase
             return;
         }
 
-        bool hasRecord = objects.TryFind(vid.RecordId, out _record);
-        string recordLine = hasRecord ? $"  class {_record.SpriteClass}  flags 0x{(int)_record.Properties:x}" : "";
+        _objects = objects;
+        _recordId = vid.RecordId;
+        bool hasRecord = objects.Contains(vid.RecordId);
+        string recordLine = hasRecord ? $"  class {Record.SpriteClass}  flags 0x{(int)Record.Properties:x}" : "";
         Title = $"{(int)vid.Id}  {vid.Name}\n{vid.Path}{recordLine}\n{vid.FileFrameCount} frames  {vid.FrameSize.Width}x{vid.FrameSize.Height}  {vid.SpriteSpeed} ms";
         if (!hasRecord)
         {
@@ -110,14 +115,14 @@ public partial class SpriteViewModel : ViewModelBase
 
         for (int state = 0; state < GameObject.StateCount; state++)
         {
-            if (_record.FrameCounts[state] > 0)
+            if (Record.FrameCounts[state] > 0)
             {
-                States.Add(new AnimationState((SpriteAnimation)state, _record.FrameCounts[state]));
+                States.Add(new AnimationState((SpriteAnimation)state, Record.FrameCounts[state]));
             }
         }
 
-        MaxDirection = Math.Max(0, _record.Directions - 1);
-        Direction = direction.GetDirectionIndex(_record.Directions);
+        MaxDirection = Math.Max(0, Record.Directions - 1);
+        Direction = direction.GetDirectionIndex(Record.Directions);
         SelectedState = States.FirstOrDefault();
         Restart();
         _timer.Start();
@@ -143,7 +148,7 @@ public partial class SpriteViewModel : ViewModelBase
         var vid = _sprite.Vid;
         var canvas = SpriteRenderer.GetFrameArea(vid, Vector3.Zero);
         var area = new System.Drawing.Rectangle(canvas.Location + vid.FrameSize / 2, vid.FrameSize);
-        int start = _record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount;
+        int start = Record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount;
         for (int frame = start; frame < start + SelectedState.FrameCount && frame < vid.FileFrameCount; frame++)
         {
             _sprite.Frame = frame;
@@ -164,7 +169,7 @@ public partial class SpriteViewModel : ViewModelBase
             return;
         }
 
-        int duration = Math.Max(1, _record.GetFrameDuration(SelectedState.State, _sprite.Vid.SpriteSpeed));
+        int duration = Math.Max(1, Record.GetFrameDuration(SelectedState.State, _sprite.Vid.SpriteSpeed));
         if (_clock.ElapsedMilliseconds >= duration)
         {
             _clock.Restart();
@@ -183,7 +188,7 @@ public partial class SpriteViewModel : ViewModelBase
         }
 
         var vid = _sprite.Vid;
-        int frame = _record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount + _step % SelectedState.FrameCount;
+        int frame = Record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount + _step % SelectedState.FrameCount;
         if (frame >= vid.FileFrameCount)
         {
             ClearFrame();

@@ -121,7 +121,8 @@ internal sealed class ShopBot
 
     private int GetHalfLoadCost(int weapon, PlayerImplants implants)
     {
-        if (_ammoBatches[weapon] <= 0 || !_objects.TryFind(KnownObject.GetWeaponTorso(weapon), out var torso) || !_objects.TryGetWeapon(torso, out var record))
+        var torso = KnownObject.GetWeaponTorso(weapon);
+        if (_ammoBatches[weapon] <= 0 || !_objects.Contains(torso) || !_objects.TryGetWeapon(in _objects[torso], out var record))
             return 0;
 
         int capacity = implants.ScaleAmmo(record.Ammo) / InitialAmmoDivisor;
@@ -135,8 +136,8 @@ internal sealed class ShopBot
         {
             var pickup = KnownObject.GetWeaponPickup(weapon);
 
-            if (!ammo.TryGetValue(pickup, out int current) || !_objects.TryFind(KnownObject.GetWeaponTorso(weapon), out var torso) ||
-                !_objects.TryGetWeapon(torso, out var record))
+            var torso = KnownObject.GetWeaponTorso(weapon);
+            if (!ammo.TryGetValue(pickup, out int current) || !_objects.Contains(torso) || !_objects.TryGetWeapon(in _objects[torso], out var record))
             {
                 continue;
             }

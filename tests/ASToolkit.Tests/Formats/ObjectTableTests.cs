@@ -17,7 +17,8 @@ public class ObjectTableTests
         foreach (var row in expected)
         {
             var id = (KnownObject)row.Id;
-            Assert.True(table.TryFind(id, out var obj));
+            Assert.True(table.Contains(id));
+            ref readonly var obj = ref table[id];
             Assert.Equal(row.Flags, (uint)obj.Properties);
             Assert.Equal(row.Type, (uint)obj.SpriteClass);
             Assert.Equal(row.Hp, obj.MaxHp);
@@ -34,7 +35,8 @@ public class ObjectTableTests
         var table = ObjectTable.Load(Path.Combine(TestGameFolder.RequireFolder(), "objects.res"));
         Assert.Equal(174, table.Gravitation);
         Assert.Equal(84, table.Gravitation2);
-        Assert.True(table.TryFind(KnownObject.Monster1, out var monster));
+        Assert.True(table.Contains(KnownObject.Monster1));
+        ref readonly var monster = ref table[KnownObject.Monster1];
         Assert.Equal(0, monster.MaxZSpeed);
         Assert.Equal(1300, monster.Acceleration);
         Assert.Equal(1300, monster.Deceleration);
@@ -47,10 +49,11 @@ public class ObjectTableTests
     {
         string game = TestGameFolder.RequireFolder();
         var table = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        Assert.True(table.TryFind(KnownObject.Monster1, out var monster));
+        Assert.True(table.Contains(KnownObject.Monster1));
+        ref readonly var monster = ref table[KnownObject.Monster1];
         Assert.Equal(11, monster.WeaponIndex);
         Assert.Equal(80, monster.MaxSpeed, 3);
-        Assert.True(table.TryGetWeapon(monster, out var weapon));
+        Assert.True(table.TryGetWeapon(in monster, out var weapon));
         Assert.Equal(830, weapon.DetectRange, 3);
         Assert.Equal(50, weapon.BattleRange, 3);
         Assert.Equal(600, weapon.ReloadTime);
@@ -58,7 +61,8 @@ public class ObjectTableTests
         Assert.Equal(0, weapon.Power, 3);
         var attack = (KnownObject)monster.Children[(int)SpriteAnimation.Fight];
         Assert.Equal(1, monster.ChildCounts[(int)SpriteAnimation.Fight]);
-        Assert.True(table.TryFind(attack, out var hit));
+        Assert.True(table.Contains(attack));
+        ref readonly var hit = ref table[attack];
         Assert.Equal(4, hit.DeathDamage);
     }
 
@@ -69,7 +73,8 @@ public class ObjectTableTests
         var table = ObjectTable.Load(Path.Combine(game, "objects.res"));
         foreach (var id in table.Ids)
         {
-            Assert.True(table.TryFind(id, out var obj));
+            Assert.True(table.Contains(id));
+            ref readonly var obj = ref table[id];
             Assert.InRange(obj.Directions, 1, 256);
             Assert.InRange(obj.FramesPerDirection, 0, 4096);
             Assert.InRange(obj.Gamma.Red, -255, 255);
@@ -84,8 +89,11 @@ public class ObjectTableTests
     {
         string game = TestGameFolder.RequireFolder();
         var table = ObjectTable.Load(Path.Combine(game, "objects.res"));
-        Assert.True(table.TryFind(table.IsAlienShooter2 ? KnownObject.SequelPlayer : KnownObject.PlayerLegs, out var legs));
-        Assert.True(table.TryFind(legs.Link, out var torso));
+        var legsId = table.IsAlienShooter2 ? KnownObject.SequelPlayer : KnownObject.PlayerLegs;
+        Assert.True(table.Contains(legsId));
+        ref readonly var legs = ref table[legsId];
+        Assert.True(table.Contains(legs.Link));
+        ref readonly var torso = ref table[legs.Link];
         Assert.Equal(SpriteType.Sprite, torso.SpriteType);
         Assert.Equal(table.IsAlienShooter2 ? 0 : 33, legs.LinkOffset.Z);
     }
@@ -126,7 +134,8 @@ public class ObjectTableTests
         {
             File.WriteAllBytes(path, BuildObjectsRes(((int)KnownObject.Font, "motion", body, @"vid\font.vid")));
             var table = ObjectTable.Load(path);
-            Assert.True(table.TryFind(KnownObject.Font, out var obj));
+            Assert.True(table.Contains(KnownObject.Font));
+            ref readonly var obj = ref table[KnownObject.Font];
             Assert.Equal((CollisionLayers)collisionMask, obj.MoveMask);
             Assert.Equal(180, obj.MaxSpeed);
             Assert.Equal(42, obj.MaxZSpeed);

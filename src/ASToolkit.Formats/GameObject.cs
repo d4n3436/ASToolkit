@@ -375,7 +375,7 @@ public readonly struct GameObject
     /// </summary>
     /// <param name="walker">The walking unit.</param>
     /// <returns><see langword="true"/> if the object blocks the unit; otherwise, <see langword="false"/>.</returns>
-    public bool Blocks(GameObject walker) =>
+    public bool Blocks(in GameObject walker) =>
         SpriteClass != SpriteClass.BuiltTerrain && (MoveMask & walker.MoveMask) != 0 && !SpriteType.HasFlag(SpriteType.Unit)
         && !(SpriteType.HasFlag(SpriteType.Dummy) && !IsSolid) && !SpriteType.HasFlag(SpriteType.Avia) && !SpriteType.HasFlag(SpriteType.Cannon)
         && !(IsHittable && MaxHp > 0);
@@ -422,7 +422,7 @@ public readonly struct GameObject
     /// <param name="frameIndex">The frame shown by the object.</param>
     /// <param name="dir">The direction.</param>
     /// <returns>The offset from the object's position.</returns>
-    public Vector3 GetLinkOffset(GameObject attached, VidResource? file, int frameIndex, Angle dir)
+    public Vector3 GetLinkOffset(in GameObject attached, VidResource? file, int frameIndex, Angle dir)
     {
         bool isFixed = attached.Properties.HasFlag(ObjectProperties.FixedOffset);
 

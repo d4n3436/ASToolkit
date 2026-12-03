@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using ASToolkit.Generation.Model;
 
 namespace ASToolkit.Generation.Grammar;
@@ -7,60 +8,273 @@ internal sealed partial class GrammarBuilder
 {
     private static List<Rectangle> SubtractRectangles(Rectangle rect, List<Rectangle> bites)
     {
-        int[] cuts = bites
-            .SelectMany(bite => new[] { bite.Top, bite.Bottom })
-            .Append(rect.Top)
-            .Append(rect.Bottom)
-            .Distinct()
-            .Order()
-            .ToArray();
-
         var result = new List<Rectangle>();
-        for (int i = 0; i + 1 < cuts.Length; i++)
-        {
-            int x = rect.Left;
-            foreach (var bite in bites.Where(bite => bite.Top <= cuts[i] && bite.Bottom >= cuts[i + 1]).OrderBy(bite => bite.Left))
-            {
-                result.AddRange(bite.Left > x ? [Rectangle.FromLTRB(x, cuts[i], bite.Left, cuts[i + 1])] : []);
-                x = Math.Max(x, bite.Right);
-            }
-
-            result.AddRange(x < rect.Right ? [Rectangle.FromLTRB(x, cuts[i], rect.Right, cuts[i + 1])] : []);
-        }
-
+        AddDifference(rect, CollectionsMarshal.AsSpan(bites), result);
         return result;
     }
 
-    private static bool IsAwkward(List<Rectangle> rects, bool hasJogs = false) => (!hasJogs && HasJog(rects)) || (rects.Sum(rect => rect.Width * rect.Height) <= 64 && HasZigzag(rects));
+    private static void AddDifference(Rectangle rect, ReadOnlySpan<Rectangle> bites, List<Rectangle> result)
+    {
+        int cutCount = bites.Length * 2 + 2;
+        var cuts = cutCount <= MaxStackRects ? stackalloc int[cutCount] : new int[cutCount];
+        var order = bites.Length <= MaxStackRects ? stackalloc int[bites.Length] : new int[bites.Length];
+        int count = 0;
+        foreach (var bite in bites)
+        {
+            cuts[count++] = bite.Top;
+            cuts[count++] = bite.Bottom;
+        }
+
+        cuts[count++] = rect.Top;
+        cuts[count++] = rect.Bottom;
+        cuts.Sort();
+        int unique = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (unique == 0 || cuts[unique - 1] != cuts[i])
+            {
+                cuts[unique++] = cuts[i];
+            }
+        }
+
+        for (int i = 0; i + 1 < unique; i++)
+        {
+            int crossing = 0;
+            for (int biteIndex = 0; biteIndex < bites.Length; biteIndex++)
+            {
+                if (bites[biteIndex].Top > cuts[i] || bites[biteIndex].Bottom < cuts[i + 1])
+                {
+                    continue;
+                }
+
+                int at = crossing++;
+                while (at > 0 && bites[order[at - 1]].Left > bites[biteIndex].Left)
+                {
+                    order[at] = order[at - 1];
+                    at--;
+                }
+
+                order[at] = biteIndex;
+            }
+
+            int x = rect.Left;
+            foreach (int biteIndex in order[..crossing])
+            {
+                if (bites[biteIndex].Left > x)
+                {
+                    result.Add(Rectangle.FromLTRB(x, cuts[i], bites[biteIndex].Left, cuts[i + 1]));
+                }
+
+                x = Math.Max(x, bites[biteIndex].Right);
+            }
+
+            if (x < rect.Right)
+            {
+                result.Add(Rectangle.FromLTRB(x, cuts[i], rect.Right, cuts[i + 1]));
+            }
+        }
+    }
+
+    private static bool IsAwkward(List<Rectangle> rects, bool hasJogs = false) => (!hasJogs && HasJog(rects)) || (GetArea(rects) <= 64 && HasZigzag(rects));
+
+    private static int GetArea(List<Rectangle> rects)
+    {
+        int area = 0;
+        foreach (var rect in rects)
+        {
+            area += rect.Width * rect.Height;
+        }
+
+        return area;
+    }
+
+    private static Rectangle GetBounds(List<Rectangle> rects)
+    {
+        var box = rects[0];
+        for (int i = 1; i < rects.Count; i++)
+        {
+            box = Rectangle.Union(box, rects[i]);
+        }
+
+        return box;
+    }
+
+    private static bool IsCovered(ReadOnlySpan<Rectangle> rects, Point cell)
+    {
+        foreach (var rect in rects)
+        {
+            if (rect.Contains(cell))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasZigzag(List<Rectangle> rects)
     {
-        var box = rects.Aggregate(Rectangle.Union);
-        return (IsMissing(box.Left, box.Top) && IsMissing(box.Right - 1, box.Bottom - 1)) || (IsMissing(box.Right - 1, box.Top) && IsMissing(box.Left, box.Bottom - 1));
-        
-        bool IsMissing(int x, int y) => !rects.Exists(rect => rect.Contains(x, y));
+        var box = GetBounds(rects);
+        var span = CollectionsMarshal.AsSpan(rects);
+        return (!IsCovered(span, new Point(box.Left, box.Top)) && !IsCovered(span, new Point(box.Right - 1, box.Bottom - 1)))
+            || (!IsCovered(span, new Point(box.Right - 1, box.Top)) && !IsCovered(span, new Point(box.Left, box.Bottom - 1)));
     }
 
     private static bool HasJog(List<Rectangle> rects)
     {
-        var cells = rects.SelectMany(rect => Enumerable.Range(0, rect.Width * rect.Height).Select(i => new Point(rect.Left + (i % rect.Width), rect.Top + (i / rect.Width)))).ToHashSet();
-        Size[] steps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
-        return cells.Any(cell => steps.Any(d => new[] { new Size(d.Height, d.Width), new Size(-d.Height, -d.Width) }
-            .Any(p => !cells.Contains(cell + d) && cells.Contains(cell + p) && cells.Contains(cell + p + d) && !cells.Contains(cell + p + d + d))));
+        var span = CollectionsMarshal.AsSpan(rects);
+        foreach (var rect in span)
+        {
+            for (int y = rect.Top; y < rect.Bottom; y++)
+            {
+                for (int x = rect.Left; x < rect.Right; x++)
+                {
+                    var cell = new Point(x, y);
+                    foreach (var step in JogSteps)
+                    {
+                        if (IsJog(span, cell, step, new Size(step.Height, step.Width)) || IsJog(span, cell, step, new Size(-step.Height, -step.Width)))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
     }
+
+    private static bool IsJog(ReadOnlySpan<Rectangle> rects, Point cell, Size step, Size across) =>
+        !IsCovered(rects, cell + step) && IsCovered(rects, cell + across) && IsCovered(rects, cell + across + step) && !IsCovered(rects, cell + across + step + step);
 
     private static bool IsWhole(List<Rectangle> rects)
     {
-        var reached = new HashSet<int> { 0 };
-        for (int i = 0; i < reached.Count; i++)
+        if (rects.Count == 0)
         {
-            reached.UnionWith(Enumerable.Range(0, rects.Count).Where(next => GetWall(rects[reached.ElementAt(i)], rects[next]) > 0));
+            return false;
         }
 
-        return reached.Count == rects.Count;
+        var reached = rects.Count <= MaxStackRects ? stackalloc bool[rects.Count] : new bool[rects.Count];
+        var queue = rects.Count <= MaxStackRects ? stackalloc int[rects.Count] : new int[rects.Count];
+        reached[0] = true;
+        queue[0] = 0;
+        int head = 0;
+        int tail = 1;
+        while (head < tail)
+        {
+            var current = rects[queue[head++]];
+            for (int next = 0; next < rects.Count; next++)
+            {
+                if (!reached[next] && GetWall(current, rects[next]) > 0)
+                {
+                    reached[next] = true;
+                    queue[tail++] = next;
+                }
+            }
+        }
+
+        return tail == rects.Count;
     }
 
-    private List<Rectangle> GetOutline(int index) => _parts[index].Rects.Concat(_necks.Where(neck => neck.Value == index).SelectMany(neck => _parts[neck.Key].Rects)).ToList();
+    private static bool HasLine(List<Rectangle> rects, bool isHorizontal, int line)
+    {
+        foreach (var rect in rects)
+        {
+            if (isHorizontal ? rect.Top == line || rect.Bottom == line : rect.Left == line || rect.Right == line)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsOutside(Rectangle bite, Rectangle box, List<Rectangle> others)
+    {
+        var grown = Rectangle.Inflate(bite, 2, 2);
+        foreach (var other in others)
+        {
+            if (other.IntersectsWith(grown)
+                || bite.Top == box.Top && other.IntersectsWith(new Rectangle(bite.Left, bite.Top - 1, bite.Width, 1))
+                || bite.Bottom == box.Bottom && other.IntersectsWith(new Rectangle(bite.Left, bite.Bottom, bite.Width, 1))
+                || bite.Left == box.Left && other.IntersectsWith(new Rectangle(bite.Left - 1, bite.Top, 1, bite.Height))
+                || bite.Right == box.Right && other.IntersectsWith(new Rectangle(bite.Right, bite.Top, 1, bite.Height)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasContainingRectangle(List<Rectangle> rects, Rectangle inner)
+    {
+        foreach (var rect in rects)
+        {
+            if (rect.Contains(inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private List<Rectangle> GetOutline(int index)
+    {
+        _outline.Clear();
+        _outline.AddRange(_parts[index].Rects);
+        foreach (var neck in _necks)
+        {
+            if (neck.Value == index)
+            {
+                _outline.AddRange(_parts[neck.Key].Rects);
+            }
+        }
+
+        return _outline;
+    }
+
+    private List<Rectangle> GetOutlineWith(int index, Rectangle extra)
+    {
+        var outline = GetOutline(index);
+        outline.Add(extra);
+        return outline;
+    }
+
+    private List<Rectangle> GetShapeWith(int index, Rectangle extra)
+    {
+        _shape.Clear();
+        _shape.AddRange(_parts[index].Rects);
+        _shape.Add(extra);
+        return _shape;
+    }
+
+    private bool HasShortJoin(int index)
+    {
+        foreach (var join in _joins)
+        {
+            if ((join.A == index || join.B == index) && GetWall(join.A, join.B) < MinWall)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasShortNeck(int index)
+    {
+        foreach (var neck in _necks)
+        {
+            if (neck.Value == index && GetWall(neck.Key, index) < MinWall)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private bool SplitRoom(Rule rule)
     {
@@ -130,7 +344,7 @@ internal sealed partial class GrammarBuilder
             var bites = taker < 0 ? DrawCornerBites(rect, rule) : DrawTab(rect, taker, rule);
             part.Rects = SubtractRectangles(rect, bites);
             _parts[taker < 0 ? index : taker].Rects.AddRange(taker < 0 ? [] : bites);
-            if (bites.Count == 0 || !_joins.TrueForAll(join => (join.A != index && join.B != index) || GetWall(join.A, join.B) >= MinWall) || _necks.Any(neck => neck.Value == index && GetWall(neck.Key, index) < MinWall) || IsAwkward(GetOutline(index), rule.HasJogs) || (taker >= 0 && IsAwkward(GetOutline(taker), rule.HasJogs)))
+            if (bites.Count == 0 || HasShortJoin(index) || HasShortNeck(index) || IsAwkward(GetOutline(index), rule.HasJogs) || (taker >= 0 && IsAwkward(GetOutline(taker), rule.HasJogs)))
             {
                 _parts[taker < 0 ? index : taker].Rects.RemoveAll(bites.Contains);
                 part.Rects = [rect];
@@ -142,54 +356,84 @@ internal sealed partial class GrammarBuilder
 
     private bool CutBites(Rule rule)
     {
-        foreach (int index in GetGroup(rule.Name).Where(_ => _random.Next(100) < rule.Chance))
+        foreach (int index in GetGroup(rule.Name))
         {
-            var box = _parts[index].Rects.Aggregate(Rectangle.Union);
+            if (_random.Next(100) >= rule.Chance)
+            {
+                continue;
+            }
+
+            var box = GetBounds(_parts[index].Rects);
             for (int tries = 0, n = PickIntBetween(rule.Times.Width, rule.Times.Height + (box.Width * box.Height / 60)); tries < 12 && n > 0; tries++)
             {
-                var others = _parts
-                    .Where((part, i) => i != index && part.Id != Label.Court)
-                    .SelectMany(part => part.Rects)
-                    .ToArray();
+                _others.Clear();
+                for (int i = 0; i < _parts.Count; i++)
+                {
+                    if (i != index && _parts[i].Id != Label.Court)
+                    {
+                        _others.AddRange(_parts[i].Rects);
+                    }
+                }
 
                 bool isCorner = _random.Next(3) > 0;
                 int corner = _random.Next(4);
                 int side = _random.Next(4);
 
-                int w = Pick(box.Width, others.SelectMany(rect => new[] { rect.Left, rect.Right }).ToArray(), box.Left, corner % 2 == 0);
-                int h = Pick(box.Height, others.SelectMany(rect => new[] { rect.Top, rect.Bottom }).ToArray(), box.Top, corner < 2);
+                int w = PickBiteSize(rule, box.Width, _others, box.Left, corner % 2 == 0, isHorizontal: false);
+                int h = PickBiteSize(rule, box.Height, _others, box.Top, corner < 2, isHorizontal: true);
                 var bite = isCorner ? new Rectangle(corner % 2 == 0 ? box.Left : box.Right - w, corner < 2 ? box.Top : box.Bottom - h, w, h)
                     : side < 2 ? new Rectangle(side == 0 ? box.Right - w : box.Left, box.Top + ((box.Height - h) / 2), w, h) : new Rectangle(box.Left + ((box.Width - w) / 2), side == 2 ? box.Bottom - h : box.Top, w, h);
-                Rectangle[] strips = [new(bite.Left, bite.Top - 1, bite.Width, 1), new(bite.Left, bite.Bottom, bite.Width, 1), new(bite.Left - 1, bite.Top, 1, bite.Height), new(bite.Right, bite.Top, 1, bite.Height)];
-                bool isOutside = strips.Where((strip, i) => (i switch { 0 => bite.Top == box.Top, 1 => bite.Bottom == box.Bottom, 2 => bite.Left == box.Left, _ => bite.Right == box.Right })).All(strip => !others.Any(other => other.IntersectsWith(strip))) && !others.Any(other => other.IntersectsWith(Rectangle.Inflate(bite, 2, 2)));
+                bool isOutside = IsOutside(bite, box, _others);
                 var before = _parts[index].Rects;
-                _parts[index].Rects = before.SelectMany(rect => rect.IntersectsWith(bite) ? SubtractRectangles(rect, [Rectangle.Intersect(bite, rect)]) : [rect]).ToList();
-                int[] lines = (side < 2 ? others.SelectMany(rect => new[] { rect.Top, rect.Bottom }) : others.SelectMany(rect => new[] { rect.Left, rect.Right })).ToArray();
-                bool isAligned = isCorner || (lines.Contains(side < 2 ? bite.Top : bite.Left) && lines.Contains(side < 2 ? bite.Bottom : bite.Right));
-                bool isKept = isOutside && (isAligned || (!rule.To.IsEmpty && Math.Max(bite.Width, bite.Height) * 3 <= Math.Min(bite.Width, bite.Height) * 5 && bite.Width * bite.Height <= IslandArea && FindParts(rule.To, _scope).Length < 2 && before.Exists(rect => rect.Contains(bite)))) && (isCorner || (side < 2 ? bite.Height <= box.Height - 6 && bite.Width <= box.Width - 4 : bite.Width <= box.Width - 6 && bite.Height <= box.Height - 4))
-                    && IsWhole(_parts[index].Rects) && _parts[index].Rects.Sum(rect => rect.Width * rect.Height) * 100 >= box.Width * box.Height * MinFill && !IsAwkward(GetOutline(index)) && _joins.TrueForAll(join => (join.A != index && join.B != index) || GetWall(join.A, join.B) >= MinWall);
-                _parts[index].Rects = isKept ? _parts[index].Rects : before;
+                _cut.Clear();
+                foreach (var rect in before)
+                {
+                    if (rect.IntersectsWith(bite))
+                    {
+                        AddDifference(rect, [Rectangle.Intersect(bite, rect)], _cut);
+                    }
+                    else
+                    {
+                        _cut.Add(rect);
+                    }
+                }
+
+                _parts[index].Rects = _cut;
+                bool isAligned = isCorner || (HasLine(_others, side < 2, side < 2 ? bite.Top : bite.Left) && HasLine(_others, side < 2, side < 2 ? bite.Bottom : bite.Right));
+                bool isKept = isOutside && (isAligned || (!rule.To.IsEmpty && Math.Max(bite.Width, bite.Height) * 3 <= Math.Min(bite.Width, bite.Height) * 5 && bite.Width * bite.Height <= IslandArea && FindParts(rule.To, _scope).Length < 2 && HasContainingRectangle(before, bite))) && (isCorner || (side < 2 ? bite.Height <= box.Height - 6 && bite.Width <= box.Width - 4 : bite.Width <= box.Width - 6 && bite.Height <= box.Height - 4))
+                    && IsWhole(_cut) && GetArea(_cut) * 100 >= box.Width * box.Height * MinFill && !IsAwkward(GetOutline(index)) && !HasShortJoin(index);
+                _parts[index].Rects = isKept ? _cut.ToList() : before;
                 if (isKept && !isAligned)
                 {
                     AddJoin(index, AddPart(rule.To.Label, _parts.Count, rule with { IsSealed = true }, rule.Phase, [bite]), rule.Mark);
                 }
 
                 n -= isKept ? 1 : 0;
-                continue;
-
-                int Pick(int length, int[] snapLines, int origin, bool isNear)
-                {
-                    int[] snaps = snapLines
-                        .Select(line => isNear ? line - origin : origin + length - line)
-                        .Where(size => size >= rule.Min.Width && size <= length * 50 / 100)
-                        .ToArray();
-
-                    return snaps.Length > 0 ? snaps[_random.Next(snaps.Length)] : PickIntBetween(rule.Min.Width, Math.Max(rule.Min.Width, length * 50 / 100));
-                }
             }
         }
 
         return true;
+    }
+
+    private int PickBiteSize(Rule rule, int length, List<Rectangle> others, int origin, bool isNear, bool isHorizontal)
+    {
+        _snaps.Clear();
+        foreach (var rect in others)
+        {
+            AddSnap(isHorizontal ? rect.Top : rect.Left);
+            AddSnap(isHorizontal ? rect.Bottom : rect.Right);
+        }
+
+        return _snaps.Count > 0 ? _snaps[_random.Next(_snaps.Count)] : PickIntBetween(rule.Min.Width, Math.Max(rule.Min.Width, length * 50 / 100));
+
+        void AddSnap(int line)
+        {
+            int size = isNear ? line - origin : origin + length - line;
+            if (size >= rule.Min.Width && size <= length * 50 / 100)
+            {
+                _snaps.Add(size);
+            }
+        }
     }
 
     private List<Rectangle> DrawCornerBites(Rectangle rect, Rule rule)

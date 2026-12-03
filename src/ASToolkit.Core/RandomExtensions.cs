@@ -18,11 +18,17 @@ public static class RandomExtensions
         /// Draws an entry with a chance proportional to its weight.
         /// </summary>
         /// <param name="weights">The weights of the entries.</param>
-        /// <returns>The index of the drawn entry.</returns>
-        public int NextWeighted(IReadOnlyList<float> weights)
+        /// <returns>The index of the drawn entry, or -1 if <paramref name="weights"/> is empty.</returns>
+        public int NextWeighted(ReadOnlySpan<float> weights)
         {
-            float roll = rng.NextSingle() * weights.Sum();
-            for (int i = 0; i < weights.Count - 1; i++)
+            double total = 0;
+            foreach (float weight in weights)
+            {
+                total += weight;
+            }
+
+            float roll = rng.NextSingle() * (float)total;
+            for (int i = 0; i < weights.Length - 1; i++)
             {
                 roll -= weights[i];
 
@@ -30,7 +36,7 @@ public static class RandomExtensions
                     return i;
             }
 
-            return weights.Count - 1;
+            return weights.Length - 1;
         }
 
         /// <summary>
@@ -39,7 +45,31 @@ public static class RandomExtensions
         /// <typeparam name="T">The type of the keys.</typeparam>
         /// <param name="weights">The weights of the keys.</param>
         /// <returns>The drawn key.</returns>
-        public T NextWeighted<T>(IReadOnlyDictionary<T, float> weights) where T : notnull => weights.Keys.ElementAt(rng.NextWeighted(weights.Values.ToArray()));
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="weights"/> is empty.</exception>
+        public T NextWeighted<T>(Dictionary<T, float> weights) where T : notnull
+        {
+            double total = 0;
+            foreach (float weight in weights.Values)
+            {
+                total += weight;
+            }
+
+            float roll = rng.NextSingle() * (float)total;
+            int index = 0;
+            foreach (var pair in weights)
+            {
+                if (index == weights.Count - 1)
+                    return pair.Key;
+
+                roll -= pair.Value;
+                if (roll < 0)
+                    return pair.Key;
+
+                index++;
+            }
+
+            throw new ArgumentOutOfRangeException(nameof(weights), "There are no weights to draw from.");
+        }
 
         /// <summary>
         /// Returns a draw from the standard normal distribution.

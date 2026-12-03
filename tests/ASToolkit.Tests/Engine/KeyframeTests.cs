@@ -16,10 +16,10 @@ public class KeyframeTests
     {
         var map = EngineTestMap.CreateMap();
         var source = map.FindVid(KnownObject.RedMonster1)!;
-        TestGameFolder.Objects.TryFind(source.Id, out var record);
+        ref readonly var record = ref TestGameFolder.Objects[source.Id];
         var weapons = new AlienShooterWeaponRecord[record.WeaponIndex + 1];
         weapons[record.WeaponIndex] = CreateWeapon(source.Weapon);
-        var vid = new Vid(map, source.Id, record, weapons, source.SpriteSpeed) { HasTimers = true };
+        var vid = new Vid(map, source.Id, in record, weapons, source.SpriteSpeed) { HasTimers = true };
         map.SetChildAndLink(vid);
         var sprite = map.CreateSprite(vid, map.Flagman(0)!.Position + new Vector3(600, 0, 0), default)!;
         int start = map.CurrentTime;

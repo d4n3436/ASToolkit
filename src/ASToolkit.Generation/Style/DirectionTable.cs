@@ -37,12 +37,8 @@ public sealed class DirectionTable
     {
         _objects = objects;
         _dirs = dirs;
-        _frames = dirs.Where(p => objects.TryFind(p.Key.Id, out _))
-            .ToDictionary(p => p.Key, p =>
-            {
-                objects.TryFind(p.Key.Id, out var gameObject);
-                return p.Value.ToArray().GroupBy(value => gameObject.GetFrame(new Angle(value), int.MaxValue)).ToDictionary(g => g.Key, g => g.Count());
-            });
+        _frames = dirs.Where(p => objects.Contains(p.Key.Id))
+            .ToDictionary(p => p.Key, p => p.Value.ToArray().GroupBy(value => objects[p.Key.Id].GetFrame(new Angle(value), int.MaxValue)).ToDictionary(g => g.Key, g => g.Count()));
         _open = open;
         _leaning = leaning;
     }
@@ -56,10 +52,12 @@ public sealed class DirectionTable
     /// <returns><see langword="true"/> if the object fits; otherwise, <see langword="false"/>.</returns>
     public bool IsDirectionAllowed(KnownObject id, Angle direction, NearestWall? wall)
     {
-        if (!_objects.TryFind(id, out var gameObject) || gameObject.FramesPerDirection == 0)
+        if (_objects.GetValueOrDefault(id).FramesPerDirection == 0)
         {
             return true;
         }
+
+        ref readonly var gameObject = ref _objects[id];
 
         int frame = gameObject.GetFrame(direction, int.MaxValue);
         if (wall.HasValue && _frames.TryGetValue(new WallSideKey(id, wall.Value.Side), out var frames) && _dirs[new WallSideKey(id, wall.Value.Side)].Length >= MinSamples && !frames.ContainsKey(frame))
@@ -79,13 +77,13 @@ public sealed class DirectionTable
     /// <returns><see langword="true"/> if the frame is common against that side of the wall; otherwise, <see langword="false"/>.</returns>
     public bool IsCommon(KnownObject id, Angle direction, NearestWall? wall)
     {
-        if (!wall.HasValue || !_objects.TryFind(id, out var gameObject) || gameObject.FramesPerDirection == 0 || !_frames.TryGetValue(new WallSideKey(id, wall.Value.Side), out var frames))
+        if (!wall.HasValue || _objects.GetValueOrDefault(id).FramesPerDirection == 0 || !_frames.TryGetValue(new WallSideKey(id, wall.Value.Side), out var frames))
         {
             return true;
         }
 
         int total = frames.Values.Sum();
-        return total < MinSamples || frames.GetValueOrDefault(gameObject.GetFrame(direction, int.MaxValue)) >= RareShare * total;
+        return total < MinSamples || frames.GetValueOrDefault(_objects[id].GetFrame(direction, int.MaxValue)) >= RareShare * total;
     }
 
     /// <summary>
@@ -127,10 +125,11 @@ public sealed class DirectionTable
         }
 
         Angle[] dirs = [];
-        if (_objects.TryFind(id, out var gameObject) && gameObject.Directions > 0)
+        if (_objects.GetValueOrDefault(id).Directions > 0)
         {
-            dirs = Enumerable.Range(0, gameObject.Directions)
-                .Select(i => new Angle((byte)(i * 256 / gameObject.Directions)))
+            int directions = _objects[id].Directions;
+            dirs = Enumerable.Range(0, directions)
+                .Select(i => new Angle((byte)(i * 256 / directions)))
                 .Where(d => IsDirectionAllowed(id, d, wall))
                 .ToArray();
         }
