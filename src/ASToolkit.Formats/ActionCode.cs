@@ -346,17 +346,17 @@ public enum ActionCode
     GetTextDesc = 121,
 
     /// <summary>
-    /// Set the number of characters a text sprite shows.
+    /// Set the number of characters shown by a text sprite.
     /// </summary>
     SetTextCount = 122,
 
     /// <summary>
-    /// Set the file a sprite loads.
+    /// Set the file loaded by a sprite.
     /// </summary>
     SetFile = 123,
 
     /// <summary>
-    /// Return the text a text sprite shows.
+    /// Return the text shown by a text sprite.
     /// </summary>
     GetText = 124,
 

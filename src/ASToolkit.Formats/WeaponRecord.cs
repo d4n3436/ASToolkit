@@ -40,7 +40,7 @@ public readonly struct WeaponRecord
     public readonly float Weight;
 
     /// <summary>
-    /// The power with which the object pulls a train or pushes the objects it runs into.
+    /// The power with which the object pulls a train or pushes the objects in its way.
     /// </summary>
     [FieldOffset(16)]
     public readonly float Power;
@@ -76,19 +76,19 @@ public readonly struct WeaponRecord
     public readonly int VolleySize;
 
     /// <summary>
-    /// The maximum ammunition the weapon holds.
+    /// The maximum ammunition the weapon has.
     /// </summary>
     [FieldOffset(40)]
     public readonly int Ammo;
 
     /// <summary>
-    /// The time in milliseconds a unit waits after a volley before the next one.
+    /// The waiting time of a unit after a volley before the next one, in milliseconds.
     /// </summary>
     [FieldOffset(44)]
     public readonly int ReloadTime;
 
     /// <summary>
-    /// The time in milliseconds a unit waits between the attacks of a volley. Absent from Alien Shooter records.
+    /// The waiting time of a unit between the attacks of a volley, in milliseconds. Absent from Alien Shooter records.
     /// </summary>
     [FieldOffset(48)]
     public readonly int VolleyReloadTime;
@@ -304,6 +304,6 @@ public readonly struct WeaponRecord
         var record = MemoryMarshal.AsBytes(new ReadOnlySpan<WeaponRecord>(in this));
         ref byte first = ref Unsafe.As<KeyframeValues<T>, byte>(ref Unsafe.AsRef(in keys));
         int offset = (int)Unsafe.ByteOffset(ref MemoryMarshal.GetReference(record), ref first) + index * Unsafe.SizeOf<T>();
-        return offset < 0 ? default : MemoryMarshal.Read<T>(record[offset..]);
+        return offset < 0 ? default : MemoryMarshal.AsRef<T>(record[offset..]);
     }
 }

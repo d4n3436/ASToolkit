@@ -32,7 +32,7 @@ public readonly struct WaveResource
                 return default;
 
             var format = chunk.ReadBody(length);
-            return format.Length < length ? default : MemoryMarshal.Read<WaveFormat>(format.Span);
+            return format.Length < length ? default : MemoryMarshal.AsRef<WaveFormat>(format.Span);
         }
     }
 

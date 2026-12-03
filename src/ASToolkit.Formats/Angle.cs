@@ -4,8 +4,7 @@ using System.Numerics;
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Represents a direction in 256ths of a turn, clockwise from up the screen, such as the direction a placed object faces or
-/// the direction of the wind.
+/// Represents a direction in 256ths of a turn, clockwise from up the screen.
 /// </summary>
 /// <param name="Value">The direction in 256ths of a turn.</param>
 public readonly partial record struct Angle(byte Value) : IComparable<Angle>
@@ -203,7 +202,7 @@ public readonly partial record struct Angle(byte Value) : IComparable<Angle>
     public int GetDirectionIndex(int directions, int offset) => ((offset + Value) & 0xff) * directions >> 8;
 
     /// <summary>
-    /// Returns the direction that the direction frame showing this direction faces, out of a number of direction frames.
+    /// Returns the direction faced by the direction frame that shows this direction, out of a number of direction frames.
     /// </summary>
     /// <param name="directions">The number of direction frames.</param>
     /// <returns>The direction of the direction frame.</returns>

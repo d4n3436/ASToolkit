@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Enumerates the runs of a frame without allocating.
+/// Represents an enumerator over the runs of a frame.
 /// </summary>
 public struct VidFrameEnumerator
 {

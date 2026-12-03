@@ -13,12 +13,12 @@ public static class FloatExtensions
         /// <returns><see langword="true"/> if the value is zero; otherwise, <see langword="false"/>.</returns>
         public bool IsExactlyZero() => value == 0;
 
-        // ReSharper disable once CompareOfFloatsByEqualityOperator
         /// <summary>
         /// Determines whether the value equals <paramref name="other"/>, without any tolerance.
         /// </summary>
         /// <param name="other">The value to compare with.</param>
         /// <returns><see langword="true"/> if the values are equal; otherwise, <see langword="false"/>.</returns>
+        // ReSharper disable once CompareOfFloatsByEqualityOperator
         public bool IsExactly(float other) => value == other;
     }
 }

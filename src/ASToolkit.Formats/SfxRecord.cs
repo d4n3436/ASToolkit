@@ -6,7 +6,7 @@ namespace ASToolkit.Formats;
 public readonly struct SfxRecord
 {
     /// <summary>
-    /// Represents the maximum number of samples a sound holds.
+    /// Represents the maximum number of samples a sound has.
     /// </summary>
     public const int MaxSamples = 8;
 

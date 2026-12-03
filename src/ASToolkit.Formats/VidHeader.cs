@@ -16,7 +16,7 @@ public readonly struct VidHeader
     public readonly VidType Type;
 
     /// <summary>
-    /// The milliseconds each frame of an animation lasts.
+    /// The length of each frame of an animation, in milliseconds.
     /// </summary>
     [FieldOffset(2)]
     public readonly short Speed;
@@ -43,7 +43,7 @@ public readonly struct VidHeader
     /// Initializes a new instance of the <see cref="VidHeader"/> structure.
     /// </summary>
     /// <param name="type">The type flags of the sprite.</param>
-    /// <param name="speed">The milliseconds each frame of an animation lasts.</param>
+    /// <param name="speed">The length of each frame of an animation, in milliseconds.</param>
     /// <param name="frames">The number of frames.</param>
     /// <param name="size">The size of the canvas, in pixels.</param>
     public VidHeader(VidType type, short speed, short frames, Size size)

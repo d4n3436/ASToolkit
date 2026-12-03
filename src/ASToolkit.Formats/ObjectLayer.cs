@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Specifies the layer of an object, which sets the list the engine updates it in and the order it is drawn in.
+/// Specifies the layer of an object.
 /// </summary>
 public enum ObjectLayer
 {

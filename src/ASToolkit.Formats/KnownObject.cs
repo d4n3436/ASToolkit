@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Defines the object IDs the level code treats specially. Any other ID converts to it with a cast.
+/// Specifies the object IDs the level code treats specially.
 /// </summary>
 public enum KnownObject
 {
@@ -386,10 +386,10 @@ public enum KnownObject
     /// <summary>The magma minigun ammo pickup.</summary>
     MagmaMinigunAmmo = 309,
 
-    /// <summary>The second weapon of the yellow tank alien, which carries its turret.</summary>
+    /// <summary>The second weapon of the yellow tank alien, with its turret.</summary>
     Monster4Weapon2 = 332,
 
-    /// <summary>The third weapon of the red tank alien, which carries its turret.</summary>
+    /// <summary>The third weapon of the red tank alien, with its turret.</summary>
     Monster4Weapon3 = 333,
 
     /// <summary>The first weapon of the tank alien.</summary>
@@ -575,7 +575,7 @@ public enum KnownObject
     /// <summary>The breakable basement wall.</summary>
     BreakableWall = 609,
 
-    /// <summary>The broken wall a human fits through.</summary>
+    /// <summary>The broken wall wide enough for a human to pass.</summary>
     BrokenWall = 610,
 
     /// <summary>The built-in double door.</summary>
@@ -830,6 +830,12 @@ public enum KnownObject
     /// <summary>The machine-gun turret of the yellow and red tank aliens.</summary>
     MonsterMachineGunDummy = 905,
 
+    /// <summary>The lower ground step of an electric fence.</summary>
+    FenceLowerStep = 906,
+
+    /// <summary>The upper ground step of an electric fence.</summary>
+    FenceUpperStep = 907,
+
     /// <summary>The scripted monster spawner.</summary>
     Spawner = 908,
 
@@ -875,7 +881,7 @@ public enum KnownObject
     /// <summary>The soft black cover that hides ground outside the rooms in Alien Shooter 2.</summary>
     SoftCover = 1127,
 
-    /// <summary>The player legs that the Alien Shooter 2 levels place and the start script takes as the player.</summary>
+    /// <summary>The player legs that the Alien Shooter 2 levels place and the start script uses as the player.</summary>
     SequelPlayer = 250,
 
     /// <summary>The dummy whose death moves the point where the player comes back in Alien Shooter 2.</summary>

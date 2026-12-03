@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -35,7 +34,7 @@ public readonly struct DemoResource
     public ReadOnlyMemory<byte> Data { get; }
 
     /// <summary>
-    /// Gets the map file name the demo plays, relative to the game folder.
+    /// Gets the file name of the map played by the demo, relative to the game folder.
     /// </summary>
     public ReadOnlySpan<byte> MapName => _record.Span[.._mapNameLength];
 
@@ -45,7 +44,7 @@ public readonly struct DemoResource
     public int Seed { get; }
 
     /// <summary>
-    /// Gets the game time in milliseconds the level starts at.
+    /// Gets the starting game time of the level, in milliseconds.
     /// </summary>
     public int StartTime { get; }
 
@@ -67,13 +66,13 @@ public readonly struct DemoResource
         if (offset + sizeof(int) > body.Length)
             return false;
 
-        if (BinaryPrimitives.ReadInt32LittleEndian(body[offset..]) == EndMarker || offset + Unsafe.SizeOf<DemoFrame>() > body.Length)
+        if (MemoryMarshal.AsRef<int>(body[offset..]) == EndMarker || offset + Unsafe.SizeOf<DemoFrame>() > body.Length)
         {
             offset += sizeof(int);
             return false;
         }
 
-        frame = MemoryMarshal.Read<DemoFrame>(body[offset..]);
+        frame = MemoryMarshal.AsRef<DemoFrame>(body[offset..]);
         offset += Unsafe.SizeOf<DemoFrame>();
 
         return true;

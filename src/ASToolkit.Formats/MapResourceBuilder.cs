@@ -41,7 +41,7 @@ public sealed class MapResourceBuilder
     public IReadOnlyList<int[]> Groups { get; init; } = [];
 
     /// <summary>
-    /// Gets the sprite handle of the player each player slot starts with, or 0 if the slot doesn't start with a player.
+    /// Gets the sprite handle of the starting player of each player slot, or 0 if the slot doesn't have one.
     /// </summary>
     public IReadOnlyList<int> PlayerHandles { get; init; } = [];
 
@@ -135,13 +135,13 @@ public sealed class MapResourceBuilder
         {
             var sprite = Sprites[i];
             var position = isInteger ? Vector128.ConvertToInt32(sprite.Position.AsVector128()).AsSingle().AsVector3() : sprite.Position;
-            MemoryMarshal.Write(entries.AsSpan(i * EntrySize), new OldMapSprite(sprite.Handle, sprite.Id, position, sprite.Direction, sprite.Army));
+            MemoryMarshal.AsRef<OldMapSprite>(entries.AsSpan(i * EntrySize)) = new OldMapSprite(sprite.Handle, sprite.Id, position, sprite.Direction, sprite.Army);
             if (sprite.Payload.Length == 0)
                 continue;
 
             byte[] payload = new byte[sizeof(int) + sprite.Payload.Length];
-            MemoryMarshal.Write(payload, sprite.Handle);
-            sprite.Payload.CopyTo(payload, sizeof(int));
+            MemoryMarshal.AsRef<int>(payload.AsSpan()) = sprite.Handle;
+            sprite.Payload.Span.CopyTo(payload.AsSpan(sizeof(int)));
             payloads.Add(payload);
         }
 
@@ -152,7 +152,7 @@ public sealed class MapResourceBuilder
         byte[] players = new byte[PlayerCount * sizeof(int)];
         for (int i = 0; i < PlayerCount && i < PlayerHandles.Count; i++)
         {
-            MemoryMarshal.Write(players.AsSpan(i * sizeof(int)), PlayerHandles[i]);
+            MemoryMarshal.AsRef<int>(players.AsSpan(i * sizeof(int))) = PlayerHandles[i];
         }
 
         AddChunk(file, "PLAY", [players]);

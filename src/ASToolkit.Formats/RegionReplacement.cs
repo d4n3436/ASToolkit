@@ -9,17 +9,6 @@ namespace ASToolkit.Formats;
 public readonly struct RegionReplacement
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="RegionReplacement"/> structure.
-    /// </summary>
-    /// <param name="from">The object ID the region changes.</param>
-    /// <param name="to">The object ID it changes to.</param>
-    public RegionReplacement(int from, int to)
-    {
-        From = from;
-        To = to;
-    }
-
-    /// <summary>
     /// The object ID the region changes.
     /// </summary>
     [FieldOffset(0)]
@@ -30,4 +19,15 @@ public readonly struct RegionReplacement
     /// </summary>
     [FieldOffset(4)]
     public readonly int To;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RegionReplacement"/> structure.
+    /// </summary>
+    /// <param name="from">The object ID the region changes.</param>
+    /// <param name="to">The object ID it changes to.</param>
+    public RegionReplacement(int from, int to)
+    {
+        From = from;
+        To = to;
+    }
 }

@@ -14,8 +14,6 @@ public readonly struct GameObject
     /// </summary>
     public const int StateCount = 17;
 
-    private const int UnlimitedLifetime = 999999;
-
     /// <summary>
     /// The sprite type of the object.
     /// </summary>
@@ -65,6 +63,12 @@ public readonly struct GameObject
     public readonly float MaxInitialSpeed;
 
     /// <summary>
+    /// The highest and initial vertical speed of the object in milli-units.
+    /// </summary>
+    [FieldOffset(40)]
+    public readonly float MaxZSpeed;
+
+    /// <summary>
     /// The maximum of the initial vertical speed range, in milli-units. Absent from Alien Shooter records.
     /// </summary>
     [FieldOffset(44)]
@@ -101,7 +105,7 @@ public readonly struct GameObject
     public readonly float DeathRange;
 
     /// <summary>
-    /// The damage the object sends to everything its blast reaches.
+    /// The damage dealt by the object to everything reached by its blast.
     /// </summary>
     [FieldOffset(68)]
     public readonly int DeathDamage;
@@ -125,25 +129,25 @@ public readonly struct GameObject
     public readonly Vector3 LinkOffset;
 
     /// <summary>
-    /// The ID of the object the engine creates linked to this object, or zero if it doesn't create one.
+    /// The ID of the object created by the engine and linked to this object, or zero if it doesn't create one.
     /// </summary>
     [FieldOffset(92)]
     public readonly KnownObject Link;
 
     /// <summary>
-    /// The height above the terrain the object keeps while it is not falling. Negative values also affect projectile motion.
+    /// The height kept by the object above the terrain while it is not falling. Negative values also affect projectile motion.
     /// </summary>
     [FieldOffset(96)]
     public readonly float TopZ;
 
     /// <summary>
-    /// The highest step the object climbs, and the height a bobbing object rises and sinks by.
+    /// The highest step climbed by the object, and the height by which a bobbing object rises and sinks.
     /// </summary>
     [FieldOffset(100)]
     public readonly float StepHeight;
 
     /// <summary>
-    /// The deepest drop the object walks off.
+    /// The deepest drop the object can walk off.
     /// </summary>
     [FieldOffset(104)]
     public readonly float DropHeight;
@@ -220,11 +224,7 @@ public readonly struct GameObject
     [FieldOffset(692)]
     public readonly Vector3 Scale;
 
-    /// <summary>
-    /// The highest and initial vertical speed of the object in milli-units.
-    /// </summary>
-    [FieldOffset(40)]
-    public readonly float MaxZSpeed;
+    private const int UnlimitedLifetime = 999999;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameObject"/> structure with a sprite class and size and the defaults of every other field.
@@ -371,8 +371,7 @@ public readonly struct GameObject
     public bool IsHittable => Properties.HasFlag(ObjectProperties.Hash);
 
     /// <summary>
-    /// Determines whether the object stands in the way of a walking unit as a box, which excludes scenery, units, aircraft, cannons,
-    /// objects that break and non-solid helper dummies.
+    /// Determines whether the object blocks a walking unit as a box.
     /// </summary>
     /// <param name="walker">The walking unit.</param>
     /// <returns><see langword="true"/> if the object blocks the unit; otherwise, <see langword="false"/>.</returns>
@@ -382,7 +381,7 @@ public readonly struct GameObject
         && !(IsHittable && MaxHp > 0);
 
     /// <summary>
-    /// Returns the sprite frame the engine shows for a direction, out of the given number of frames.
+    /// Returns the sprite frame shown by the engine for a direction, out of the given number of frames.
     /// </summary>
     /// <param name="dir">The direction.</param>
     /// <param name="frameCount">The number of frames of the sprite.</param>
@@ -415,12 +414,12 @@ public readonly struct GameObject
         FrameDurations[(int)animation] == 0 ? spriteSpeed : FrameDurations[(int)animation];
 
     /// <summary>
-    /// Returns the offset of an attached object from the object, turned by a direction unless the attached object keeps a fixed offset.
-    /// The frame's vector is turned without the vertical projection that the link offset gets.
+    /// Returns the offset of an attached object from the object, turned by a direction unless the attached object has a fixed offset.
+    /// The frame's vector is turned without the vertical projection applied to the link offset.
     /// </summary>
     /// <param name="attached">The attached object.</param>
     /// <param name="file">The object's sprite file, whose frames may store the vector instead of the link offset.</param>
-    /// <param name="frameIndex">The frame the object shows.</param>
+    /// <param name="frameIndex">The frame shown by the object.</param>
     /// <param name="dir">The direction.</param>
     /// <returns>The offset from the object's position.</returns>
     public Vector3 GetLinkOffset(GameObject attached, VidResource? file, int frameIndex, Angle dir)

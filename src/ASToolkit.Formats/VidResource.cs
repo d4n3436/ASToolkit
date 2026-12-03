@@ -32,10 +32,10 @@ public readonly struct VidResource
         Data = data;
         var container = new ResContainer(data);
         var head = GetFirstRecord(container, "HEAD"u8).Span;
-        _header = MemoryMarshal.Read<VidHeader>(head);
-        Format = head.Length >= Unsafe.SizeOf<VidHeader>() + 4 ? MemoryMarshal.Read<VidPixelFormat>(head[10..]) : VidPixelFormat.None;
-        MeshType = head.Length >= ModeOffset + 4 ? MemoryMarshal.Read<MeshType>(head[ModeOffset..]) : MeshType.Upright;
-        BlendProcedure = head.Length >= BlendOffset + 4 ? MemoryMarshal.Read<BlendProcedure>(head[BlendOffset..]) : BlendProcedure.Alpha;
+        _header = MemoryMarshal.AsRef<VidHeader>(head);
+        Format = head.Length >= Unsafe.SizeOf<VidHeader>() + 4 ? MemoryMarshal.AsRef<VidPixelFormat>(head[10..]) : VidPixelFormat.None;
+        MeshType = head.Length >= ModeOffset + 4 ? MemoryMarshal.AsRef<MeshType>(head[ModeOffset..]) : MeshType.Upright;
+        BlendProcedure = head.Length >= BlendOffset + 4 ? MemoryMarshal.AsRef<BlendProcedure>(head[BlendOffset..]) : BlendProcedure.Alpha;
         Palette = GetFirstRecord(container, "PAL "u8);
         _surfaces = GetFirstRecord(container, "SURF"u8);
 
@@ -60,7 +60,7 @@ public readonly struct VidResource
     public VidType Type => _header.Type;
 
     /// <summary>
-    /// Gets the milliseconds each frame of an animation lasts.
+    /// Gets the length of each frame of an animation, in milliseconds.
     /// </summary>
     public short Speed => _header.Speed;
 
@@ -95,14 +95,14 @@ public readonly struct VidResource
     public bool HasZBuffer => Type.HasFlag(VidType.ZBuffer);
 
     /// <summary>
-    /// Gets a value indicating whether the sprite keeps its pixels in a <c>SURF</c> chunk.
+    /// Gets a value indicating whether the sprite stores its pixels in a <c>SURF</c> chunk.
     /// </summary>
     public bool HasSurfaceChunk => !_surfaces.IsEmpty;
 
     /// <summary>
     /// Gets the number of surfaces the <c>SURF</c> chunk declares, or zero when the sprite doesn't have any.
     /// </summary>
-    public short SurfaceCount => _surfaces.Length < sizeof(short) ? (short)0 : MemoryMarshal.Read<short>(_surfaces.Span);
+    public short SurfaceCount => _surfaces.Length < sizeof(short) ? (short)0 : MemoryMarshal.AsRef<short>(_surfaces.Span);
 
     /// <summary>
     /// Gets a value indicating whether the pixel colors are palette indexes.
@@ -115,7 +115,7 @@ public readonly struct VidResource
     public ReadOnlyMemory<byte> Data { get; }
 
     /// <summary>
-    /// Gets the records of the <c>DATA</c> chunk, one for each frame, where a record that repeats another frame holds only that frame's index.
+    /// Gets the records of the <c>DATA</c> chunk, one for each frame, where a record that repeats another frame contains only that frame's index.
     /// </summary>
     public ReadOnlySpan<ReadOnlyMemory<byte>> FrameRecords => _frames;
 
@@ -158,7 +158,7 @@ public readonly struct VidResource
         var record = _frames[index];
         for (int hop = 0; hop < MaxAliasHops && IsAlias(record); hop++)
         {
-            int target = MemoryMarshal.Read<short>(record.Span[FrameHeader..]);
+            int target = MemoryMarshal.AsRef<short>(record.Span[FrameHeader..]);
             if (target < 0 || target >= _frames.Length)
             {
                 return default;
@@ -206,11 +206,11 @@ public readonly struct VidResource
         }
 
         var span = record.Span;
-        return span.Length < FrameVectorSize ? Vector3.Zero : MemoryMarshal.Read<Vector3>(span);
+        return span.Length < FrameVectorSize ? Vector3.Zero : MemoryMarshal.AsRef<Vector3>(span);
     }
 
     /// <summary>
-    /// Returns the textures of a sprite with surfaces, decompressing the range-coded ones. A sprite with a depth buffer lists the depth of each texture right after it.
+    /// Returns the textures of a sprite with surfaces, decompressing the range-coded ones, with the depth of each texture right after it when the sprite has a depth buffer.
     /// </summary>
     /// <returns>The textures up to the first one whose size can't be read, each with the failure of its stream, or an empty array if the sprite doesn't have any.</returns>
     public VidTexture[] DecodeSurfaces()
@@ -229,7 +229,7 @@ public readonly struct VidResource
     }
 
     /// <summary>
-    /// Attempts to get where a frame of a sprite with surfaces lies in its textures.
+    /// Attempts to get where a frame of a sprite with surfaces is in its textures.
     /// </summary>
     /// <param name="index">The frame index.</param>
     /// <param name="frame">The location of the frame if it exists; otherwise, the default value.</param>
@@ -244,7 +244,7 @@ public readonly struct VidResource
         }
 
         var span = _frames[0].Span[(index * size)..];
-        frame = Type.HasFlag(VidType.CurrentVersion) ? MemoryMarshal.Read<VidTextureFrame>(span) : new VidTextureFrame(MemoryMarshal.Read<OldVidTextureFrame>(span));
+        frame = Type.HasFlag(VidType.CurrentVersion) ? MemoryMarshal.AsRef<VidTextureFrame>(span) : new VidTextureFrame(MemoryMarshal.AsRef<OldVidTextureFrame>(span));
         return true;
     }
 
@@ -260,7 +260,7 @@ public readonly struct VidResource
             return 0;
         }
 
-        return MemoryMarshal.Read<uint>(_frames[0].Span[(index * sizeof(uint))..]) & 0xffffff;
+        return MemoryMarshal.AsRef<uint>(_frames[0].Span[(index * sizeof(uint))..]) & 0xffffff;
     }
 
     private static int GetColorSize(VidPixelFormat format) => format switch
@@ -303,7 +303,7 @@ public readonly struct VidResource
     private VidTexture[] ReadSurfaces(RangeCoder? colorCoder, RangeCoder? depthCoder)
     {
         var data = _surfaces.Span;
-        var surfaces = new VidTexture[MemoryMarshal.Read<short>(data)];
+        var surfaces = new VidTexture[MemoryMarshal.AsRef<short>(data)];
         int position = sizeof(short);
         bool hasPalette = Type.HasFlag(VidType.Palette);
         bool hasDepth = Type.HasFlag(VidType.ZBuffer);
@@ -364,7 +364,7 @@ public readonly struct VidResource
         if (position + sizeof(int) > _surfaces.Span.Length)
             return false;
 
-        size = MemoryMarshal.Read<int>(_surfaces.Span[position..]);
+        size = MemoryMarshal.AsRef<int>(_surfaces.Span[position..]);
         position += sizeof(int);
         if (size <= 0)
             return false;
@@ -426,7 +426,7 @@ public readonly struct VidResource
                 return true;
             }
 
-            current = MemoryMarshal.Read<int>(record.Span);
+            current = MemoryMarshal.AsRef<int>(record.Span);
         }
 
         return false;

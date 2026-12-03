@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Contains variable map sprite data.
+/// Represents the variable data of a map sprite.
 /// </summary>
 /// <param name="Handle">The sprite's handle.</param>
 /// <param name="Payload">The payload.</param>

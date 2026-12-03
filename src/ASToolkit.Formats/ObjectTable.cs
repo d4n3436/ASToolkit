@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -47,7 +46,7 @@ public sealed class ObjectTable
     public bool IsAlienShooter2 { get; }
 
     /// <summary>
-    /// Gets the version of the script language the game uses.
+    /// Gets the version of the script language used by the game.
     /// </summary>
     public ScriptVersion ScriptVersion => IsAlienShooter2 ? ScriptVersion.AlienShooter2 : ScriptVersion.AlienShooter;
 
@@ -124,7 +123,7 @@ public sealed class ObjectTable
         foreach (var memory in records)
         {
             var record = memory.Span;
-            var id = (KnownObject)BinaryPrimitives.ReadInt32LittleEndian(record);
+            var id = (KnownObject)MemoryMarshal.AsRef<int>(record);
             int nameEnd = record[4..].IndexOf((byte)0) + 4;
             int bodyStart = nameEnd + 1;
             int pathStart = bodyStart + bodySize;
@@ -136,7 +135,7 @@ public sealed class ObjectTable
         }
 
         var data = container.Chunks.First(chunk => chunk.Tag.Span.SequenceEqual("CNST"u8)).Records.First();
-        var constants = MemoryMarshal.Read<ObjectConstants>(data.Span);
+        var constants = MemoryMarshal.AsRef<ObjectConstants>(data.Span);
         var sounds = bodySize == AlienShooterBodySize ? ReadRecords(container, "SFX "u8).Select(record => new SfxRecord(record)).ToArray() : [];
         return new ObjectTable(entries, bodySize, anyExtended, ReadWeapons(container), sounds)
         {
@@ -200,15 +199,15 @@ public sealed class ObjectTable
     private static GameObject ReadObject(ReadOnlySpan<byte> body, int bodySize)
     {
         if (bodySize == AlienShooterBodySize)
-            return new GameObject(MemoryMarshal.Read<AlienShooterGameObject>(body));
+            return new GameObject(MemoryMarshal.AsRef<AlienShooterGameObject>(body));
 
         if (bodySize == ZombieShooterBodySize)
-            return new GameObject(MemoryMarshal.Read<ZombieShooterGameObject>(body));
+            return new GameObject(MemoryMarshal.AsRef<ZombieShooterGameObject>(body));
 
         if (bodySize == ZombieShooter2BodySize)
-            return new GameObject(MemoryMarshal.Read<ZombieShooter2GameObject>(body));
+            return new GameObject(MemoryMarshal.AsRef<ZombieShooter2GameObject>(body));
 
-        return MemoryMarshal.Read<GameObject>(body);
+        return MemoryMarshal.AsRef<GameObject>(body);
     }
 
     private static List<ReadOnlyMemory<byte>> ReadRecords(ResContainer container, ReadOnlySpan<byte> tag)
@@ -236,11 +235,11 @@ public sealed class ObjectTable
             if (records.All(record => record.Length == AlienShooterWeaponSize))
                 return records.Select(record =>
                 {
-                    var weapon = MemoryMarshal.Read<AlienShooterWeaponRecord>(record.Span);
+                    var weapon = MemoryMarshal.AsRef<AlienShooterWeaponRecord>(record.Span);
                     return new WeaponRecord(weapon);
                 }).ToArray();
 
-            return records.All(record => record.Length == WeaponSize) ? records.Select(record => MemoryMarshal.Read<WeaponRecord>(record.Span)).ToArray() : [];
+            return records.All(record => record.Length == WeaponSize) ? records.Select(record => MemoryMarshal.AsRef<WeaponRecord>(record.Span)).ToArray() : [];
         }
 
         return [];

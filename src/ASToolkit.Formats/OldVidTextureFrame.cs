@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Represents a texture frame of a sprite file without the current version flag, which stores the fields as 16-bit values.
+/// Represents a texture frame of a sprite file without the current version flag.
 /// </summary>
 [StructLayout(LayoutKind.Explicit, Size = 20)]
 public readonly struct OldVidTextureFrame
@@ -16,7 +16,7 @@ public readonly struct OldVidTextureFrame
     public readonly int Checksum;
 
     /// <summary>
-    /// The index of the texture that holds the texture frame.
+    /// The index of the texture that has the texture frame.
     /// </summary>
     [FieldOffset(4)]
     public readonly short Surface;

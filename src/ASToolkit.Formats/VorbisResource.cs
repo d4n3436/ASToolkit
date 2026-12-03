@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace ASToolkit.Formats;
 
@@ -25,8 +25,6 @@ public readonly struct VorbisResource
         _data = data;
     }
 
-    private static ReadOnlySpan<byte> CapturePattern => "OggS"u8;
-
     /// <summary>
     /// Gets the number of channels, 0 when the file doesn't start with an identification header.
     /// </summary>
@@ -49,7 +47,7 @@ public readonly struct VorbisResource
         {
             var header = GetIdentification();
 
-            return header.IsEmpty ? 0 : BinaryPrimitives.ReadInt32LittleEndian(header[IdentificationRateOffset..]);
+            return header.IsEmpty ? 0 : MemoryMarshal.AsRef<int>(header[IdentificationRateOffset..]);
         }
     }
 
@@ -63,9 +61,11 @@ public readonly struct VorbisResource
             var span = _data.Span;
             int last = span.LastIndexOf(CapturePattern);
 
-            return last < 0 || span.Length - last < PageHeaderSize ? 0 : BinaryPrimitives.ReadInt64LittleEndian(span[(last + GranuleOffset)..]);
+            return last < 0 || span.Length - last < PageHeaderSize ? 0 : MemoryMarshal.AsRef<long>(span[(last + GranuleOffset)..]);
         }
     }
+
+    private static ReadOnlySpan<byte> CapturePattern => "OggS"u8;
 
     private ReadOnlySpan<byte> GetIdentification()
     {

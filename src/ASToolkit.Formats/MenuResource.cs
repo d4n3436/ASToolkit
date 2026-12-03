@@ -18,7 +18,7 @@ public readonly struct MenuResource
     public MenuResource(ReadOnlyMemory<byte> data)
     {
         _container = new ResContainer(data);
-        Header = _container.TryGetChunk("HEAD"u8, out var head) ? MemoryMarshal.Read<MenuHeader>(head.Records.First().Span) : default;
+        Header = _container.TryGetChunk("HEAD"u8, out var head) ? MemoryMarshal.AsRef<MenuHeader>(head.Records.First().Span) : default;
     }
 
     /// <summary>
@@ -30,6 +30,8 @@ public readonly struct MenuResource
     /// Gets the elements of the menu.
     /// </summary>
     public IEnumerable<MenuElement> Elements => EnumerateElements();
+
+    private static bool IsEnd(ReadOnlyMemory<byte> data) => MemoryMarshal.AsRef<int>(data.Span) == -1;
 
     private IEnumerable<MenuElement> EnumerateElements()
     {
@@ -56,6 +58,4 @@ public readonly struct MenuResource
             yield return new MenuElement(data.Slice(offset, SpriteSize), version);
         }
     }
-
-    private static bool IsEnd(ReadOnlyMemory<byte> data) => MemoryMarshal.Read<int>(data.Span) == -1;
 }

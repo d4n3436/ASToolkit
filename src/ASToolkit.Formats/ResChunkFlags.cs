@@ -7,7 +7,7 @@ namespace ASToolkit.Formats;
 public enum ResChunkFlags
 {
     /// <summary>
-    /// No flags; the flags word holds the record count.
+    /// No flags; the flags word has the record count.
     /// </summary>
     None = 0,
 

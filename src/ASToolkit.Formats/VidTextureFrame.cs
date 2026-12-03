@@ -19,7 +19,7 @@ public struct VidTextureFrame
     public int Checksum;
 
     /// <summary>
-    /// The index of the texture that holds the texture frame.
+    /// The index of the texture that has the texture frame.
     /// </summary>
     [FieldOffset(4)]
     public int Surface;

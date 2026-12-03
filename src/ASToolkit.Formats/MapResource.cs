@@ -20,12 +20,12 @@ public readonly struct MapResource
         _container = new ResContainer(data);
         var rawHeader = _container.Chunks.First(x => x.Tag.Span.SequenceEqual("HEAD"u8)).Records.First();
 
-        Header = MemoryMarshal.Read<MapHeader>(rawHeader.Span);
+        Header = MemoryMarshal.AsRef<MapHeader>(rawHeader.Span);
         _rawSprites = _container.Chunks.First(x => x.Tag.Span.SequenceEqual("SPR "u8)).Records.First();
 
         foreach (var chunk in _container.Chunks.Where(x => x.Tag.Span.SequenceEqual("GRPH"u8)))
         {
-            Graphics = MemoryMarshal.Read<MapGraphics>(chunk.Records.First().Span);
+            Graphics = MemoryMarshal.AsRef<MapGraphics>(chunk.Records.First().Span);
             return;
         }
     }
@@ -77,8 +77,8 @@ public readonly struct MapResource
         {
             var rawSprite = _rawSprites.Slice(i * SpriteSize, SpriteSize);
             yield return SpriteSize == Unsafe.SizeOf<MapSprite>()
-                ? MemoryMarshal.Read<MapSprite>(rawSprite.Span)
-                : new MapSprite(MemoryMarshal.Read<OldMapSprite>(rawSprite.Span), Header.Version < 10);
+                ? MemoryMarshal.AsRef<MapSprite>(rawSprite.Span)
+                : new MapSprite(MemoryMarshal.AsRef<OldMapSprite>(rawSprite.Span), Header.Version < 10);
         }
     }
     
@@ -90,7 +90,7 @@ public readonly struct MapResource
         {
             if (record.Length > 4)
             {
-                yield return new MapSpriteData(MemoryMarshal.Read<int>(record.Span), record[4..]);
+                yield return new MapSpriteData(MemoryMarshal.AsRef<int>(record.Span), record[4..]);
             }
         }
     }

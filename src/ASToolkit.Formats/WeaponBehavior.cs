@@ -12,12 +12,12 @@ public enum WeaponBehavior
     None = 0,
 
     /// <summary>
-    /// The unit attacks an enemy that stands within its weapon's range.
+    /// The unit attacks an enemy within its weapon's range.
     /// </summary>
     Aggressive = 1 << 0,
 
     /// <summary>
-    /// The unit moves toward an enemy it sees but cannot attack yet.
+    /// The unit moves toward an enemy in sight that it can't attack yet.
     /// </summary>
     Active = 1 << 1,
 
@@ -27,7 +27,7 @@ public enum WeaponBehavior
     Careful = 1 << 2,
 
     /// <summary>
-    /// The unit drops everything to chase an enemy it sees.
+    /// The unit drops everything to chase an enemy in sight.
     /// </summary>
     Haunt = 1 << 3,
 

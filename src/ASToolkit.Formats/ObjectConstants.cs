@@ -58,7 +58,7 @@ public readonly struct ObjectConstants
     public readonly int BuildTimeFactor;
 
     /// <summary>
-    /// The time in milliseconds the cursor rests before its hint shows.
+    /// The resting time of the cursor before its hint shows, in milliseconds.
     /// </summary>
     [FieldOffset(52)]
     public readonly int HoverDelay;

@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Specifies the type flags in the header of a sprite. They pick the sprite class the engine loads it as and how its pixels are stored.
+/// Specifies the type flags in the header of a sprite. They pick the sprite class used by the engine to load it and how its pixels are stored.
 /// </summary>
 [Flags]
 public enum VidType : short
@@ -17,7 +17,7 @@ public enum VidType : short
     Runs8Bit = 1 << 0,
 
     /// <summary>
-    /// The sprite blends with what lies under it using the alpha byte of the palette instead of covering it.
+    /// The sprite blends with what is under it using the alpha byte of the palette instead of covering it.
     /// </summary>
     Blended = 1 << 1,
 
@@ -67,7 +67,7 @@ public enum VidType : short
     PaletteVariants = 1 << 10,
 
     /// <summary>
-    /// The surfaces of a SURF chunk are DXT-compressed, or each CADR record header holds one more 16-bit value.
+    /// The surfaces of a SURF chunk are DXT-compressed, or each CADR record header has one more 16-bit value.
     /// </summary>
     SurfaceVariant = 1 << 11,
 
@@ -77,12 +77,12 @@ public enum VidType : short
     HardwareLayer = 1 << 12,
 
     /// <summary>
-    /// The surface holds a normal map under the image, one more byte per pixel.
+    /// The surface has a normal map under the image, one more byte per pixel.
     /// </summary>
     Normals = 1 << 13,
 
     /// <summary>
-    /// The sprite is a text font the engine builds at run time. No file of the game sets it.
+    /// The sprite is a text font built by the engine at run time. No file of the game sets it.
     /// </summary>
     Font = 1 << 14,
 

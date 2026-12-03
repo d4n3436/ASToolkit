@@ -27,7 +27,7 @@ public enum ObjectProperties
     Gravity2 = 1 << 2,
 
     /// <summary>
-    /// The size of the object is built into the height grid of the map, which blocks movement along its footprint outline.
+    /// The size of the object is built into the height grid of the map, blocking movement along its footprint outline.
     /// </summary>
     BuildSizeToGridZ = 1 << 3,
 
@@ -37,12 +37,12 @@ public enum ObjectProperties
     Track = 1 << 4,
 
     /// <summary>
-    /// The depth of the sprite is built into the height grid of the map, which blocks movement.
+    /// The depth of the sprite is built into the height grid of the map, blocking movement.
     /// </summary>
     BuildVidZToGridZ = 1 << 5,
 
     /// <summary>
-    /// The object is indexed for hit and blast queries, so it can be found, damaged and block movement.
+    /// The object is indexed for hit and blast queries, letting it be found and damaged and block movement.
     /// </summary>
     Hash = 1 << 6,
 
@@ -57,7 +57,7 @@ public enum ObjectProperties
     Noise = 1 << 8,
 
     /// <summary>
-    /// The object takes its height from the height grid of the map.
+    /// The object gets its height from the height grid of the map.
     /// </summary>
     ZeroZ = 1 << 9,
 
@@ -77,7 +77,7 @@ public enum ObjectProperties
     Wind = 1 << 12,
 
     /// <summary>
-    /// The sprite keeps one frame and the draw rotates it by the direction instead of switching to a direction frame (Alien Shooter 2).
+    /// The sprite has one frame and the draw rotates it by the direction instead of switching to a direction frame (Alien Shooter 2).
     /// </summary>
     FreeRotation = 1 << 13,
 
@@ -137,7 +137,7 @@ public enum ObjectProperties
     OnePhase = 1 << 24,
 
     /// <summary>
-    /// A spawned or attached object keeps its offset from the parent instead of rotating it with the parent's direction.
+    /// A spawned or attached object has a fixed offset from the parent instead of rotating it with the parent's direction.
     /// </summary>
     FixedOffset = 1 << 25,
 
@@ -157,7 +157,7 @@ public enum ObjectProperties
     Bouncing = 1 << 28,
 
     /// <summary>
-    /// The sprite is turned on the ground plane by the direction, which turns it smoothly between direction frames (Alien Shooter 2).
+    /// The sprite is turned smoothly on the ground plane by the direction between direction frames (Alien Shooter 2).
     /// </summary>
     HardwareDirect = 1 << 29,
 

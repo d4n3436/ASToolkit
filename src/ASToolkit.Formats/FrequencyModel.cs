@@ -23,54 +23,6 @@ internal struct FrequencyModel
         Init(SymbolCount, TotalBits, RescaleLimit);
     }
 
-    [EngineRoutine(0x00425710)]
-    private void DoRescale()
-    {
-        if (_nextLeft != 0)
-        {
-            _increment++;
-            _left = _nextLeft;
-            _nextLeft = 0;
-            return;
-        }
-
-        if (_rescaleStep < _rescaleLimit)
-        {
-            _rescaleStep = Math.Min(_rescaleStep << 1, _rescaleLimit);
-        }
-
-        int cumulative = _cumulative[_symbolCount];
-        int missing = cumulative;
-        for (int symbol = _symbolCount - 1; symbol > 0; symbol--)
-        {
-            int frequency = _pending[symbol];
-            cumulative -= frequency;
-            _cumulative[symbol] = cumulative;
-            frequency = (frequency >> 1) | 1;
-            missing -= frequency;
-            _pending[symbol] = frequency;
-        }
-
-        if (cumulative != _pending[0])
-            throw new InvalidDataException($"The rescaled frequencies add up to {cumulative} instead of {_pending[0]}.");
-
-        _pending[0] = (_pending[0] >> 1) | 1;
-        missing -= _pending[0];
-        _increment = missing / _rescaleStep;
-        _nextLeft = missing % _rescaleStep;
-        _left = _rescaleStep - _nextLeft;
-    }
-
-    [EngineRoutine(0x00425820)]
-    private void Init(int symbolCount, int totalBits, int rescaleLimit)
-    {
-        _symbolCount = symbolCount;
-        _rescaleLimit = rescaleLimit;
-        _cumulative[symbolCount] = 1 << totalBits;
-        _cumulative[0] = 0;
-        Reset();
-    }
-
     [EngineRoutine(0x004258e0)]
     public void Reset()
     {
@@ -123,5 +75,53 @@ internal struct FrequencyModel
 
         _left--;
         _pending[symbol] = (_pending[symbol] + _increment) & 0xffff;
+    }
+
+    [EngineRoutine(0x00425710)]
+    private void DoRescale()
+    {
+        if (_nextLeft != 0)
+        {
+            _increment++;
+            _left = _nextLeft;
+            _nextLeft = 0;
+            return;
+        }
+
+        if (_rescaleStep < _rescaleLimit)
+        {
+            _rescaleStep = Math.Min(_rescaleStep << 1, _rescaleLimit);
+        }
+
+        int cumulative = _cumulative[_symbolCount];
+        int missing = cumulative;
+        for (int symbol = _symbolCount - 1; symbol > 0; symbol--)
+        {
+            int frequency = _pending[symbol];
+            cumulative -= frequency;
+            _cumulative[symbol] = cumulative;
+            frequency = (frequency >> 1) | 1;
+            missing -= frequency;
+            _pending[symbol] = frequency;
+        }
+
+        if (cumulative != _pending[0])
+            throw new InvalidDataException($"The rescaled frequencies add up to {cumulative} instead of {_pending[0]}.");
+
+        _pending[0] = (_pending[0] >> 1) | 1;
+        missing -= _pending[0];
+        _increment = missing / _rescaleStep;
+        _nextLeft = missing % _rescaleStep;
+        _left = _rescaleStep - _nextLeft;
+    }
+
+    [EngineRoutine(0x00425820)]
+    private void Init(int symbolCount, int totalBits, int rescaleLimit)
+    {
+        _symbolCount = symbolCount;
+        _rescaleLimit = rescaleLimit;
+        _cumulative[symbolCount] = 1 << totalBits;
+        _cumulative[0] = 0;
+        Reset();
     }
 }

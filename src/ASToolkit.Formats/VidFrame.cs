@@ -7,16 +7,6 @@ namespace ASToolkit.Formats;
 /// </summary>
 public readonly struct VidFrame
 {
-    internal ReadOnlyMemory<byte> Stream { get; }
-
-    internal bool HasDepth { get; }
-
-    internal bool IsPaletted { get; }
-
-    internal int Stride { get; }
-
-    internal int CanvasWidth { get; }
-
     internal VidFrame(ReadOnlyMemory<byte> rows, int top, int rowCount, bool hasDepth, bool isPaletted)
     {
         Stream = rows;
@@ -40,7 +30,7 @@ public readonly struct VidFrame
     }
 
     /// <summary>
-    /// Gets the area of the frame in canvas coordinates: its first row and number of rows, and for a CADR frame its first column and number of columns (zero for frames stored as rows).
+    /// Gets the area of the frame in canvas coordinates, with zero columns for frames stored as rows.
     /// </summary>
     public Rectangle Area { get; }
 
@@ -50,9 +40,19 @@ public readonly struct VidFrame
     public VidMesh Mesh { get; }
 
     /// <summary>
-    /// Gets the size in bytes of one color: one for a palette index, two for a 16-bit color, four for a 32-bit color.
+    /// Gets the size in bytes of one color.
     /// </summary>
     public int PixelSize { get; }
+
+    internal ReadOnlyMemory<byte> Stream { get; }
+
+    internal bool HasDepth { get; }
+
+    internal bool IsPaletted { get; }
+
+    internal int Stride { get; }
+
+    internal int CanvasWidth { get; }
 
     /// <summary>
     /// Returns an enumerator over the runs of the frame.

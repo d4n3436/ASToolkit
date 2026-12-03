@@ -67,12 +67,12 @@ public enum TextBehavior
     ScriptVariable = 3 << 4,
 
     /// <summary>
-    /// Text loaded from the file a script variable of the written name holds.
+    /// Text loaded from the file a script variable of the written name has.
     /// </summary>
     ScriptFile = 4 << 4,
 
     /// <summary>
-    /// Text taken from strings.ini under the keyword a script variable of the written name holds.
+    /// Text taken from strings.ini under the keyword a script variable of the written name has.
     /// </summary>
     ScriptStrings = 5 << 4,
 

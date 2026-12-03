@@ -3,7 +3,7 @@ using System.Runtime.Intrinsics;
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Represents a gamma packed into the channel reductions and additions the engine applies, alpha, red, green and blue from the high byte down.
+/// Represents a gamma packed into the channel reductions and additions applied by the engine, alpha, red, green and blue from the high byte down.
 /// </summary>
 /// <param name="Negative">The packed channel reductions.</param>
 /// <param name="Positive">The packed channel additions.</param>

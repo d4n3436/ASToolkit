@@ -35,7 +35,7 @@ public struct AlienShooterWeaponRecord
     public readonly float Weight;
 
     /// <summary>
-    /// The power with which the object pulls a train or pushes the objects it runs into.
+    /// The power with which the object pulls a train or pushes the objects in its way.
     /// </summary>
     [FieldOffset(16)]
     public readonly float Power;
@@ -71,7 +71,7 @@ public struct AlienShooterWeaponRecord
     public int BuildTime;
 
     /// <summary>
-    /// The maximum ammunition the weapon holds; 999999 or more means unlimited.
+    /// The maximum ammunition the weapon has; 999999 or more means unlimited.
     /// </summary>
     [FieldOffset(40)]
     public int Ammo;
@@ -230,6 +230,6 @@ public struct AlienShooterWeaponRecord
         var record = MemoryMarshal.AsBytes(new ReadOnlySpan<AlienShooterWeaponRecord>(in this));
         ref byte first = ref Unsafe.As<KeyframeValues<T>, byte>(ref Unsafe.AsRef(in keys));
         int offset = (int)Unsafe.ByteOffset(ref MemoryMarshal.GetReference(record), ref first) + index * Unsafe.SizeOf<T>();
-        return offset < 0 ? default : MemoryMarshal.Read<T>(record[offset..]);
+        return offset < 0 ? default : MemoryMarshal.AsRef<T>(record[offset..]);
     }
 }

@@ -41,7 +41,7 @@ public readonly struct VidMesh
     /// </summary>
     /// <param name="index">The vertex index.</param>
     /// <returns>The vertex.</returns>
-    public VidVertex GetVertex(int index) => new(MemoryMarshal.Read<int>(_vertices.Span[(index * VertexSize)..]));
+    public VidVertex GetVertex(int index) => new(MemoryMarshal.AsRef<int>(_vertices.Span[(index * VertexSize)..]));
 
     /// <summary>
     /// Returns the vertices of a triangle.
@@ -51,7 +51,7 @@ public readonly struct VidMesh
     public (VidVertex A, VidVertex B, VidVertex C) GetTriangle(int index)
     {
         var span = _indexes.Span[(index * TriangleSize)..];
-        return (GetVertex(MemoryMarshal.Read<ushort>(span)), GetVertex(MemoryMarshal.Read<ushort>(span[IndexSize..])), GetVertex(MemoryMarshal.Read<ushort>(span[(2 * IndexSize)..])));
+        return (GetVertex(MemoryMarshal.AsRef<ushort>(span)), GetVertex(MemoryMarshal.AsRef<ushort>(span[IndexSize..])), GetVertex(MemoryMarshal.AsRef<ushort>(span[(2 * IndexSize)..])));
     }
 
     /// <summary>

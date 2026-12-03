@@ -3,7 +3,7 @@ namespace ASToolkit.Formats;
 /// <summary>
 /// Represents a level of the game, identified by its game type and level number.
 /// </summary>
-/// <param name="Type">The game the level belongs to.</param>
+/// <param name="Type">The game of the level.</param>
 /// <param name="Number">The number of the level in its game, from 1.</param>
 public readonly record struct GameLevel(GameType Type, int Number)
 {
@@ -24,7 +24,7 @@ public readonly record struct GameLevel(GameType Type, int Number)
     };
 
     /// <summary>
-    /// Attempts to identify the level whose map a path leads to.
+    /// Attempts to identify the level of the map at a path.
     /// </summary>
     /// <param name="path">The path of the map, relative to the <c>Maps</c> folder or ending in one.</param>
     /// <param name="level">The level, or the default value if the path doesn't lead to a level's map.</param>

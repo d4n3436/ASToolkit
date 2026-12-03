@@ -27,20 +27,6 @@ public sealed class ResContainerBuilder
     public List<ResChunkBuilder> Chunks { get; } = [];
 
     /// <summary>
-    /// Returns the first chunk with a tag.
-    /// </summary>
-    /// <param name="tag">The four-character tag.</param>
-    /// <returns>The first chunk with the tag.</returns>
-    public ResChunkBuilder GetChunk(string tag) => Chunks.First(c => c.Tag == tag);
-
-    /// <summary>
-    /// Returns the first chunk with a tag, or null if there isn't one.
-    /// </summary>
-    /// <param name="tag">The four-character tag.</param>
-    /// <returns>The first chunk with the tag, or null if there isn't one.</returns>
-    public ResChunkBuilder? FindChunk(string tag) => Chunks.FirstOrDefault(c => c.Tag == tag);
-
-    /// <summary>
     /// Creates a builder with a copy of the chunks of a container.
     /// </summary>
     /// <param name="data">The bytes of the container.</param>
@@ -69,6 +55,20 @@ public sealed class ResContainerBuilder
     }
 
     /// <summary>
+    /// Returns the first chunk with a tag.
+    /// </summary>
+    /// <param name="tag">The four-character tag.</param>
+    /// <returns>The first chunk with the tag.</returns>
+    public ResChunkBuilder GetChunk(string tag) => Chunks.First(c => c.Tag == tag);
+
+    /// <summary>
+    /// Returns the first chunk with a tag, or null if there isn't one.
+    /// </summary>
+    /// <param name="tag">The four-character tag.</param>
+    /// <returns>The first chunk with the tag, or null if there isn't one.</returns>
+    public ResChunkBuilder? FindChunk(string tag) => Chunks.FirstOrDefault(c => c.Tag == tag);
+
+    /// <summary>
     /// Returns the bytes of the container.
     /// </summary>
     /// <returns>The bytes of the container.</returns>
@@ -76,7 +76,6 @@ public sealed class ResContainerBuilder
     {
         int length = FileHeaderSize;
 
-        // The game's files leave the last chunk unpadded
         for (int i = 0; i < Chunks.Count; i++)
         {
             int size = ChunkHeaderSize + GetBodyLength(Chunks[i]);
@@ -85,7 +84,7 @@ public sealed class ResContainerBuilder
 
         byte[] result = new byte[length];
         Magic.CopyTo(result, 0);
-        MemoryMarshal.Write(result.AsSpan(4), length - 8);
+        MemoryMarshal.AsRef<int>(result.AsSpan(4)) = length - 8;
         Kind.CopyTo(result, 8);
         int position = FileHeaderSize;
         foreach (var chunk in Chunks)
@@ -96,24 +95,23 @@ public sealed class ResContainerBuilder
         return result;
     }
 
-    // The advance includes the pad byte, which the last chunk doesn't have room for
     private static int WriteChunk(ResChunkBuilder chunk, Span<byte> destination)
     {
         bool counted = chunk.Flags.HasFlag(ResChunkFlags.ExtendedHeader);
         Encoding.ASCII.GetBytes(chunk.Tag, destination);
-        MemoryMarshal.Write(destination[4..], GetBodyLength(chunk));
-        MemoryMarshal.Write(destination[8..], counted ? (int)chunk.Flags : chunk.Records.Count);
+        MemoryMarshal.AsRef<int>(destination[4..]) = GetBodyLength(chunk);
+        MemoryMarshal.AsRef<int>(destination[8..]) = counted ? (int)chunk.Flags : chunk.Records.Count;
         int position = ChunkHeaderSize + 4;
         if (counted)
         {
-            MemoryMarshal.Write(destination[position..], chunk.CompressionSavings);
-            MemoryMarshal.Write(destination[(position + 4)..], chunk.Records.Count);
+            MemoryMarshal.AsRef<int>(destination[position..]) = chunk.CompressionSavings;
+            MemoryMarshal.AsRef<int>(destination[(position + 4)..]) = chunk.Records.Count;
             position += 8;
         }
 
         foreach (byte[] record in chunk.Records)
         {
-            MemoryMarshal.Write(destination[position..], record.Length);
+            MemoryMarshal.AsRef<int>(destination[position..]) = record.Length;
             record.CopyTo(destination[(position + 4)..]);
             position += 4 + record.Length;
         }

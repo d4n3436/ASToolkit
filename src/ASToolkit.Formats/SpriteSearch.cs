@@ -12,7 +12,7 @@ public enum SpriteSearch
     None = 0,
 
     /// <summary>
-    /// The bits holding the object ID or the sprite class the search matches.
+    /// The bits holding the object ID or the sprite class matched by the search.
     /// </summary>
     ValueMask = (1 << 11) - 1,
 

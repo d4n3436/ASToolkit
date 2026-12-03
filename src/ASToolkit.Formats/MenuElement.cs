@@ -37,7 +37,7 @@ public readonly struct MenuElement
     public ReadOnlySpan<StackAction> Orders => IsPacked ? [] : MemoryMarshal.Cast<byte, StackAction>(_data.Span.Slice(SpriteSize + sizeof(int), OrderCount * ActionSize));
 
     /// <summary>
-    /// Gets the object IDs of the items the element's sprite holds, empty before version 12 and for packed elements.
+    /// Gets the object IDs of the items the element's sprite has, empty before version 12 and for packed elements.
     /// </summary>
     public ReadOnlySpan<int> Items
     {
@@ -47,7 +47,7 @@ public readonly struct MenuElement
                 return [];
 
             var span = _data.Span[ItemsStart..];
-            return MemoryMarshal.Cast<byte, int>(span.Slice(sizeof(int), MemoryMarshal.Read<int>(span) * sizeof(int)));
+            return MemoryMarshal.Cast<byte, int>(span.Slice(sizeof(int), MemoryMarshal.AsRef<int>(span) * sizeof(int)));
         }
     }
 
@@ -64,7 +64,7 @@ public readonly struct MenuElement
             int start = ItemsStart;
             if (_version >= ItemsVersion)
             {
-                start += sizeof(int) + MemoryMarshal.Read<int>(_data.Span[start..]) * sizeof(int);
+                start += sizeof(int) + MemoryMarshal.AsRef<int>(_data.Span[start..]) * sizeof(int);
             }
 
             return _data.Span[start..];
@@ -74,7 +74,7 @@ public readonly struct MenuElement
     /// <summary>
     /// Gets the behavior of a text element.
     /// </summary>
-    public TextBehavior TextBehavior => ClassFields.Length < sizeof(int) ? default : MemoryMarshal.Read<TextBehavior>(ClassFields);
+    public TextBehavior TextBehavior => ClassFields.Length < sizeof(int) ? default : MemoryMarshal.AsRef<TextBehavior>(ClassFields);
 
     /// <summary>
     /// Gets the text of a text element, in cp1251 encoding.
@@ -95,7 +95,7 @@ public readonly struct MenuElement
 
     private bool IsPacked => _data.Length <= SpriteSize;
 
-    private int OrderCount => IsPacked ? 0 : MemoryMarshal.Read<int>(_data.Span[SpriteSize..]);
+    private int OrderCount => IsPacked ? 0 : MemoryMarshal.AsRef<int>(_data.Span[SpriteSize..]);
 
     private int ItemsStart => SpriteSize + sizeof(int) + OrderCount * ActionSize;
 }

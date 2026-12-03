@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Specifies the game a level belongs to.
+/// Specifies the game of a level.
 /// </summary>
 public enum GameType
 {

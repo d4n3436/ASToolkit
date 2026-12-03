@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Specifies the input state bits the engine keeps for the keyboard and the mouse.
+/// Specifies the input state bits stored by the engine for the keyboard and the mouse.
 /// </summary>
 [Flags]
 public enum InputFlags

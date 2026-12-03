@@ -9,7 +9,7 @@ namespace ASToolkit.Formats;
 public readonly struct MapGraphics
 {
     /// <summary>
-    /// The environment the map starts with.
+    /// The starting environment of the map.
     /// </summary>
     [FieldOffset(0)]
     public readonly MapEnvironment Environment;
@@ -35,7 +35,7 @@ public readonly struct MapGraphics
     /// <summary>
     /// Initializes a new instance of the <see cref="MapGraphics"/> structure.
     /// </summary>
-    /// <param name="environment">The environment the map starts with.</param>
+    /// <param name="environment">The starting environment of the map.</param>
     /// <param name="ambient">The gamma of the ambient light.</param>
     /// <param name="direction">The angle of the direction vector.</param>
     /// <param name="directionLength">The length of the direction vector.</param>

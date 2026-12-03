@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -6,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Represents a read-only view of a Windows cursor the game loads from its cursor folder, either a plain cursor or the first frame of an animated one.
+/// Represents a read-only view of a Windows cursor loaded by the game from its cursor folder, either a plain cursor or the first frame of an animated one.
 /// </summary>
 public readonly struct CursorImage
 {
@@ -72,7 +71,7 @@ public readonly struct CursorImage
     }
 
     /// <summary>
-    /// Gets a value indicating whether the cursor holds an image to draw.
+    /// Gets a value indicating whether the cursor has an image to draw.
     /// </summary>
     public bool IsValid => !_colors.IsEmpty;
 
@@ -154,7 +153,7 @@ public readonly struct CursorImage
     private static int GetStride(int bytes) => (bytes + RowAlignment - 1) / RowAlignment * RowAlignment;
 
     private static bool IsPlainCursor(ReadOnlySpan<byte> data) =>
-        data.Length >= IconDirectory && BinaryPrimitives.ReadUInt16LittleEndian(data) == 0 && BinaryPrimitives.ReadUInt16LittleEndian(data[2..]) == CursorType;
+        data.Length >= IconDirectory && MemoryMarshal.AsRef<ushort>(data) == 0 && MemoryMarshal.AsRef<ushort>(data[2..]) == CursorType;
 
     private static int FindIcon(ReadOnlySpan<byte> data)
     {
@@ -162,7 +161,7 @@ public readonly struct CursorImage
         while (position + ChunkHeader <= data.Length)
         {
             var id = data.Slice(position, 4);
-            int size = MemoryMarshal.Read<int>(data[(position + 4)..]);
+            int size = MemoryMarshal.AsRef<int>(data[(position + 4)..]);
 
             if (size < 0)
                 return -1;

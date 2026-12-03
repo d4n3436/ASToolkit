@@ -10,25 +10,6 @@ namespace ASToolkit.Formats;
 public readonly struct DemoInput
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="DemoInput"/> structure.
-    /// </summary>
-    /// <param name="flags">The held and pressed controls.</param>
-    /// <param name="wheel">The mouse wheel steps, positive away from the player.</param>
-    /// <param name="cursor">The cursor in map pixels.</param>
-    /// <param name="screenCursor">The cursor in screen pixels.</param>
-    /// <param name="key">The key pressed this frame as <c>GetKey</c> returns it, or zero.</param>
-    /// <param name="virtualKey">The virtual-key code of the key pressed this frame, or zero.</param>
-    public DemoInput(InputFlags flags, int wheel, Vector2 cursor, Vector2 screenCursor, int key, int virtualKey)
-    {
-        Flags = flags;
-        Wheel = wheel;
-        Cursor = cursor;
-        ScreenCursor = screenCursor;
-        Key = key;
-        VirtualKey = virtualKey;
-    }
-
-    /// <summary>
     /// The held and pressed controls of the input.
     /// </summary>
     [FieldOffset(0)]
@@ -63,4 +44,23 @@ public readonly struct DemoInput
     /// </summary>
     [FieldOffset(28)]
     public readonly int VirtualKey;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DemoInput"/> structure.
+    /// </summary>
+    /// <param name="flags">The held and pressed controls.</param>
+    /// <param name="wheel">The mouse wheel steps, positive away from the player.</param>
+    /// <param name="cursor">The cursor in map pixels.</param>
+    /// <param name="screenCursor">The cursor in screen pixels.</param>
+    /// <param name="key">The key pressed this frame as returned by <c>GetKey</c>, or zero.</param>
+    /// <param name="virtualKey">The virtual-key code of the key pressed this frame, or zero.</param>
+    public DemoInput(InputFlags flags, int wheel, Vector2 cursor, Vector2 screenCursor, int key, int virtualKey)
+    {
+        Flags = flags;
+        Wheel = wheel;
+        Cursor = cursor;
+        ScreenCursor = screenCursor;
+        Key = key;
+        VirtualKey = virtualKey;
+    }
 }

@@ -1,7 +1,7 @@
 namespace ASToolkit.Formats;
 
 /// <summary>
-/// Specifies the mesh type of a sprite, the geometry the draw routines build for its frames.
+/// Specifies the mesh type of a sprite, the geometry built by the draw routines for its frames.
 /// </summary>
 public enum MeshType
 {

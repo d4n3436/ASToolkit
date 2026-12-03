@@ -22,7 +22,7 @@ public enum WeaponFlags
     ForwardTargets = 1 << 1,
 
     /// <summary>
-    /// Among equally ranked targets, the unit takes one within 45 degrees of its direction.
+    /// Among equally ranked targets, the unit picks one within 45 degrees of its direction.
     /// </summary>
     PrefersFacedTargets = 1 << 2,
 
@@ -57,7 +57,7 @@ public enum WeaponFlags
     PrefersNearest = 1 << 8,
 
     /// <summary>
-    /// The object carries the objects it touches along with its own movement.
+    /// The object moves the objects it touches along with its own movement.
     /// </summary>
     CarriesTouched = 1 << 9,
 
@@ -82,12 +82,12 @@ public enum WeaponFlags
     AttacksWhileMoving = 1 << 15,
 
     /// <summary>
-    /// The object damages the objects it bumps into.
+    /// The object damages the objects in its way.
     /// </summary>
     DamagesOnContact = 1 << 17,
 
     /// <summary>
-    /// The unit holds fire on distant targets its shot cannot reach past walls.
+    /// The unit stops firing at distant targets its shot cannot reach past walls.
     /// </summary>
     ChecksLineOfFire = 1 << 18
 }
