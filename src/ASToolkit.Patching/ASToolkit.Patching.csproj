@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ASToolkit.Generation/ASToolkit.Generation.csproj" />
+    <ProjectReference Include="../ASToolkit.Analysis/ASToolkit.Analysis.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ASToolkit.Tests" />
+  </ItemGroup>
+</Project>

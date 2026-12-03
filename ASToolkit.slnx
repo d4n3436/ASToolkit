@@ -5,6 +5,7 @@
     <Project Path="src/ASToolkit.Engine/ASToolkit.Engine.csproj" />
     <Project Path="src/ASToolkit.Analysis/ASToolkit.Analysis.csproj" />
     <Project Path="src/ASToolkit.Generation/ASToolkit.Generation.csproj" />
+    <Project Path="src/ASToolkit.Patching/ASToolkit.Patching.csproj" />
     <Project Path="src/ASToolkit.Bot/ASToolkit.Bot.csproj" />
     <Project Path="src/ASToolkit.Audio/ASToolkit.Audio.csproj" />
     <Project Path="src/ASToolkit.Cli/ASToolkit.Cli.csproj" />
