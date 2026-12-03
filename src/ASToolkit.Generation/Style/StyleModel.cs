@@ -1,11 +1,10 @@
 using System.Collections.Frozen;
 using ASToolkit.Formats;
-using ASToolkit.Analysis.Levels;
 
 namespace ASToolkit.Generation.Style;
 
 /// <summary>
-/// Represents the model of a generation style, made of its campaign, encounter and economy models and its object tables.
+/// Represents the model of a generation style.
 /// </summary>
 public sealed partial class StyleModel
 {
@@ -16,7 +15,7 @@ public sealed partial class StyleModel
     /// Initializes a new instance of the <see cref="StyleModel"/> class.
     /// </summary>
     /// <param name="style">The generation style.</param>
-    /// <param name="relations">How objects stand by each other, walls and doorways.</param>
+    /// <param name="relations">How objects are placed by each other, walls and doorways.</param>
     /// <param name="wallClearance">The wall clearances by wall set.</param>
     /// <param name="directions">The wall directions by wall set.</param>
     /// <param name="campaign">The campaign model.</param>
@@ -52,7 +51,7 @@ public sealed partial class StyleModel
     public required EconomyModel Economy { get; init; }
 
     /// <summary>
-    /// Gets how objects stand by each other, walls and doorways.
+    /// Gets how objects are placed by each other, walls and doorways.
     /// </summary>
     public ObjectRelationTable Relations { get; }
 
@@ -70,14 +69,14 @@ public sealed partial class StyleModel
     public static StyleModel Create(GenerationStyle style, ObjectTable objects) => style == GenerationStyle.AddOn ? CreateAddOn(objects) : CreateCampaign(objects);
 
     /// <summary>
-    /// Returns how far the objects of a wall set stand from walls.
+    /// Returns how far from walls the objects of a wall set are placed.
     /// </summary>
     /// <param name="wallSet">The wall set.</param>
     /// <returns>The wall clearances of the wall set.</returns>
     public WallClearanceTable GetWallClearance(WallSet wallSet) => _wallClearance[wallSet];
 
     /// <summary>
-    /// Returns how the objects of a wall set face the walls they stand against.
+    /// Returns how the objects of a wall set face the walls they are placed against.
     /// </summary>
     /// <param name="wallSet">The wall set.</param>
     /// <returns>The wall directions of the wall set.</returns>

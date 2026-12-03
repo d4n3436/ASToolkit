@@ -1,13 +1,18 @@
 using System.Drawing;
-using ASToolkit.Analysis.Scripting;
+using ASToolkit.Formats;
 
 namespace ASToolkit.Generation.Output;
 
 /// <summary>
-/// Represents the music, doors and blackout a generated level's script sets up.
+/// Represents the settings of a generated level's script.
 /// </summary>
 public sealed class LevelScript
 {
+    /// <summary>
+    /// Represents the distance in pixels at which the player reaches the checkpoint.
+    /// </summary>
+    public const int CheckpointRadius = 120;
+
     /// <summary>
     /// Gets the music definitions copied from the original script.
     /// </summary>

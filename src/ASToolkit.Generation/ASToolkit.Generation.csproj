@@ -4,7 +4,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../ASToolkit.Analysis/ASToolkit.Analysis.csproj" />
+    <ProjectReference Include="../ASToolkit.Formats/ASToolkit.Formats.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ASToolkit.Tests" />

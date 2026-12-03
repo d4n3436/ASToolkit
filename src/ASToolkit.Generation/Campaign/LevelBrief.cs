@@ -1,18 +1,16 @@
 using ASToolkit.Formats;
-using ASToolkit.Generation.Buildings;
-using ASToolkit.Analysis.Levels;
-using ASToolkit.Analysis.Survey;
+using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Generation.Campaign;
 
 /// <summary>
-/// Represents the targets that the campaign planner draws for a generated level.
+/// Represents the targets set by the campaign planner for a generated level.
 /// </summary>
 public sealed record LevelBrief
 {
     /// <summary>
-    /// Gets the number of the campaign level the brief is drawn for, from 1.
+    /// Gets the number of the campaign level the brief is for, starting at 1.
     /// </summary>
     public required int Level { get; init; }
 
@@ -42,7 +40,7 @@ public sealed record LevelBrief
     public required bool IsIntro { get; init; }
 
     /// <summary>
-    /// Gets the hit points of the standing and spawned monsters of the level.
+    /// Gets the hit points of the placed and spawned monsters of the level.
     /// </summary>
     public required int HitPoints { get; init; }
 
@@ -57,7 +55,7 @@ public sealed record LevelBrief
     public required int FloorPixels { get; init; }
 
     /// <summary>
-    /// Gets the rooms of the level.
+    /// Gets the number of rooms of the level.
     /// </summary>
     public required int Rooms { get; init; }
 
@@ -65,11 +63,6 @@ public sealed record LevelBrief
     /// Gets the number of secret closets of the level.
     /// </summary>
     public required int SecretClosets { get; init; }
-
-    /// <summary>
-    /// Gets the weapons the campaign has brought by the level, including the level's own new ones.
-    /// </summary>
-    public required IReadOnlyList<KnownObject> Arsenal { get; init; }
 
     /// <summary>
     /// Gets the weapons that no earlier level of the campaign has.
@@ -87,7 +80,7 @@ public sealed record LevelBrief
     public required IReadOnlyDictionary<KnownObject, int> Pickups { get; init; }
 
     /// <summary>
-    /// Gets the monster kinds of the level's standing groups and ambushes, each with its weight in a draw of one monster.
+    /// Gets the monster kinds of the level's stationary groups and ambushes, each with its weight in a draw of one monster.
     /// </summary>
     public required IReadOnlyDictionary<KnownObject, float> Monsters { get; init; }
 
@@ -102,7 +95,7 @@ public sealed record LevelBrief
     public required IReadOnlyList<KnownObject> Bosses { get; init; }
 
     /// <summary>
-    /// Gets the money the game pays at the end of the level.
+    /// Gets the money paid by the game at the end of the level.
     /// </summary>
     public required int EndMoney { get; init; }
 
@@ -117,7 +110,7 @@ public sealed record LevelBrief
     public required int DynamiteSites { get; init; }
 
     /// <summary>
-    /// Gets the second wing of a lab level, which the campaign never repeats.
+    /// Gets the second wing of a lab level.
     /// </summary>
     public LabWing? SecondWing { get; init; }
 

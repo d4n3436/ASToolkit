@@ -1,7 +1,7 @@
 namespace ASToolkit.Generation.Campaign;
 
 /// <summary>
-/// Represents a generated campaign, which is the brief of each of its levels from level 1 to the last, drawn from one seed.
+/// Represents a generated campaign.
 /// </summary>
 public sealed record CampaignPlan
 {

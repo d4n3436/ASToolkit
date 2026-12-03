@@ -3,12 +3,12 @@ using ASToolkit.Formats;
 namespace ASToolkit.Generation.Output;
 
 /// <summary>
-/// Provides the writing of level scripts.
+/// Provides methods to write level scripts.
 /// </summary>
 public static class LevelScriptWriter
 {
     /// <summary>
-    /// Returns the music definitions of a level, the tracks its fight music alternates between.
+    /// Returns the music definitions of a level, the tracks alternated by its fight music.
     /// </summary>
     /// <param name="level">The number the level is played as, from 1.</param>
     /// <param name="city">Whether the level is a city.</param>
@@ -102,7 +102,7 @@ public static class LevelScriptWriter
             (int x, int y) = ((int)script.Checkpoint.Value.X, (int)script.Checkpoint.Value.Y);
             lines.AddRange(
             [
-                $"  iff( SizeTo(Flagman(0),{x},{y}) < 120 )",
+                $"  iff( SizeTo(Flagman(0),{x},{y}) < {LevelScript.CheckpointRadius} )",
                 "  {",
                 $"    StartPlayerX = {x};",
                 $"    StartPlayerY = {y};",

@@ -7,7 +7,7 @@ public static class GenerationStyleExtensions
 {
     extension(GenerationStyle style)
     {
-        /// <summary>Gets the number of levels a campaign of the style generates.</summary>
+        /// <summary>Gets the number of levels in a campaign of the style.</summary>
         public int LevelCount => style == GenerationStyle.AddOn ? 5 : 10;
     }
 }

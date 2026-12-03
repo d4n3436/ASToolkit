@@ -1,8 +1,7 @@
 namespace ASToolkit.Generation.Style;
 
 /// <summary>
-/// Represents a straight line fitted by least squares to samples, such as the logarithm of monster hit points by level, with the standard
-/// deviation of the samples around it for drawing values near the line.
+/// Represents a straight line fitted by least squares to samples.
 /// </summary>
 /// <param name="Intercept">The value of the line at zero.</param>
 /// <param name="Slope">The change of the line per unit.</param>
@@ -15,5 +14,5 @@ public readonly record struct LinearFit(float Intercept, float Slope, float Spre
     /// </summary>
     /// <param name="x">The point.</param>
     /// <returns>The value of the line at the point.</returns>
-    public float Evaluate(float x) => Intercept + Slope * x;
+    public float GetValueAt(float x) => Intercept + Slope * x;
 }

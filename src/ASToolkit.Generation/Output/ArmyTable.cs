@@ -1,5 +1,4 @@
 using ASToolkit.Formats;
-using ASToolkit.Analysis.Levels;
 
 namespace ASToolkit.Generation.Output;
 
