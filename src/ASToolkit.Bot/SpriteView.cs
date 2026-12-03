@@ -5,7 +5,7 @@ using ASToolkit.Formats;
 namespace ASToolkit.Bot;
 
 /// <summary>
-/// Represents the sprites of a map that match a filter, in update order.
+/// Represents a filtered view of the sprites of a map.
 /// </summary>
 public struct SpriteView : IEnumerable<Sprite>, IEnumerator<Sprite>
 {

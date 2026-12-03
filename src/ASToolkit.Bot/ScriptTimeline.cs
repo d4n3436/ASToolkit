@@ -1,7 +1,7 @@
 namespace ASToolkit.Bot;
 
 /// <summary>
-/// Represents when the level script's state changes happened in a playthrough, such as the breaker opening the doors or a generator dropping the fences.
+/// Represents the times of the level script's state changes in a playthrough.
 /// </summary>
 /// <param name="DoorsInitiallyLocked">Whether the doors were locked when the playthrough started.</param>
 /// <param name="DoorsOpenedAt">The time the breaker opened the locked doors, or null when the level doesn't have a breaker or it wasn't reached.</param>

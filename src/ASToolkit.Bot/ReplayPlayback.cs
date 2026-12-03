@@ -1,8 +1,6 @@
 using System.Drawing;
-using System.Numerics;
-using ASToolkit.Analysis;
-using ASToolkit.Analysis.Routes;
 using ASToolkit.Analysis.Scripting;
+using System.Runtime.InteropServices;
 using ASToolkit.Bot.Rendering;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
@@ -11,33 +9,35 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace ASToolkit.Bot;
 
 /// <summary>
-/// Provides the playback of a recorded playthrough of one level, with the frames drawn as it replays.
+/// Represents the playback of a recorded playthrough of one level.
 /// </summary>
 public sealed class ReplayPlayback
 {
     private const int FrameInterval = 100;
+    private const int MaxCursorStackPixels = 4096;
+    private const int CursorAlphaShift = 24;
     private const int DrawnLead = 1100;
 
     private readonly Playthrough _play;
-    private readonly RouteAnalysis _analysis;
+    private readonly GameLevel _level;
     private readonly CampaignState _state;
     private readonly int[] _frameTimes;
     private readonly FramePacer _pacer;
     private Map _map;
     private bool _isStepped;
     private int _shownTime;
-    private Bgra32[]? _rendered;
+    private Bgra32[] _rendered = [];
     private int _renderedTime;
 
-    private ReplayPlayback(Playthrough play, RouteAnalysis analysis, CampaignState state, PlaythroughResult result)
+    private ReplayPlayback(Playthrough play, GameLevel level, CampaignState state, PlaythroughResult result)
     {
         _play = play;
         _pacer = new FramePacer(play.FrameTimes);
-        _analysis = analysis;
+        _level = level;
         Result = result;
         _state = state;
 
-        _map = Load();
+        _map = LoadMapAndDemo();
         int[] times = _map.EnumerateDemoFrameTimes().ToArray();
 
         _frameTimes = times
@@ -53,7 +53,7 @@ public sealed class ReplayPlayback
     public PlaythroughResult Result { get; }
 
     /// <summary>
-    /// Gets the number of steps of the playthrough, one for every 100 ms of play and one for its last frame.
+    /// Gets the number of steps of the playthrough.
     /// </summary>
     public int FrameCount => _frameTimes.Length;
 
@@ -79,17 +79,16 @@ public sealed class ReplayPlayback
     /// <param name="level">The level to play.</param>
     /// <param name="objects">The object table of the game.</param>
     /// <returns>The playback of the recorded run.</returns>
-    public static ReplayPlayback Run(string game, GameLevel level, ObjectTable objects)
+    /// <exception cref="FileNotFoundException">The game folder doesn't have the common table script.</exception>
+    public static ReplayPlayback PlayAndRecord(string game, GameLevel level, ObjectTable objects)
     {
-        string mapPath = GamePath.Resolve(game, level.MapPath) ?? throw new InvalidDataException($"Could not find file '{level.MapPath}'.");
-        string tablePath = GamePath.Resolve(game, GameTable.CommonPath) ?? throw new InvalidDataException($"Could not find file '{GameTable.CommonPath}'.");
-        var loaded = new LevelLoader(objects).LoadMap(mapPath, level) ?? throw new InvalidDataException($"Could not find a route through the map '{level.MapPath}'.");
+        string tablePath = GamePath.Resolve(game, GameTable.CommonPath) ?? throw new FileNotFoundException($"Could not find file '{GameTable.CommonPath}'.", GameTable.CommonPath);
         var table = GameTable.Load(tablePath);
         var play = new Playthrough(game, objects, table);
         var state = CreateState(level, table);
-        var result = play.PlayCampaign([loaded.Analysis], [], 1, state, record: true).Levels[0];
+        var result = play.PlayCampaign([level], [], 1, state, record: true).Levels[0];
 
-        return new ReplayPlayback(play, loaded.Analysis, state, result);
+        return new ReplayPlayback(play, level, state, result);
     }
 
     /// <summary>
@@ -103,8 +102,8 @@ public sealed class ReplayPlayback
     /// Writes the current frame of the run, with the system cursor drawn at the run's cursor position.
     /// </summary>
     /// <param name="pixels">The pixels of the frame, row by row, at least <see cref="FrameSize"/> of them.</param>
-    /// <returns><see langword="true"/> if the pixels were written; <see langword="false"/> if <paramref name="pixels"/> already holds that frame.</returns>
-    public bool Render(Bgra32[] pixels)
+    /// <returns><see langword="true"/> if the pixels were written; <see langword="false"/> if <paramref name="pixels"/> already has that frame.</returns>
+    public bool RenderFrame(Bgra32[] pixels)
     {
         if (_rendered == pixels && _renderedTime == _shownTime)
             return false;
@@ -114,8 +113,8 @@ public sealed class ReplayPlayback
 
         var size = screen.Size;
 
-        var point = _map.Input.Cursor - _map.ViewCenter + new Vector2(size.Width, size.Height) * 0.5f;
-        _map.Mouse!.ShownCursorImage.Draw(pixels.AsSpan(0, size.Width * size.Height), size, new Point((int)MathF.Round(point.X), (int)MathF.Round(point.Y)));
+        var point = _map.Input.Cursor - _map.ViewCenter + (size / 2f).ToVector2();
+        DrawCursor(_map.Mouse!.ShownCursorImage, pixels.AsSpan(0, size.Width * size.Height), size, Point.Round(new PointF(point)));
         _rendered = pixels;
         _renderedTime = _shownTime;
         return true;
@@ -133,7 +132,7 @@ public sealed class ReplayPlayback
 
         if (_isStepped && _shownTime > time)
         {
-            _map = Load();
+            _map = LoadMapAndDemo();
         }
 
         if (!_map.TryGetNextDemoTime(out int next) || next > time)
@@ -151,14 +150,14 @@ public sealed class ReplayPlayback
         return CampaignState.CreateInitial(money);
     }
 
-    private Map Load()
+    private Map LoadMapAndDemo()
     {
         _isStepped = false;
         _shownTime = 0;
-        _rendered = null;
-        var map = _play.LoadReplay([_analysis], [], 1, _state, true, null, 0, Result);
+        _rendered = [];
+        var map = _play.LoadReplay([_level], [], 1, _state, true, null, 0, Result);
         _pacer.Restart();
-        map.Session.Graphics.Screen = new Screen(Size.Round(map.Session.Graphics.ScreenSize), true);
+        map.Session.Graphics.Screen = new Screen(map.ScreenPixelSize, true);
 
         return map;
     }
@@ -185,5 +184,31 @@ public sealed class ReplayPlayback
         _shownTime = _map.CurrentTime;
 
         return true;
+    }
+
+    private static void DrawCursor(CursorImage cursor, Span<Bgra32> pixels, Size frame, Point hotspot)
+    {
+        if (!cursor.IsValid)
+            return;
+
+        var size = cursor.Size;
+        int count = size.Width * size.Height;
+        var image = count <= MaxCursorStackPixels ? stackalloc uint[count] : new uint[count];
+        cursor.CopyTo(image);
+        var target = MemoryMarshal.Cast<Bgra32, uint>(pixels);
+        var corner = hotspot - new Size(cursor.Hotspot);
+        for (int row = 0; row < size.Height; row++)
+        {
+            for (int column = 0; column < size.Width; column++)
+            {
+                var point = corner + new Size(column, row);
+                uint color = image[row * size.Width + column];
+
+                if (color >> CursorAlphaShift != 0 && point.X >= 0 && point.X < frame.Width && point.Y >= 0 && point.Y < frame.Height)
+                {
+                    target[point.Y * frame.Width + point.X] = color;
+                }
+            }
+        }
     }
 }

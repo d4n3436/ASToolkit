@@ -14,9 +14,9 @@ internal sealed class PlayLog
 
     public PlayLog(Map map)
     {
-        _doorsLocked = map.AreDoorsLocked;
-        _fencesUp = map.AreFencesUp;
-        Timeline = new ScriptTimeline(map.AreDoorsLocked, null, null, null);
+        _doorsLocked = map.DoorsLocked;
+        _fencesUp = map.FencesUp;
+        Timeline = new ScriptTimeline(map.DoorsLocked, null, null, null);
         MinHealth = int.MaxValue;
         _pickups = new PickupTracker(map);
     }
@@ -31,22 +31,23 @@ internal sealed class PlayLog
 
     public IReadOnlyList<KnownObject> TakenPickups => _taken;
 
-    public void Update(Map map)
+    public void UpdateLog(Map map)
     {
-        if (map.Flagman(0) is not null && map.Flagman(0) != _player)
+        var player = map.Flagman(0);
+        if (player is not null)
         {
-            if (_player is { IsAlive: false })
+            if (player != _player)
             {
-                Respawns++;
-                MinHealth = Math.Min(MinHealth, 0);
+                if (_player is { IsAlive: false })
+                {
+                    Respawns++;
+                    MinHealth = Math.Min(MinHealth, 0);
+                }
+
+                _player = player;
             }
 
-            _player = map.Flagman(0);
-        }
-
-        if (map.Flagman(0) is not null)
-        {
-            MinHealth = Math.Min(MinHealth, map.Flagman(0)!.Hp);
+            MinHealth = Math.Min(MinHealth, player.Hp);
         }
 
         UpdateTimeline(map);
@@ -62,15 +63,15 @@ internal sealed class PlayLog
 
     private void UpdateTimeline(Map map)
     {
-        if (_doorsLocked != map.AreDoorsLocked)
+        if (_doorsLocked != map.DoorsLocked)
         {
-            _doorsLocked = map.AreDoorsLocked;
+            _doorsLocked = map.DoorsLocked;
             Timeline = _doorsLocked
                 ? Timeline with { BlackoutAt = Timeline.BlackoutAt ?? map.CurrentTime }
                 : Timeline with { DoorsOpenedAt = Timeline.DoorsOpenedAt ?? map.CurrentTime };
         }
 
-        if (_fencesUp && !map.AreFencesUp)
+        if (_fencesUp && !map.FencesUp)
         {
             _fencesUp = false;
             Timeline = Timeline with { FencesDownAt = map.CurrentTime };

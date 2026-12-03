@@ -6,17 +6,6 @@ namespace ASToolkit.Bot;
 
 internal sealed class ShopBot
 {
-    private const int FirstWeapon = 2;
-    private const int MaxLives = 5;
-    private const int WeaponCount = 10;
-    private const int TorsoBase = 10;
-    private const int WeaponPickupBase = 260;
-    private const int LifeItem = 0;
-    private const int StrengthItem = 1;
-    private const int SpeedItem = 2;
-    private const int AccuracyItem = 3;
-    private const int GreenArmorItem = 4;
-    private const int ExtraLifeItem = 7;
     private const int ArmorCount = 3;
     private const int InitialAmmoDivisor = 2;
 
@@ -39,26 +28,25 @@ internal sealed class ShopBot
         _itemPrices = table.GetArray("ItemPrice");
     }
 
-    public PlayerLoadout Shop(ref int money, IReadOnlyDictionary<KnownObject, int> carried, PlayerImplants implants, IReadOnlyDictionary<KnownObject, int> items,
+    public PlayerLoadout BuyLoadout(ref int money, IReadOnlyDictionary<KnownObject, int> carried, PlayerImplants implants, IReadOnlyDictionary<KnownObject, int> items,
         int reward)
     {
         var bag = new Dictionary<KnownObject, int>(items);
         var ammo = new Dictionary<KnownObject, int>(carried);
         BuyAmmo(ref money, ammo, implants, InitialAmmoDivisor);
-        // Skip an affordable weapon when a dearer one within the coming reward deals more damage for its price, and save for that one
         int saved = 0;
         float savedValue = 0;
-        for (int slot = WeaponCount - 1; slot >= FirstWeapon; slot--)
+        for (int slot = Sprite.WeaponSlots - 1; slot >= Sprite.Pistols + 1; slot--)
         {
-            var pickup = (KnownObject)(WeaponPickupBase + slot);
+            var pickup = KnownObject.GetWeaponPickup(slot);
 
             if (ammo.ContainsKey(pickup))
                 break;
 
-            var torso = _map.FindVid(GetTorsoId(slot));
+            var torso = _map.FindVid(KnownObject.GetWeaponTorso(slot));
             int cost = _weaponPrices[slot] + GetHalfLoadCost(slot, implants);
 
-            int damage = torso is null ? 0 : _attacks.Get(torso).Damage;
+            int damage = torso is null ? 0 : _attacks.GetAttackProfile(torso).Damage;
 
             if (torso is null || damage <= 0 || money + reward < cost)
                 continue;
@@ -87,18 +75,18 @@ internal sealed class ShopBot
         }
 
         var armor = default(KnownObject);
-        for (int item = GreenArmorItem + ArmorCount - 1; item >= GreenArmorItem; item--)
+        for (int item = PlayerItemSlot.GreenArmor + ArmorCount - 1; item >= PlayerItemSlot.GreenArmor; item--)
         {
             if (money < _itemPrices[item])
                 continue;
 
             money -= _itemPrices[item];
-            armor = KnownObject.GreenArmor + (item - GreenArmorItem);
+            armor = KnownObject.GreenArmor + (item - PlayerItemSlot.GreenArmor);
             break;
         }
 
         Span<int> counts = [implants.Life, implants.Strength, implants.Speed, implants.Accuracy];
-        ReadOnlySpan<int> order = [SpeedItem, LifeItem, AccuracyItem, StrengthItem];
+        ReadOnlySpan<int> order = [PlayerItemSlot.SpeedImplant, PlayerItemSlot.LifeImplant, PlayerItemSlot.AccuracyImplant, PlayerItemSlot.StrengthImplant];
         for (bool bought = true; bought;)
         {
             bought = false;
@@ -113,8 +101,8 @@ internal sealed class ShopBot
             }
         }
 
-        var upgraded = new PlayerImplants(counts[LifeItem], counts[StrengthItem], counts[SpeedItem], counts[AccuracyItem]);
-        BuyLives(ref money, saved, bag, MaxLives);
+        var upgraded = new PlayerImplants(counts[PlayerItemSlot.LifeImplant], counts[PlayerItemSlot.StrengthImplant], counts[PlayerItemSlot.SpeedImplant], counts[PlayerItemSlot.AccuracyImplant]);
+        BuyLives(ref money, saved, bag);
         money -= saved;
         BuyAmmo(ref money, ammo, upgraded, 1);
         money += saved;
@@ -122,20 +110,18 @@ internal sealed class ShopBot
         return new PlayerLoadout(armor, ammo, upgraded) { Items = bag };
     }
 
-    private static KnownObject GetTorsoId(int slot) => (KnownObject)(TorsoBase + slot);
-
-    private void BuyLives(ref int money, int saved, Dictionary<KnownObject, int> items, int count)
+    private void BuyLives(ref int money, int saved, Dictionary<KnownObject, int> items)
     {
-        while (items.GetValueOrDefault(KnownObject.ExtraLife) < count && money - saved >= _itemPrices[ExtraLifeItem])
+        while (items.GetValueOrDefault(KnownObject.ExtraLife) < PlayerItemSlot.MaxLives && money - saved >= _itemPrices[PlayerItemSlot.Lives])
         {
-            money -= _itemPrices[ExtraLifeItem];
+            money -= _itemPrices[PlayerItemSlot.Lives];
             items[KnownObject.ExtraLife] = items.GetValueOrDefault(KnownObject.ExtraLife) + 1;
         }
     }
 
     private int GetHalfLoadCost(int weapon, PlayerImplants implants)
     {
-        if (_ammoBatches[weapon] <= 0 || !_objects.TryFind(GetTorsoId(weapon), out var torso) || !_objects.TryGetWeapon(torso, out var record))
+        if (_ammoBatches[weapon] <= 0 || !_objects.TryFind(KnownObject.GetWeaponTorso(weapon), out var torso) || !_objects.TryGetWeapon(torso, out var record))
             return 0;
 
         int capacity = implants.ScaleAmmo(record.Ammo) / InitialAmmoDivisor;
@@ -145,19 +131,19 @@ internal sealed class ShopBot
 
     private void BuyAmmo(ref int money, Dictionary<KnownObject, int> ammo, PlayerImplants implants, int capacityDivisor)
     {
-        for (int weapon = WeaponCount - 1; weapon >= FirstWeapon; weapon--)
+        for (int weapon = Sprite.WeaponSlots - 1; weapon >= Sprite.Pistols + 1; weapon--)
         {
-            var pickup = (KnownObject)(WeaponPickupBase + weapon);
+            var pickup = KnownObject.GetWeaponPickup(weapon);
 
-            if (!ammo.TryGetValue(pickup, out int current) || !_objects.TryFind(GetTorsoId(weapon), out var torso) ||
+            if (!ammo.TryGetValue(pickup, out int current) || !_objects.TryFind(KnownObject.GetWeaponTorso(weapon), out var torso) ||
                 !_objects.TryGetWeapon(torso, out var record))
             {
                 continue;
             }
 
-            var vid = _map.FindVid(GetTorsoId(weapon));
+            var vid = _map.FindVid(KnownObject.GetWeaponTorso(weapon));
 
-            if (vid is null || _attacks.Get(vid).Damage <= 0)
+            if (vid is null || _attacks.GetAttackProfile(vid).Damage <= 0)
                 continue;
 
             int capacity = implants.ScaleAmmo(record.Ammo);

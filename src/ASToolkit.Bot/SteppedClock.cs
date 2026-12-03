@@ -1,12 +1,11 @@
 namespace ASToolkit.Bot;
 
 /// <summary>
-/// Provides a clock that changes only when it is set, at scheduled loading-screen redraws, and while the game waits for it to change.
+/// Represents a clock set by hand.
 /// </summary>
 public sealed class SteppedClock : TimeProvider
 {
     private const long RedrawStep = 1 << 16;
-    private const long MillisecondsPerSecond = 1000;
     private const int WaitReads = 1 << 16;
 
     private readonly TimeProvider _inner;
@@ -27,7 +26,7 @@ public sealed class SteppedClock : TimeProvider
     }
 
     /// <inheritdoc/>
-    public override long TimestampFrequency => MillisecondsPerSecond;
+    public override long TimestampFrequency => FramePacer.MillisecondsPerSecond;
 
     /// <inheritdoc/>
     public override TimeZoneInfo LocalTimeZone => _inner.LocalTimeZone;
@@ -36,13 +35,13 @@ public sealed class SteppedClock : TimeProvider
     /// Sets the clock time.
     /// </summary>
     /// <param name="milliseconds">The time in milliseconds.</param>
-    public void Set(uint milliseconds) => _time = milliseconds;
+    public void SetTime(uint milliseconds) => _time = milliseconds;
 
     /// <summary>
     /// Sets the clock reads at which the loading screen redraws, counted from the next read.
     /// </summary>
     /// <param name="redraws">The zero-based indexes of those reads.</param>
-    public void Schedule(IEnumerable<int> redraws)
+    public void ScheduleRedraws(IEnumerable<int> redraws)
     {
         _redraws = redraws.Order().ToArray();
         _nextRedraw = 0;

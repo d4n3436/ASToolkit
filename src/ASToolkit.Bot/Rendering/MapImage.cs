@@ -10,7 +10,7 @@ using SixLabors.ImageSharp.Processing;
 namespace ASToolkit.Bot.Rendering;
 
 /// <summary>
-/// Represents an image of a whole map with the mapping from map coordinates to image pixels.
+/// Represents an image of a whole map.
 /// </summary>
 public sealed class MapImage : IDisposable
 {
@@ -25,7 +25,7 @@ public sealed class MapImage : IDisposable
     public static Configuration PngConfiguration { get; } = new(new PngConfigurationModule());
 
     /// <summary>
-    /// Gets the image.
+    /// Gets the rendered image.
     /// </summary>
     public required Image<Rgb24> Image { get; init; }
 
@@ -40,26 +40,26 @@ public sealed class MapImage : IDisposable
     public required float Scale { get; init; }
 
     /// <summary>
-    /// Draws a whole map one screen at a time, with the camera on that screen, leaving out text shown on the screen.
+    /// Draws a whole map one screen at a time, with the camera on that screen, and leaves out text shown on the screen.
     /// </summary>
     /// <param name="map">The map.</param>
     /// <param name="scale">The scale of the image, in image pixels per map pixel, above 0 and at most 1.</param>
     /// <returns>The image.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not above 0 and at most 1.</exception>
-    public static MapImage Render(Map map, float scale)
+    public static MapImage RenderMap(Map map, float scale)
     {
-        return Render(map, GetMapBounds(map), scale);
+        return RenderMap(map, GetMapBounds(map), scale);
     }
 
     /// <summary>
-    /// Draws an area of a map one screen at a time, with the camera on that screen, leaving out text shown on the screen.
+    /// Draws an area of a map one screen at a time, with the camera on that screen, and leaves out text shown on the screen.
     /// </summary>
     /// <param name="map">The map.</param>
     /// <param name="area">The area, in map pixels. The part outside the map is drawn black.</param>
     /// <param name="scale">The scale of the image, in image pixels per map pixel, above 0 and at most 1.</param>
     /// <returns>The image.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not above 0 and at most 1, or <paramref name="area"/> is empty.</exception>
-    public static MapImage Render(Map map, System.Drawing.Rectangle area, float scale)
+    public static MapImage RenderMap(Map map, System.Drawing.Rectangle area, float scale)
     {
         if (scale is <= 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "The scale must be above 0 and at most 1.");
@@ -106,7 +106,7 @@ public sealed class MapImage : IDisposable
     }
 
     /// <summary>
-    /// Draws an area of a map that lies within one screen of a grid of screens starting at the map's origin, with the camera on that screen, leaving out text shown on the screen.
+    /// Draws an area of a map that is within one screen of a grid of screens starting at the map's origin, with the camera on that screen, and leaves out text shown on the screen.
     /// </summary>
     /// <param name="map">The map.</param>
     /// <param name="area">The area, in map pixels.</param>
@@ -149,10 +149,10 @@ public sealed class MapImage : IDisposable
     }
 
     /// <summary>
-    /// Converts a point on the map to its place in the image.
+    /// Converts a point on the map to its position in the image.
     /// </summary>
     /// <param name="point">The point, in map pixels.</param>
-    /// <returns>The place in the image, in image pixels.</returns>
+    /// <returns>The position in the image, in image pixels.</returns>
     public PointF ToImage(Vector2 point) => (point - Origin) * Scale;
 
     /// <inheritdoc/>

@@ -16,11 +16,9 @@ internal sealed class Gunnery
 
     private readonly Map _map;
     private readonly PlayerState _state;
-    private readonly WalkField _field;
 
-    public Gunnery(Map map, WalkField field)
+    public Gunnery(Map map)
     {
-        _field = field;
         _map = map;
         _state = new PlayerState(map);
         Attacks = new AttackTable(map);
@@ -30,13 +28,17 @@ internal sealed class Gunnery
 
     public Vector2 ScreenHalf => _map.Session.Graphics.ScreenSize.ToVector2() / 2;
 
-    public bool HoldsShortReach()
+    private Sprite Hero => _map.Flagman(0)!;
+
+    private Vector2 HeroAt => Hero.Position.AsVector2();
+
+    public bool HasShortReach()
     {
         for (int slot = 0; slot < Sprite.WeaponSlots; slot++)
         {
             var weapon = _state.GetWeapon(slot);
 
-            if (weapon is not null && _state.HasAmmo(slot) && Attacks.Get(weapon).Reach < float.MaxValue)
+            if (weapon is not null && _state.HasAmmo(slot) && Attacks.GetAttackProfile(weapon).Reach < float.MaxValue)
                 return true;
         }
 
@@ -54,23 +56,23 @@ internal sealed class Gunnery
 
             if (!_state.HasAmmo(slot) || weapon is null || !weapon.IsArmed ||
                 distance > weapon.Weapon.BattleRange ||
-                !HasClearAim(target, _map.Flagman(0)!.Position.AsVector2(), slot))
+                !HasClearAim(target, HeroAt, slot))
                 continue;
 
-            var profile = Attacks.Get(weapon);
+            var profile = Attacks.GetAttackProfile(weapon);
             float radius = profile.BlastRadius;
 
             if (distance > profile.Reach + radius)
                 continue;
 
-            if (profile.CanHurtOwnArmy && radius > 0 && distance <= radius + _map.Flagman(0)!.Vid.Half.Length())
+            if (profile.CanHurtOwnArmy && radius > 0 && distance <= radius + Hero.Vid.Half.Length())
                 continue;
 
             if (radius > 0 && !IsInBlastHeight(target, profile))
                 continue;
 
             float chance = MeasureHitChance(target, weapon, profile);
-            float harm = profile.BlastRadius > _map.Flagman(0)!.Vid.Half.Length() ? MeasureHarm(target, profile) * chance
+            float harm = profile.BlastRadius > Hero.Vid.Half.Length() ? MeasureHarm(target, profile) * chance
                 : profile.Rounds > 1 ? MeasureSpreadHarm(target, weapon, profile)
                 : Math.Min(target.Hp, profile.Damage * chance);
             float rate = harm * FramePacer.MillisecondsPerSecond / Math.Max(_map.FrameTime, weapon.AttackTime);
@@ -96,7 +98,7 @@ internal sealed class Gunnery
             if (!_state.HasAmmo(slot) || weapon is null || !weapon.IsArmed)
                 continue;
 
-            float rate = Attacks.Get(weapon).Damage * FramePacer.MillisecondsPerSecond / (float)Math.Max(_map.FrameTime, weapon.AttackTime);
+            float rate = Attacks.GetAttackProfile(weapon).Damage * FramePacer.MillisecondsPerSecond / (float)Math.Max(_map.FrameTime, weapon.AttackTime);
 
             if (rate > bestRate)
             {
@@ -111,35 +113,36 @@ internal sealed class Gunnery
     public Vector3 GetAimPoint(Sprite target, int slot)
     {
         var point = target.Position with { Z = target.Position.Z + Math.Min(GroundAimHeight, target.Vid.Size.Z / 2) };
-        var torso = _state.GetWeapon(slot);
+        var weapon = _state.GetWeapon(slot);
 
-        if (torso is null || target.IsBody)
+        if (weapon is null || target.IsBody)
             return point;
 
-        float spread = GetSpread(torso, out var payload);
-        var offset = target.Position.AsVector2() - _map.Flagman(0)!.Position.AsVector2();
+        float spread = GetSpread(weapon, out var payload);
+        var offset = target.Position.AsVector2() - HeroAt;
 
-        if (payload is null || payload.Damage <= 0 || payload.IsExplosive || spread <= 0 || offset.LengthSquared() < 1 || !StopsAt(payload, target))
+        if (payload is null || payload.Damage <= 0 || payload.IsExplosive || spread <= 0 || offset.LengthSquared() < 1 || !IsStoppedAt(payload, target))
             return point;
 
-        float room = torso.Weapon.BattleRange - GetDistance(target);
+        float room = weapon.Weapon.BattleRange - GetDistance(target);
         float overshoot = MathF.Min(spread * MathF.Sqrt(2), room - 1);
 
         if (overshoot <= 0)
             return point;
 
         var ground = target.Position.AsVector2() + Vector2.Normalize(offset) * overshoot;
+        float groundZ = _map.GetGroundZ(ground);
 
-        return new Vector3(ground, _map.GetGroundZ(ground));
+        return groundZ > point.Z ? point : new Vector3(ground, groundZ);
     }
 
-    public bool HasClearAim(Sprite target) => HasClearAim(target, _map.Flagman(0)!.Position.AsVector2());
+    public bool HasClearAim(Sprite target) => HasClearAim(target, HeroAt);
 
     public bool HasClearAim(Sprite target, Vector2 from, int slot = Sprite.Pistols)
     {
-        var torso = _state.GetWeapon(slot);
+        var weapon = _state.GetWeapon(slot);
         var launch = Vector3.Zero;
-        var bullet = torso is null ? null : FindBullet(torso, out launch);
+        var bullet = weapon is null ? null : FindBullet(weapon, out launch);
 
         if (bullet is null)
         {
@@ -153,7 +156,7 @@ internal sealed class Gunnery
             return true;
 
         var muzzle = from + new Vector2(forward.X * launch.Y, forward.Y * launch.Y * VerticalProjection);
-        float height = _map.Flagman(0)!.Position.Z + _map.Flagman(0)!.Vid.LinkOffset.Z + launch.Z;
+        float height = Hero.Position.Z + Hero.Vid.LinkOffset.Z + launch.Z;
 
         var aim = target.Position with { Z = target.Position.Z + Math.Min(GroundAimHeight, target.Vid.Size.Z / 2) };
         var half = target.Vid.Id is KnownObject.BreakableWall or KnownObject.BreakableWall2 ? target.Vid.Half + new Vector2(WallSlack) : target.Vid.Half;
@@ -163,7 +166,7 @@ internal sealed class Gunnery
         return bullet.Speed >= Vid.Unlimited ? HasClearBeam(bullet, start, aim, half) : HasClearFlight(bullet, start, aim, half);
     }
 
-    public bool IsOnScreen(Vector2 point) => IsOnScreen(point, _map.Flagman(0)!.Position.AsVector2(), 0);
+    public bool IsOnScreen(Vector2 point) => IsOnScreen(point, HeroAt, 0);
 
     public bool IsOnScreen(Vector2 point, Vector2 from, float margin)
     {
@@ -172,7 +175,9 @@ internal sealed class Gunnery
         return offset.X <= ScreenHalf.X - margin && offset.Y <= ScreenHalf.Y - margin;
     }
 
-    private float GetDistance(Sprite target) => _map.Flagman(0)!.Position.AsVector2().NearLength(target.Position.AsVector2());
+    private static bool IsStoppedAt(Vid payload, Sprite target) => (payload.MoveMask & target.Vid.MoveMask) != 0;
+
+    private float GetDistance(Sprite target) => HeroAt.NearLength(target.Position.AsVector2());
 
     private bool IsInBlastHeight(Sprite sprite, AttackProfile profile) =>
         sprite.Position.Z - _map.GetGroundZ(sprite.Position.AsVector2()) < profile.BlastHeight + sprite.Vid.Size.Z;
@@ -193,9 +198,9 @@ internal sealed class Gunnery
         return Math.Max(harm, Math.Min(profile.Damage, target.Hp));
     }
 
-    private float MeasureSpreadHarm(Sprite target, Vid torso, AttackProfile profile)
+    private float MeasureSpreadHarm(Sprite target, Vid weapon, AttackProfile profile)
     {
-        float scatter = Math.Max(1, MeasureScatter(target, torso));
+        float scatter = Math.Max(1, MeasureScatter(target, weapon));
         float roundDamage = (float)profile.Damage / profile.Rounds;
         var center = target.Position.AsVector2();
         var reach = new Vector2(scatter + MaxUnitHalf);
@@ -211,49 +216,46 @@ internal sealed class Gunnery
             harm += Math.Min(sprite.Hp, profile.Rounds * share * roundDamage);
         }
 
-        return Math.Max(harm, Math.Min(target.Hp, profile.Damage * MeasureHitChance(target, torso, profile)));
+        return Math.Max(harm, Math.Min(target.Hp, profile.Damage * MeasureHitChance(target, weapon, profile)));
     }
 
-    private static bool StopsAt(Vid payload, Sprite target) => (payload.MoveMask & target.Vid.MoveMask) != 0;
-
-    private float MeasureScatter(Sprite target, Vid torso)
+    private float MeasureScatter(Sprite target, Vid weapon)
     {
-        float spread = GetSpread(torso, out var payload);
+        float spread = GetSpread(weapon, out var payload);
         float distance = GetDistance(target);
-        float overshoot = payload is not null && StopsAt(payload, target) ? MathF.Max(0, MathF.Min(spread * MathF.Sqrt(2), torso.Weapon.BattleRange - distance - 1)) : 0;
+        float overshoot = payload is not null && IsStoppedAt(payload, target) ? MathF.Max(0, MathF.Min(spread * MathF.Sqrt(2), weapon.Weapon.BattleRange - distance - 1)) : 0;
 
         return spread * distance / Math.Max(1, distance + overshoot);
     }
 
-    // Returns the share of rounds that hit the target, across the line of fire for rounds that stop at it and over both axes for rounds that pass through it
-    private float MeasureHitChance(Sprite target, Vid torso, AttackProfile profile)
+    private float MeasureHitChance(Sprite target, Vid weapon, AttackProfile profile)
     {
-        float spread = GetSpread(torso, out var payload);
+        float spread = GetSpread(weapon, out var payload);
 
         if (spread <= 0)
             return 1;
 
-        if (payload is not null && !StopsAt(payload, target))
+        if (payload is not null && !IsStoppedAt(payload, target))
         {
             var box = target.Vid.Half + new Vector2(profile.BlastRadius);
 
             return Math.Min(1, box.X / spread) * Math.Min(1, box.Y / spread);
         }
 
-        float scatter = MeasureScatter(target, torso);
+        float scatter = MeasureScatter(target, weapon);
         float reach = (target.Vid.Half.X + target.Vid.Half.Y) / 2 + profile.BlastRadius;
 
         return Math.Min(1, reach / Math.Max(1, scatter));
     }
 
-    private float GetSpread(Vid torso, out Vid? payload)
+    private float GetSpread(Vid weapon, out Vid? payload)
     {
-        float spread = torso.Weapon.Aim;
-        payload = torso.FightChild == 0 ? null : _map.FindVid((KnownObject)Math.Abs((int)torso.FightChild));
+        float spread = weapon.Weapon.Aim;
+        payload = _map.FindFightChild(weapon);
         while (payload is not null && payload.Damage <= 0 && payload.FightChild != 0)
         {
             spread += payload.Weapon.Aim;
-            payload = _map.FindVid((KnownObject)Math.Abs((int)payload.FightChild));
+            payload = _map.FindFightChild(payload);
         }
 
         return spread;
@@ -315,7 +317,6 @@ internal sealed class Gunnery
         return true;
     }
 
-    // Steps a round along its line and, at the first spot where the round can't stand, treats the line as clear only if that spot lies inside the target
     private bool HasClearFlight(Vid bullet, Vector3 start, Vector3 aim, Vector2 targetHalf)
     {
         float length = start.AsVector2().NearLength(aim.AsVector2());
@@ -323,25 +324,23 @@ internal sealed class Gunnery
         {
             var point = Vector3.Lerp(start, aim, distance / length);
 
-            if (_field.CanStand(bullet, point))
+            if (_map.CanStand(bullet, point))
                 continue;
 
-            var offset = Vector2.Abs(point.AsVector2() - aim.AsVector2());
-
-            return offset.X < targetHalf.X + bullet.Half.X && offset.Y < targetHalf.Y + bullet.Half.Y;
+            return (point.AsVector2() - aim.AsVector2()).IsWithin(targetHalf + bullet.Half);
         }
 
         return true;
     }
 
-    private Vid? FindBullet(Vid torso, out Vector3 launch)
+    private Vid? FindBullet(Vid weapon, out Vector3 launch)
     {
         launch = Vector3.Zero;
-        var bullet = torso;
+        var bullet = weapon;
         while (bullet is not null && bullet.Class != SpriteClass.Cannon)
         {
             launch += new Vector3(0, bullet.ChildY[(int)SpriteAnimation.Fight], bullet.ChildZ[(int)SpriteAnimation.Fight]);
-            bullet = bullet.FightChild == 0 ? null : _map.FindVid((KnownObject)Math.Abs((int)bullet.FightChild));
+            bullet = _map.FindFightChild(bullet);
         }
 
         return bullet;

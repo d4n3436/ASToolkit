@@ -9,14 +9,9 @@ internal sealed class InputDriver
 {
     private const float BorderMargin = 8;
     private const float ReclickReach = 16;
+    private const float HeadingProbe = 8;
 
     private static readonly Angle[] Headings = [Angle.North, new(0x20 + 8), Angle.East, new(0x60 - 8), Angle.South, new(0xA0 + 8), Angle.West, new(0xE0 - 8)];
-
-    private static ReadOnlySpan<VirtualKey> VerticalKeys => [VirtualKey.Up, VirtualKey.Up, default, VirtualKey.Down, VirtualKey.Down, VirtualKey.Down, default, VirtualKey.Up];
-
-    private static ReadOnlySpan<VirtualKey> HorizontalKeys => [default, VirtualKey.Right, VirtualKey.Right, VirtualKey.Right, default, VirtualKey.Left, VirtualKey.Left, VirtualKey.Left];
-
-    private static ReadOnlySpan<VirtualKey> Directions => [VirtualKey.Up, VirtualKey.Down, VirtualKey.Left, VirtualKey.Right];
 
     private readonly Map _map;
     private readonly bool _isRelative;
@@ -41,7 +36,13 @@ internal sealed class InputDriver
 
     public Vector2? Arrival { get; private set; }
 
-    public bool Press(in PlayerCommand command)
+    private static ReadOnlySpan<VirtualKey> VerticalKeys => [VirtualKey.Up, VirtualKey.Up, default, VirtualKey.Down, VirtualKey.Down, VirtualKey.Down, default, VirtualKey.Up];
+
+    private static ReadOnlySpan<VirtualKey> HorizontalKeys => [default, VirtualKey.Right, VirtualKey.Right, VirtualKey.Right, default, VirtualKey.Left, VirtualKey.Left, VirtualKey.Left];
+
+    private static ReadOnlySpan<VirtualKey> Directions => [VirtualKey.Up, VirtualKey.Down, VirtualKey.Left, VirtualKey.Right];
+
+    public bool PressCommand(in PlayerCommand command)
     {
         var input = _map.Input;
         var point = GetMousePoint(command.Cursor);
@@ -78,7 +79,7 @@ internal sealed class InputDriver
             }
         }
 
-        Hold(player is not null && _goal is not null ? ChooseHeading(player, _goal.Value) : null);
+        HoldHeading(player is not null && _goal is not null ? ChooseHeading(player, _goal.Value) : null);
 
         if (player is not null && command.Weapon != player.WeaponSlot)
         {
@@ -90,8 +91,7 @@ internal sealed class InputDriver
             input.PostKey(VirtualKey.Space, ' ');
         }
 
-        var screen = pixel + new Size(_map.Session.Graphics.WindowPosition);
-        input.PostMessage(WindowMessageId.HitTest, 0, (screen.Y & 0xFFFF) << 16 | (screen.X & 0xFFFF));
+        _map.PostCursor(pixel);
         bool isFiring = player is not null && command.IsFiring;
 
         if (isFiring != _isLeftDown)
@@ -101,6 +101,31 @@ internal sealed class InputDriver
         }
 
         return hasStarted;
+    }
+
+    private int FindHeading(Angle origin, Angle wanted, Vector2 line, float? side, Sprite? walker = null)
+    {
+        int best = -1;
+        int bestTurn = 0;
+        for (int heading = 0; heading < Headings.Length; heading++)
+        {
+            var direction = origin + Headings[heading].Value;
+            int turn = direction.MeasureTurnTo(wanted);
+
+            if (side is not null && (turn >= Angle.QuarterTurn || Vector2.Cross(line, direction.Vector) * side.Value > 0))
+                continue;
+
+            if (walker is not null && (turn >= Angle.QuarterTurn || !CanStep(walker, direction)))
+                continue;
+
+            if (best < 0 || turn < bestTurn)
+            {
+                best = heading;
+                bestTurn = turn;
+            }
+        }
+
+        return best;
     }
 
     private bool CanCoastTo(Sprite player, Vector2 goal)
@@ -114,8 +139,6 @@ internal sealed class InputDriver
         return Math.Abs(stop.X - goal.X) < reach.X && Math.Abs(stop.Y - goal.Y) < reach.Y;
     }
 
-    private static float Cross(Vector2 first, Vector2 second) => first.X * second.Y - first.Y * second.X;
-
     private int ChooseHeading(Sprite player, Vector2 goal)
     {
         var position = player.Position;
@@ -123,35 +146,22 @@ internal sealed class InputDriver
         var wanted = Angle.FromOffset(goal - position.AsVector2());
         var line = goal - _start;
         float length = line.Length();
-        float side = length > 0 ? Cross(line, position.AsVector2() - _start) / length : 0;
+        float side = length > 0 ? Vector2.Cross(line, position.AsVector2() - _start) / length : 0;
         int heading = Math.Abs(side) > player.MaxSpeed * _map.FrameTime / 2 ? FindHeading(origin, wanted, line, side) : -1;
+        heading = heading >= 0 ? heading : FindHeading(origin, wanted, line, null);
 
-        return heading >= 0 ? heading : FindHeading(origin, wanted, line, null);
+        if (CanStep(player, origin + Headings[heading].Value))
+            return heading;
+
+        int open = FindHeading(origin, wanted, line, null, player);
+
+        return open >= 0 ? open : heading;
     }
 
-    private static int FindHeading(Angle origin, Angle wanted, Vector2 line, float? side)
-    {
-        int best = -1;
-        int bestTurn = 0;
-        for (int heading = 0; heading < Headings.Length; heading++)
-        {
-            var direction = origin + Headings[heading].Value;
-            int turn = direction.MeasureTurnTo(wanted);
+    private bool CanStep(Sprite walker, Angle direction) =>
+        _map.CanMove(walker.Vid, walker.Position, walker.Position.AsVector2() + direction.Vector * HeadingProbe, anticipateDoors: true);
 
-            if (side is not null && (turn >= Angle.QuarterTurn || Cross(line, direction.Vector) * side.Value > 0))
-                continue;
-
-            if (best < 0 || turn < bestTurn)
-            {
-                best = heading;
-                bestTurn = turn;
-            }
-        }
-
-        return best;
-    }
-
-    private void Hold(int? heading)
+    private void HoldHeading(int? heading)
     {
         if (heading == _heading)
             return;

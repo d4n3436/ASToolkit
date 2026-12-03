@@ -13,18 +13,20 @@ internal sealed class AttackTable
         _map = map;
     }
 
-    public AttackProfile Get(Vid creator)
+    public AttackProfile GetAttackProfile(Vid creator)
     {
         if (!_profiles.TryGetValue(creator.Id, out var profile))
         {
-            profile = Measure(creator, 0);
+            profile = MeasureAttackProfile(creator, 0);
             _profiles.Add(creator.Id, profile);
         }
 
         return profile;
     }
 
-    private AttackProfile Measure(Vid creator, int depth)
+    private static float GetBlastHeight(Vid payload) => Math.Max(Map.MinBlastHeight, payload.Size.Z);
+
+    private AttackProfile MeasureAttackProfile(Vid creator, int depth)
     {
         if (depth >= Map.MaxLaunchDepth)
             return default;
@@ -39,7 +41,7 @@ internal sealed class AttackTable
 
         if (child.FightChild != 0)
         {
-            var profile = Measure(child, depth + 1);
+            var profile = MeasureAttackProfile(child, depth + 1);
 
             return profile with { Damage = creator.FightCount * profile.Damage, Rounds = creator.FightCount * profile.Rounds };
         }
@@ -56,8 +58,4 @@ internal sealed class AttackTable
     }
 
     private Vid? FindChild(KnownObject id) => id == KnownObject.None ? null : _map.FindVid(id);
-
-    private static float GetBlastHeight(Vid payload) => Math.Max(Map.MinBlastHeight, payload.Size.Z);
 }
-
-internal readonly record struct AttackProfile(int Damage, float BlastRadius, bool CanHurtOwnArmy, float Reach = float.MaxValue, int Rounds = 1, float BlastHeight = float.MaxValue);

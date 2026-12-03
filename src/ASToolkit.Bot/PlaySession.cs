@@ -8,16 +8,16 @@ internal sealed class PlaySession
     public const int StallTime = 240 * 1000;
     private const int GameLost = 3;
 
-    private readonly bool _winAtTourEnd;
+    private readonly bool _shouldWinAtTourEnd;
     private readonly EnemyStock _enemies;
     private ProgressMark _mark;
-    private bool _started;
+    private bool _hasStarted;
 
     public PlaySession(Map map, PlayerBot bot, bool winAtTourEnd)
     {
         Map = map;
         Bot = bot;
-        _winAtTourEnd = winAtTourEnd;
+        _shouldWinAtTourEnd = winAtTourEnd;
         _enemies = new EnemyStock(map);
         Log = new PlayLog(map);
     }
@@ -32,26 +32,26 @@ internal sealed class PlaySession
 
     public bool IsPlaying => Map.ReadScriptNumber("GameState"u8) != GameLost;
 
-    public void Play() => PlayUntil(int.MaxValue);
+    public void PlayToEnd() => PlayUntil(int.MaxValue);
 
     public void PlayUntil(int time)
     {
-        if (!_started)
+        if (!_hasStarted)
         {
-            _started = true;
-            _mark = ProgressMark.Measure(Map, Bot, _enemies.Count);
+            _hasStarted = true;
+            _mark = ProgressMark.Create(Map, Bot, _enemies.Count);
             HasWon = ReachedWin();
         }
 
         while (Map.CurrentTime < MaxTime && Map.CurrentTime - _mark.ProgressedAt < StallTime && IsPlaying && !HasWon && Map.CurrentTime < time)
         {
             Bot.PlayTick();
-            Log.Update(Map);
-            _enemies.Update();
+            Log.UpdateLog(Map);
+            _enemies.UpdateStock();
             HasWon = ReachedWin();
-            _mark = _mark.Update(Map, Bot, _enemies.Count);
+            _mark = _mark.UpdateMark(Map, Bot, _enemies.Count);
         }
     }
 
-    private bool ReachedWin() => Map.HasWon || (_winAtTourEnd && Bot.HasFinished);
+    private bool ReachedWin() => Map.HasWon || (_shouldWinAtTourEnd && Bot.HasFinished);
 }

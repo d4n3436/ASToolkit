@@ -3,7 +3,7 @@ using ASToolkit.Engine;
 namespace ASToolkit.Bot;
 
 /// <summary>
-/// Provides the real times to step a map at, cycling through a list of frame lengths.
+/// Represents a pacer of the real times a map is stepped at.
 /// </summary>
 public sealed class FramePacer
 {
@@ -75,7 +75,7 @@ public sealed class FramePacer
     /// </summary>
     /// <param name="map">The map.</param>
     /// <returns><see langword="true"/> when the game is quitting; otherwise, <see langword="false"/>.</returns>
-    public bool Step(Map map)
+    public bool StepMap(Map map)
     {
         return map.TactAt(TakeNextRealTime(map));
     }

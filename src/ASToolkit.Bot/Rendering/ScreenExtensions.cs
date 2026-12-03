@@ -5,24 +5,26 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace ASToolkit.Bot.Rendering;
 
 /// <summary>
-/// Provides extension methods for <see cref="Screen"/>.
+/// Provides extension members for <see cref="Screen"/>.
 /// </summary>
 public static class ScreenExtensions
 {
+    private static Bgra32 ToBgra(uint color) => new((byte)(color >> 16), (byte)(color >> 8), (byte)color, byte.MaxValue);
+
     /// <param name="screen">The screen to copy.</param>
     extension(Screen screen)
     {
         /// <summary>
         /// Writes the back buffer as opaque pixels, row by row from the top.
         /// </summary>
-        /// <param name="pixels">The pixels to write, at least as many as the screen holds.</param>
+        /// <param name="pixels">The pixels to write, at least as many as the screen has.</param>
         /// <exception cref="ArgumentException"><paramref name="pixels"/> is smaller than the screen.</exception>
         public void CopyTo(Span<Bgra32> pixels) => screen.CopyTo(pixels, new Rectangle(Point.Empty, screen.Size));
 
         /// <summary>
         /// Writes an area of the back buffer as opaque pixels, row by row from the top.
         /// </summary>
-        /// <param name="pixels">The pixels to write, at least as many as the area holds.</param>
+        /// <param name="pixels">The pixels to write, at least as many as the area has.</param>
         /// <param name="area">The area of the screen to copy, in pixels.</param>
         /// <exception cref="ArgumentException"><paramref name="pixels"/> is smaller than <paramref name="area"/>, or <paramref name="area"/> is not inside the screen.</exception>
         public void CopyTo(Span<Bgra32> pixels, Rectangle area)
@@ -56,6 +58,4 @@ public static class ScreenExtensions
             }
         }
     }
-
-    private static Bgra32 ToBgra(uint color) => new((byte)(color >> 16), (byte)(color >> 8), (byte)color, byte.MaxValue);
 }

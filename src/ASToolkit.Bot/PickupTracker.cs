@@ -1,4 +1,3 @@
-using ASToolkit.Analysis.Levels;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
 
@@ -18,7 +17,7 @@ internal sealed class PickupTracker
     {
         _map = map;
         _population = GetPopulation();
-        Scan();
+        ScanPickups();
         _placed.UnionWith(_pickups);
     }
 
@@ -26,7 +25,7 @@ internal sealed class PickupTracker
     {
         get
         {
-            Update();
+            RefreshPickups();
             return _pickups;
         }
     }
@@ -35,7 +34,7 @@ internal sealed class PickupTracker
     {
         get
         {
-            Update();
+            RefreshPickups();
             return _removed;
         }
     }
@@ -57,7 +56,7 @@ internal sealed class PickupTracker
         return total;
     }
 
-    private void Scan()
+    private void ScanPickups()
     {
         foreach (var sprite in _map.UpdatedSprites)
         {
@@ -68,7 +67,7 @@ internal sealed class PickupTracker
         }
     }
 
-    private void Update()
+    private void RefreshPickups()
     {
         if (_checkedAt == _map.CurrentTime)
             return;
@@ -80,7 +79,7 @@ internal sealed class PickupTracker
         if (population != _population)
         {
             _population = population;
-            Scan();
+            ScanPickups();
         }
 
         for (int i = _pickups.Count - 1; i >= 0; i--)

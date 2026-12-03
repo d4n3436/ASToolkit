@@ -1,6 +1,5 @@
 using ASToolkit.Engine;
 using ASToolkit.Formats;
-using ASToolkit.Analysis.Levels;
 
 namespace ASToolkit.Bot;
 
@@ -8,8 +7,6 @@ internal sealed class PlayerState
 {
     private const int MegaHealthBonus = 100;
     private const int ArmorIdOffset = 4;
-    private const int MaxLives = 5;
-    private const int LivesItem = 7;
 
     private readonly Map _map;
 
@@ -18,17 +15,27 @@ internal sealed class PlayerState
         _map = map;
     }
 
-    public float Speed => _map.Flagman(0)!.MaxSpeed / Vid.PerMillisecond;
+    public float HealthShare
+    {
+        get
+        {
+            var hero = Hero;
+
+            return hero.Hp / (float)GetMaxHealth(hero);
+        }
+    }
 
     public bool HasDynamite => _map.ReadScriptNumber("PlayerExplosive"u8) > 0;
 
-    private static ReadOnlySpan<byte> ItemsVariable => "PlayerItem"u8;
+    public static int GetMaxHealth(Sprite hero) => hero.Vid.ArmyMaxHp[(int)hero.Army & Vid.ArmyMask];
 
-    public bool HoldsWeapon(int slot) => slot is >= 0 and < Sprite.WeaponSlots && _map.Flagman(0)!.Items.Contains(Sprite.WeaponItemBase + slot);
+    private Man Hero => (Man)_map.Flagman(0)!;
 
-    public int GetAmmo(int slot) => slot == _map.Flagman(0)!.WeaponSlot ? ((Man)_map.Flagman(0)!).GetAmmo() : ((Man)_map.Flagman(0)!).SlotAmmo[slot];
+    public bool HasWeapon(int slot) => slot is >= 0 and < Sprite.WeaponSlots && Hero.Items.Contains(Sprite.WeaponItemBase + slot);
 
-    public bool HasAmmo(int slot) => HoldsWeapon(slot) && GetAmmo(slot) > 0;
+    public int GetAmmo(int slot) => slot == Hero.WeaponSlot ? Hero.GetAmmo() : Hero.SlotAmmo[slot];
+
+    public bool HasAmmo(int slot) => HasWeapon(slot) && GetAmmo(slot) > 0;
 
     public Vid? GetWeapon(int slot) => slot is >= 0 and < Sprite.WeaponSlots ? _map.FindVid(KnownObject.SecretWeaponTorso + slot) : null;
 
@@ -37,9 +44,9 @@ internal sealed class PlayerState
         var held = new Dictionary<KnownObject, int>();
         for (int slot = Sprite.Pistols + 1; slot < Sprite.WeaponSlots; slot++)
         {
-            if (HoldsWeapon(slot))
+            if (HasWeapon(slot))
             {
-                held[(KnownObject)(Sprite.WeaponItemBase + slot)] = GetAmmo(slot);
+                held[KnownObject.GetWeaponPickup(slot)] = GetAmmo(slot);
             }
         }
 
@@ -48,8 +55,8 @@ internal sealed class PlayerState
 
     public bool CanTakePickup(KnownObject id)
     {
-        var player = _map.Flagman(0)!;
-        int maxHealth = player.Vid.ArmyMaxHp[(int)player.Army & 3];
+        var player = Hero;
+        int maxHealth = GetMaxHealth(player);
 
         return id switch
         {
@@ -57,9 +64,9 @@ internal sealed class PlayerState
             KnownObject.MegaHealth => player.Hp < maxHealth + MegaHealthBonus,
             >= KnownObject.GreenArmor and <= KnownObject.RedArmor => GetArmorHp() < (_map.FindVid(id - ArmorIdOffset)?.MaxHp ?? 0),
             >= KnownObject.LifeImplant and <= KnownObject.AccuracyImplant =>
-                _map.ReadScriptNumber(ItemsVariable, id - KnownObject.LifeImplant) < PlayerImplants.MaxCount,
+                _map.ReadScriptNumber(PlayerItemSlot.ScriptVariable, id - KnownObject.LifeImplant) < PlayerImplants.MaxCount,
             >= KnownObject.ShotgunAmmo and <= KnownObject.MagmaMinigunAmmo => CanTakeAmmo(id.GetAmmoSlot()),
-            KnownObject.ExtraLife => _map.ReadScriptNumber(ItemsVariable, LivesItem) < MaxLives,
+            KnownObject.ExtraLife => _map.ReadScriptNumber(PlayerItemSlot.ScriptVariable, PlayerItemSlot.Lives) < PlayerItemSlot.MaxLives,
             KnownObject.Medkit => !player.Items.Contains((int)KnownObject.Medkit),
             KnownObject.Drone => !_map.HasLivingMonster(KnownObject.FlyingDrone),
             KnownObject.Invulnerability or KnownObject.Dynamite or KnownObject.Money or KnownObject.Flashlight or KnownObject.NightVision or
@@ -68,11 +75,11 @@ internal sealed class PlayerState
         };
     }
 
-    private bool CanTakeAmmo(int slot) => HoldsWeapon(slot) && GetAmmo(slot) < (GetWeapon(slot)?.Weapon.Ammo ?? 0);
+    private bool CanTakeAmmo(int slot) => HasWeapon(slot) && GetAmmo(slot) < (GetWeapon(slot)?.Weapon.Ammo ?? 0);
 
     private int GetArmorHp()
     {
-        foreach (var link in _map.Flagman(0)!.EnumerateLinks())
+        foreach (var link in Hero.EnumerateLinks())
         {
             if (link.Vid.Id is >= KnownObject.WornGreenArmor and <= KnownObject.WornRedArmor)
                 return link.Hp;

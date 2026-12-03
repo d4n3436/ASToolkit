@@ -1,4 +1,3 @@
-using ASToolkit.Analysis.Levels;
 using ASToolkit.Engine;
 using ASToolkit.Formats;
 
@@ -7,7 +6,7 @@ namespace ASToolkit.Bot;
 internal sealed class EnemyStock
 {
     private readonly Map _map;
-    private readonly Dictionary<Sprite, (int Key, int Count)> _unbuilt = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Sprite, UnbuiltMonsterCount> _unbuilt = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Sprite> _seen = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Sprite> _dead = new(ReferenceEqualityComparer.Instance);
     private int _alive;
@@ -15,7 +14,7 @@ internal sealed class EnemyStock
     public EnemyStock(Map map)
     {
         _map = map;
-        Update();
+        UpdateStock();
     }
 
     public int Count
@@ -35,7 +34,7 @@ internal sealed class EnemyStock
         }
     }
 
-    public void Update()
+    public void UpdateStock()
     {
         foreach (var sprite in _map.Monsters)
         {
@@ -80,11 +79,11 @@ internal sealed class EnemyStock
         var pending = _map.GetPendingBuild(builder);
         int key = builder.ActionStack.Count * 2 + (pending is null ? 0 : 1);
 
-        if (_unbuilt.TryGetValue(builder, out var cached) && cached.Key == key)
+        if (_unbuilt.TryGetValue(builder, out var cached) && cached.StackKey == key)
             return cached.Count;
 
         int count = (pending is not null && IsCountedObject(pending.Id) ? 1 : 0) + MeasureUnbuilt(builder.ActionStack.Items);
-        _unbuilt[builder] = (key, count);
+        _unbuilt[builder] = new UnbuiltMonsterCount(key, count);
 
         return count;
     }
