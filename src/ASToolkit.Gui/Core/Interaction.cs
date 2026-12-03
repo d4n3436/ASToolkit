@@ -11,6 +11,8 @@ public sealed class Interaction<TInput, TOutput> : IDisposable, ICommand
 {
     private Func<TInput, Task<TOutput>>? _handler;
 
+    public event EventHandler? CanExecuteChanged;
+
     /// <summary>
     /// Performs the requested interaction asynchronously.
     /// </summary>
@@ -53,6 +55,4 @@ public sealed class Interaction<TInput, TOutput> : IDisposable, ICommand
     public bool CanExecute(object? parameter) => _handler is not null;
 
     public void Execute(object? parameter) => HandleAsync((TInput?)parameter!);
-
-    public event EventHandler? CanExecuteChanged;
 }

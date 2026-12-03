@@ -33,7 +33,7 @@ internal sealed class AnimatedMapImage : IDisposable
 
     public Rectangle Bounds { get; }
 
-    public void Advance(int elapsed)
+    public void AdvanceFrames(int elapsed)
     {
         int previous = _time;
         _time += elapsed;

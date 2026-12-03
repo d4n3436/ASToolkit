@@ -22,17 +22,17 @@ public sealed class MapCanvas : Control
 
     public static readonly StyledProperty<Lock?> MapLockProperty = AvaloniaProperty.Register<MapCanvas, Lock?>(nameof(MapLock));
 
-    public static readonly StyledProperty<bool> AnimateProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(Animate), true);
+    public static readonly StyledProperty<bool> ShouldAnimateProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShouldAnimate), true);
 
     public static readonly StyledProperty<MapOverlay?> OverlayProperty = AvaloniaProperty.Register<MapCanvas, MapOverlay?>(nameof(Overlay));
 
     public static readonly StyledProperty<IReadOnlyList<HelperMarker>> HelpersProperty = AvaloniaProperty.Register<MapCanvas, IReadOnlyList<HelperMarker>>(nameof(Helpers), []);
 
-    public static readonly StyledProperty<bool> ShowHelpersProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowHelpers));
+    public static readonly StyledProperty<bool> ShouldShowHelpersProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShouldShowHelpers));
 
-    public static readonly StyledProperty<bool> ShowScriptMarkersProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowScriptMarkers));
+    public static readonly StyledProperty<bool> ShouldShowScriptMarkersProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShouldShowScriptMarkers));
 
-    public static readonly StyledProperty<bool> ShowRouteProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowRoute));
+    public static readonly StyledProperty<bool> ShouldShowRouteProperty = AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShouldShowRoute));
 
     public static readonly StyledProperty<ICommand?> HoverCommandProperty = AvaloniaProperty.Register<MapCanvas, ICommand?>(nameof(HoverCommand));
 
@@ -46,13 +46,13 @@ public sealed class MapCanvas : Control
     private readonly Lock _ownLock = new();
     private readonly Stopwatch _clock = new();
     private readonly SemaphoreSlim _redraw = new(0, 1);
+    private readonly AsyncRelayCommand _renderLoop;
     private double _zoom = 1;
     private Point _offset;
     private Point? _pressed;
     private Point _lastPointer;
-    private bool _attached;
+    private bool _isAttached;
     private AnimatedMapImage? _rendering;
-    private readonly AsyncRelayCommand _renderLoop;
     private AnimatedMapImage? _image;
 
     public MapCanvas()
@@ -85,10 +85,10 @@ public sealed class MapCanvas : Control
     /// <summary>
     /// Gets or sets a value indicating whether the map is animated while it's shown.
     /// </summary>
-    public bool Animate
+    public bool ShouldAnimate
     {
-        get => GetValue(AnimateProperty);
-        set => SetValue(AnimateProperty, value);
+        get => GetValue(ShouldAnimateProperty);
+        set => SetValue(ShouldAnimateProperty, value);
     }
 
     /// <summary>
@@ -112,28 +112,28 @@ public sealed class MapCanvas : Control
     /// <summary>
     /// Gets or sets a value indicating whether helper sprites are displayed.
     /// </summary>
-    public bool ShowHelpers
+    public bool ShouldShowHelpers
     {
-        get => GetValue(ShowHelpersProperty);
-        set => SetValue(ShowHelpersProperty, value);
+        get => GetValue(ShouldShowHelpersProperty);
+        set => SetValue(ShouldShowHelpersProperty, value);
     }
 
     /// <summary>
     /// Gets or sets a value indicating whether the script events and their trigger areas are drawn.
     /// </summary>
-    public bool ShowScriptMarkers
+    public bool ShouldShowScriptMarkers
     {
-        get => GetValue(ShowScriptMarkersProperty);
-        set => SetValue(ShowScriptMarkersProperty, value);
+        get => GetValue(ShouldShowScriptMarkersProperty);
+        set => SetValue(ShouldShowScriptMarkersProperty, value);
     }
 
     /// <summary>
     /// Gets or sets a value indicating whether the tour or the quest order of the level is drawn.
     /// </summary>
-    public bool ShowRoute
+    public bool ShouldShowRoute
     {
-        get => GetValue(ShowRouteProperty);
-        set => SetValue(ShowRouteProperty, value);
+        get => GetValue(ShouldShowRouteProperty);
+        set => SetValue(ShouldShowRouteProperty, value);
     }
 
     /// <summary>
@@ -157,7 +157,7 @@ public sealed class MapCanvas : Control
     /// <summary>
     /// Zooms and moves the view so the whole map fits.
     /// </summary>
-    public void Fit()
+    public void FitMapToView()
     {
         if (Map is null || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
@@ -203,15 +203,15 @@ public sealed class MapCanvas : Control
 
             _image = Map is null ? null : new AnimatedMapImage(Map);
             _clock.Restart();
-            Fit();
+            FitMapToView();
             UpdateTimer();
         }
-        else if (change.Property == OverlayProperty || change.Property == HelpersProperty || change.Property == ShowHelpersProperty || change.Property == ShowScriptMarkersProperty
-                 || change.Property == ShowRouteProperty)
+        else if (change.Property == OverlayProperty || change.Property == HelpersProperty || change.Property == ShouldShowHelpersProperty || change.Property == ShouldShowScriptMarkersProperty
+                 || change.Property == ShouldShowRouteProperty)
         {
             InvalidateVisual();
         }
-        else if (change.Property == AnimateProperty)
+        else if (change.Property == ShouldAnimateProperty)
         {
             UpdateTimer();
         }
@@ -220,7 +220,7 @@ public sealed class MapCanvas : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _attached = true;
+        _isAttached = true;
         if (_renderLoop.ExecutionTask is null)
         {
             _renderLoop.Execute(null);
@@ -233,7 +233,7 @@ public sealed class MapCanvas : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _attached = false;
+        _isAttached = false;
         _timer.Stop();
     }
 
@@ -242,7 +242,7 @@ public sealed class MapCanvas : Control
         base.OnSizeChanged(e);
         if (e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0)
         {
-            Fit();
+            FitMapToView();
         }
 
         OnViewChanged();
@@ -322,17 +322,17 @@ public sealed class MapCanvas : Control
     private void DrawOverlay(DrawingContext context)
     {
         var painter = new OverlayPainter(context, point => ToView(new Point(point.X, point.Y)), new Rect(Bounds.Size), _zoom);
-        if (ShowRoute && Overlay is not null)
+        if (ShouldShowRoute && Overlay is not null)
         {
             painter.DrawRoute(Overlay);
         }
 
-        if (ShowScriptMarkers && Overlay is not null)
+        if (ShouldShowScriptMarkers && Overlay is not null)
         {
-            painter.DrawMarkers(Overlay.Logic.Markers);
+            painter.DrawMarkers(Overlay.Markers);
         }
 
-        if (ShowHelpers)
+        if (ShouldShowHelpers)
         {
             painter.DrawHelpers(Helpers);
         }
@@ -340,7 +340,7 @@ public sealed class MapCanvas : Control
 
     private void UpdateTimer()
     {
-        if (Animate && Map is not null && _attached)
+        if (ShouldAnimate && Map is not null && _isAttached)
         {
             _timer.Start();
         }
@@ -378,7 +378,7 @@ public sealed class MapCanvas : Control
 
     private async Task RenderAsync(AnimatedMapImage image)
     {
-        int elapsed = Animate ? (int)_clock.ElapsedMilliseconds : 0;
+        int elapsed = ShouldAnimate ? (int)_clock.ElapsedMilliseconds : 0;
         _clock.Restart();
         var topLeft = ToMap(default);
         var bottomRight = ToMap(new Point(Bounds.Width, Bounds.Height));
@@ -391,7 +391,7 @@ public sealed class MapCanvas : Control
             {
                 lock (mapLock)
                 {
-                    image.Advance(elapsed);
+                    image.AdvanceFrames(elapsed);
                     return image.Render(view);
                 }
             });

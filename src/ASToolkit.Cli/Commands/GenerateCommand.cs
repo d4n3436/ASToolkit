@@ -1,8 +1,8 @@
 using ASToolkit.Formats;
-using ASToolkit.Generation;
-using Spectre.Console;
-using ASToolkit.Generation.Patching;
+using ASToolkit.Generation.Pipeline;
 using ASToolkit.Generation.Style;
+using ASToolkit.Patching;
+using Spectre.Console;
 
 namespace ASToolkit.Cli.Commands;
 
@@ -10,47 +10,33 @@ internal sealed class GenerateCommand : Command<GenerateSettings>
 {
     public override int Execute(GenerateSettings settings, CancellationToken cancellationToken)
     {
-        var generator = new LevelGenerator(settings.Game, ObjectTable.Load(Path.Combine(settings.Game, "objects.res")), settings.Style);
-        var table = new Table().AddColumns("Level", "Gate", "Tour", "Walked back", "Unreached");
-        int broken = 0;
-        int[] levels = settings.AddOnStyle
+        var pipeline = new LevelPipeline(ObjectTable.Load(Path.Combine(settings.Game, "objects.res")), settings.Style);
+        var table = new Table().AddColumns("Level", "Building", "Rooms", "Doors", "Phases", "Hit points", "Status");
+        int[] levels = settings.IsAddOnStyle
             ? Enumerable.Range(1, GenerationStyle.AddOn.LevelCount).ToArray()
             : Enumerable.Range(settings.First, settings.Last - settings.First + 1).ToArray();
-        var generatedLevels = new GeneratedLevel[levels.Length];
+        var generatedLevels = new PipelineLevel?[levels.Length];
         int done = 0;
         AnsiConsole.Status().Start($"Generating {levels.Length} levels", status =>
         {
             var options = new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
             Parallel.For(0, levels.Length, options, i =>
             {
-                generatedLevels[i] = generator.Generate(settings.Seed, levels[i]);
+                generatedLevels[i] = pipeline.Generate(settings.Seed, levels[i]);
                 status.Status($"Generated {Interlocked.Increment(ref done)} of {levels.Length} levels");
             });
         });
 
-        foreach (var generated in generatedLevels)
+        var installed = new List<PipelineLevel>();
+        foreach (var generated in generatedLevels.OfType<PipelineLevel>())
         {
-            int unreached = generated.Analysis?.FallbackUsage.Unreached ?? 0;
-            if (unreached > 0)
-            {
-                broken++;
-            }
-
-            table.AddRow(generated.GameLevel.MapPath, generated.Plan?.Gate?.ToString() ?? "none",
-                $"{generated.Analysis?.RoutePixels ?? 0} px", $"{generated.Analysis?.RevisitShare ?? 0:P0}",
-                unreached == 0 ? "[green]none[/]" : $"[red]{unreached}[/]");
+            installed.Add(generated);
+            var summary = generated.Summary;
+            table.AddRow(generated.GameLevel.MapPath, generated.Building.ToString(), $"{summary.Rooms}", $"{summary.Doors}", $"{summary.Phases}", $"{summary.HitPoints}", "[green]generated[/]");
         }
 
-        RandomAddOnInstaller.Install(settings.Game, settings.Style, settings.Seed,
-            generatedLevels,
-            generator.Plan(settings.Seed).Levels.Select(brief => brief.EndMoney).ToArray());
+        RandomAddOnInstaller.InstallLevels(settings.Game, settings.Style, installed, pipeline.PlanCampaign(settings.Seed).Levels.Select(brief => brief.EndMoney).ToArray());
         AnsiConsole.Write(table);
-        if (broken > 0)
-        {
-            AnsiConsole.MarkupLine($"[red]{broken} level(s) leave objectives out of reach on every layout and were installed anyway.[/]");
-            return 1;
-        }
-
         return 0;
     }
 }

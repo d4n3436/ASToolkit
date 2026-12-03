@@ -12,7 +12,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace ASToolkit.Gui.ViewModels;
 
 /// <summary>
-/// Represents the inspector of a sprite picked on the map, which plays the frames of its states as the engine draws them.
+/// Represents the inspector of a sprite picked on the map.
 /// </summary>
 public partial class SpriteViewModel : ViewModelBase
 {
@@ -90,7 +90,7 @@ public partial class SpriteViewModel : ViewModelBase
         }
 
         _sprite = vid is null ? null : _map?.CreateSprite(vid, Vector3.Zero, direction);
-        _sprite?.Position = Vector3.Zero;
+        _sprite?.ChangeCoor(Vector3.Zero);
         States.Clear();
         if (vid is null || _sprite is null)
         {
@@ -100,8 +100,8 @@ public partial class SpriteViewModel : ViewModelBase
         }
 
         bool hasRecord = objects.TryFind(vid.RecordId, out _record);
-        Title = $"{(int)vid.Id}  {vid.Name}\n{vid.Path}  class {_record.SpriteClass}  flags 0x{(int)_record.Properties:x}\n" +
-                $"{vid.FileFrameCount} frames  {vid.FrameSize.Width}x{vid.FrameSize.Height}  {vid.SpriteSpeed} ms";
+        string recordLine = hasRecord ? $"  class {_record.SpriteClass}  flags 0x{(int)_record.Properties:x}" : "";
+        Title = $"{(int)vid.Id}  {vid.Name}\n{vid.Path}{recordLine}\n{vid.FileFrameCount} frames  {vid.FrameSize.Width}x{vid.FrameSize.Height}  {vid.SpriteSpeed} ms";
         if (!hasRecord)
         {
             ClearFrame();
@@ -142,7 +142,7 @@ public partial class SpriteViewModel : ViewModelBase
 
         var vid = _sprite.Vid;
         var canvas = SpriteRenderer.GetFrameArea(vid, Vector3.Zero);
-        var area = new System.Drawing.Rectangle(canvas.X + vid.FrameSize.Width / 2, canvas.Y + vid.FrameSize.Height / 2, vid.FrameSize.Width, vid.FrameSize.Height);
+        var area = new System.Drawing.Rectangle(canvas.Location + vid.FrameSize / 2, vid.FrameSize);
         int start = _record.GetStateStart(SelectedState.State) + Direction * SelectedState.FrameCount;
         for (int frame = start; frame < start + SelectedState.FrameCount && frame < vid.FileFrameCount; frame++)
         {

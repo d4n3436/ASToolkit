@@ -4,6 +4,11 @@ namespace ASToolkit.Gui.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
+    public MainViewModel()
+    {
+        Replay = new ReplayViewModel { Source = Viewer };
+    }
+
     public ResInspectorViewModel Inspector { get; } = new();
 
     public MapViewerViewModel Viewer { get; } = new();
@@ -12,9 +17,4 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial int SelectedTab { get; set; }
-
-    public MainViewModel()
-    {
-        Replay = new ReplayViewModel { Source = Viewer };
-    }
 }

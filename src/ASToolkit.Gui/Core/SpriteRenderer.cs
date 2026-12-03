@@ -16,10 +16,10 @@ internal static class SpriteRenderer
     {
         var size = new Size(Math.Max(1, vid.FrameSize.Width * 2), Math.Max(1, vid.FrameSize.Height * 2));
         var center = position.ToDrawPosition();
-        return new Rectangle((int)center.X - size.Width / 2, (int)center.Y - size.Height / 2, size.Width, size.Height);
+        return new Rectangle(Point.Truncate(new PointF(center)) - size / 2, size);
     }
 
-    public static bool Covers(Vid vid, Vector3 position, Point point)
+    public static bool IsPointCovered(Vid vid, Vector3 position, Point point)
     {
         var center = position.ToDrawPosition();
         var half = vid.FrameSize.Center;

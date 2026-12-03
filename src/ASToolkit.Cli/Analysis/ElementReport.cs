@@ -1,8 +1,7 @@
-using ASToolkit.Analysis.Routes;
+using ASToolkit.Analysis.Navigation;
 
 namespace ASToolkit.Cli.Analysis;
 
-// Trigger is [x, y, radius] for spawners that have one
 internal sealed record ElementReport(
     ElementKind Kind,
     int Id,

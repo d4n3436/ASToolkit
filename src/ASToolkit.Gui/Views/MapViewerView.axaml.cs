@@ -28,5 +28,5 @@ public partial class MapViewerView : UserControl
     private async Task<IReadOnlyList<IStorageFolder>> SelectFolderAsync(FolderPickerOpenOptions options) =>
         await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(options);
 
-    private void OnFitClick(object? sender, RoutedEventArgs e) => Map.Fit();
+    private void OnFitClick(object? sender, RoutedEventArgs e) => Map.FitMapToView();
 }

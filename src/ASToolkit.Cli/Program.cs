@@ -11,13 +11,9 @@ var root = new RootCommand("Generates, inspects, analyzes and plays Alien Shoote
         CreateCommand("apply", "Adds widescreen resolutions, a borderless window and a HUD that fits them.", new WidescreenApplyCommand()),
         CreateCommand("restore", "Puts the executable, HUD and camera scripts back.", new WidescreenRestoreCommand())
     },
-    new Command("inspect", "Prints the objects, sprites, action stacks, sprite files and level places of a game.")
+    new Command("inspect", "Prints the objects and sprite files of a game.")
     {
         CreateCommand("object", "Prints every field of an object, its link chain and whether it blocks the player.", new InspectObjectCommand()),
-        CreateCommand("sprites", "Lists the sprites of a map with their army, facing, sprite name and the openings the scripts give them.", new InspectSpritesCommand()),
-        CreateCommand("stacks", "Lists the action stacks of the sprites of a map in run order.", new InspectStacksCommand()),
-        CreateCommand("level", "Surveys levels into their places, connections and gates, with an image of the places.", new InspectLevelCommand()),
-        CreateCommand("rooms", "Writes a cropped image of every room of the original levels with its role and type, and the tables of types by role and level.", new InspectRoomsCommand()),
         CreateCommand("vid", "Prints the flags, format, frames, depth histogram and height points of a sprite file.", new InspectVidCommand())
     },
     CreateCommand("analyze", "Analyzes the routes of original or generated levels into routes.json and map images with the tour drawn on them.", new AnalyzeCommand()),

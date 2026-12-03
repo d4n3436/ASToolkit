@@ -15,10 +15,10 @@
             <WrapPanel>
                 <Button Content="open game folder" Command="{Binding SelectGameFolderCommand}" />
                 <ComboBox ItemsSource="{Binding Maps}" SelectedItem="{Binding SelectedMap}" MinWidth="200" IsEnabled="{Binding !IsLoading}" />
-                <CheckBox Content="helpers" IsChecked="{Binding ShowHelpers}" />
-                <CheckBox Content="script markers" IsChecked="{Binding ShowScriptMarkers}" />
-                <CheckBox Content="route" IsChecked="{Binding ShowRoute}" />
-                <CheckBox Content="animate" IsChecked="{Binding Animate}" />
+                <CheckBox Content="helpers" IsChecked="{Binding ShouldShowHelpers}" />
+                <CheckBox Content="script markers" IsChecked="{Binding ShouldShowScriptMarkers}" />
+                <CheckBox Content="route" IsChecked="{Binding ShouldShowRoute}" />
+                <CheckBox Content="animate" IsChecked="{Binding ShouldAnimate}" />
                 <Button Content="fit" MinWidth="60" HorizontalContentAlignment="Center" Click="OnFitClick" />
             </WrapPanel>
         </Border>
@@ -59,8 +59,8 @@
         </DockPanel>
 
         <Panel>
-            <controls:MapCanvas x:Name="Map" Map="{Binding Map}" MapLock="{Binding MapLock}" Animate="{Binding Animate}" Overlay="{Binding Overlay}" Helpers="{Binding Helpers}"
-                                ShowHelpers="{Binding ShowHelpers}" ShowScriptMarkers="{Binding ShowScriptMarkers}" ShowRoute="{Binding ShowRoute}"
+            <controls:MapCanvas x:Name="Map" Map="{Binding Map}" MapLock="{Binding MapLock}" ShouldAnimate="{Binding ShouldAnimate}" Overlay="{Binding Overlay}" Helpers="{Binding Helpers}"
+                                ShouldShowHelpers="{Binding ShouldShowHelpers}" ShouldShowScriptMarkers="{Binding ShouldShowScriptMarkers}" ShouldShowRoute="{Binding ShouldShowRoute}"
                                 HoverCommand="{Binding HoverCommand}" SelectCommand="{Binding SelectCommand}" />
             <TextBlock Text="Loading…" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="White" FontSize="20" />

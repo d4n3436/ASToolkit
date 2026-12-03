@@ -1,8 +1,8 @@
+using ASToolkit.Gui.ViewModels;
+using ASToolkit.Gui.Views;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using ASToolkit.Gui.ViewModels;
-using ASToolkit.Gui.Views;
 
 namespace ASToolkit.Gui;
 

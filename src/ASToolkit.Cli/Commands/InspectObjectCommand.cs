@@ -43,10 +43,10 @@ internal sealed class InspectObjectCommand : Command<InspectObjectSettings>
         var current = obj;
         var currentId = id;
         bool isBlocking = false;
-        objects.TryFind(KnownObject.SequelPlayer, out var player);
+        bool hasPlayer = objects.TryFind(KnownObject.SequelPlayer, out var player);
         for (int depth = 0; depth < MaxLinkDepth; depth++)
         {
-            bool isBlockingHere = current.IsSolid || (objects.IsAlienShooter2 && current.Blocks(player));
+            bool isBlockingHere = current.IsSolid || (objects.IsAlienShooter2 && hasPlayer && current.Blocks(player));
             isBlocking |= isBlockingHere;
             AnsiConsole.MarkupLine($"  {(int)currentId} {Markup.Escape(objects.GetName(currentId))}{(isBlockingHere ? " [yellow]blocks[/]" : "")}");
             if (current.Link == 0 || !objects.TryFind(current.Link, out var next))

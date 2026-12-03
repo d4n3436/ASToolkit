@@ -6,7 +6,7 @@ internal sealed class AnalyzeSettings : GameSettings, ICommandSettings<AnalyzeSe
 {
     private static readonly Argument<string[]> MapsArgument = new("MAPS")
     {
-        Description = "The maps to analyze, relative to the Maps folder, such as Level_03.map or ADDON/Level_02.map. Defaults to campaign levels 2 to 10 and the levels 2 to 5 of both add-ons, or to every Level_*.map of Alien Shooter 2; with --levels, to the campaign levels found there.",
+        Description = "The maps to analyze, relative to the Maps folder, such as Level_03.map or ADDON/Level_02.map. Defaults to campaign levels 2 to 10 and the levels 2 to 5 of both add-ons; with --levels, to the campaign levels found there.",
         Arity = ArgumentArity.ZeroOrMore
     };
 
@@ -28,8 +28,10 @@ internal sealed class AnalyzeSettings : GameSettings, ICommandSettings<AnalyzeSe
         Out = result.GetRequiredValue(OutOption);
         Levels = result.GetValue(LevelsOption);
         Scale = result.GetValue(ScaleOption);
-        NoImages = result.GetValue(NoImagesOption);
+        ShouldSkipImages = result.GetValue(NoImagesOption);
     }
+
+    static IReadOnlyList<Symbol> ICommandSettings<AnalyzeSettings>.Symbols => [GameOption, MapsArgument, OutOption, LevelsOption, ScaleOption, NoImagesOption];
 
     public string[] Maps { get; }
 
@@ -39,9 +41,7 @@ internal sealed class AnalyzeSettings : GameSettings, ICommandSettings<AnalyzeSe
 
     public float Scale { get; }
 
-    public bool NoImages { get; }
-
-    static IReadOnlyList<Symbol> ICommandSettings<AnalyzeSettings>.Symbols => [GameOption, MapsArgument, OutOption, LevelsOption, ScaleOption, NoImagesOption];
+    public bool ShouldSkipImages { get; }
 
     static AnalyzeSettings ICommandSettings<AnalyzeSettings>.Read(ParseResult result) => new(result);
 

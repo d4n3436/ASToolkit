@@ -1,7 +1,8 @@
 using System.Numerics;
-using ASToolkit.Core;
+using ASToolkit.Analysis.Navigation;
+using ASToolkit.Analysis.Scripting;
 using ASToolkit.Bot.Rendering;
-using ASToolkit.Analysis.Routes;
+using ASToolkit.Core;
 using SixLabors.Fonts;
 using SixLabors.Fonts.Unicode;
 using SixLabors.ImageSharp;
@@ -9,20 +10,19 @@ using SixLabors.ImageSharp.Drawing;
 using SixLabors.ImageSharp.Drawing.Processing;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
-using ASToolkit.Analysis.Scripting;
 
-namespace ASToolkit.Cli.Analysis;
+namespace ASToolkit.Cli.Commands;
 
-internal static class RouteOverlay
+internal sealed partial class AnalyzeCommand
 {
     private const float TunedScale = 0.25f;
     private const int ContentThreshold = 12;
 
+    private static readonly Color Trigger = Color.FromRgb(255, 170, 0);
     private static readonly Color Start = Color.FromRgb(0, 255, 0);
     private static readonly Color End = Color.FromRgb(255, 0, 0);
     private static readonly Color Checkpoint = Color.FromRgb(255, 255, 255);
     private static readonly Color Blackout = Color.FromRgb(180, 0, 255);
-    private static readonly Color Trigger = Color.FromRgb(255, 170, 0);
     private static readonly Color LabelBack = Color.FromRgb(0, 0, 0);
     private static readonly Color LabelText = Color.FromRgb(255, 255, 255);
 
@@ -64,37 +64,36 @@ internal static class RouteOverlay
 
     private static readonly Lazy<FontFamily> LabelFamily = new(() => SystemFonts.Families.OrderBy(f => f.Name, StringComparer.Ordinal).First(HasLabelGlyphs));
 
-    public static void Draw(MapImage map, RouteAnalysis analysis, LevelScriptSummary script)
+    private static readonly Rgb24 Background = new(0, 0, 0);
+
+    private static void DrawRoute(MapImage map, RouteAnalysis analysis, LevelScriptSummary script)
     {
         float k = map.Scale / TunedScale;
-        var tour = analysis.Tour
-            .Select(analysis.Grid.Lattice.GetCenter)
-            .Select(p => map.ToImage(p.ToVector2()))
-            .ToArray();
+        var start = map.ToImage(analysis.Start);
 
         map.Image.Mutate(c =>
         {
-            foreach (var run in analysis.GetTourRuns())
+            foreach (var leg in analysis.Legs)
             {
-                c.DrawLine(PhaseColors[run.Phase], Size(3), run.Points.Select(map.ToImage).ToArray());
+                c.DrawLine(PhaseColors[leg.Phase], Size(3), leg.Points.Select(map.ToImage).ToArray());
             }
 
-            foreach (var element in analysis.Elements.Where(e => e.Program?.Trigger is not null))
+            foreach (var element in analysis.Elements.Where(e => e.Trigger is not null))
             {
-                var t = element.Program!.Trigger!.Value;
-                var trigger = map.ToImage(t.Center.ToVector2());
-                c.DrawLine(Trigger, Size(1), map.ToImage(new Vector2(element.X, element.Y)), trigger);
-                if (t.Radius > 0)
+                var area = element.Trigger!.Value;
+                var trigger = map.ToImage(area.Center.ToVector2());
+                c.DrawLine(Trigger, Size(1), map.ToImage(element.Position), trigger);
+                if (area.Radius > 0)
                 {
-                    c.Draw(Trigger, Size(1), new EllipsePolygon(trigger, t.Radius * map.Scale));
+                    c.Draw(Trigger, Size(1), new EllipsePolygon(trigger, area.Radius * map.Scale));
                 }
             }
 
-            foreach (var element in analysis.Elements.Where(e => e.Kind != ElementKind.Crate || e.CrateItem != 0))
+            foreach (var element in analysis.Elements.Where(e => e.Kind != ElementKind.Crate || e.Item != 0))
             {
-                var dot = new EllipsePolygon(map.ToImage(new Vector2(element.X, element.Y)), Size(element.Kind is ElementKind.Monster or ElementKind.Pickup or ElementKind.Crate ? 2 : 4));
+                var dot = new EllipsePolygon(map.ToImage(element.Position), Size(element.Kind is ElementKind.Monster or ElementKind.Pickup or ElementKind.Crate ? 2 : 4));
                 var color = ElementColors.GetValueOrDefault(element.Kind, Color.White);
-                if (element.Hidden)
+                if (element.IsHidden)
                 {
                     c.Draw(color, Size(2), dot);
                 }
@@ -104,24 +103,21 @@ internal static class RouteOverlay
                 }
             }
 
-            foreach (var checkpoint in analysis.Checkpoints)
+            foreach (var checkpoint in script.Checkpoints)
             {
-                c.Draw(Checkpoint, Size(2), Square(map.ToImage(new Vector2(checkpoint.X, checkpoint.Y)), Size(5)));
+                c.Draw(Checkpoint, Size(2), CreateSquare(map.ToImage(checkpoint.Center.ToVector2()), Size(5)));
             }
 
             if (script.Blackout is not null)
             {
-                c.Draw(Blackout, Size(3), Square(map.ToImage(script.Blackout.Value.Center.ToVector2()), Size(6)));
+                c.Draw(Blackout, Size(3), CreateSquare(map.ToImage(script.Blackout.Value.Center.ToVector2()), Size(6)));
             }
 
-            DrawObjectiveLabels(c, map, analysis.Objectives, Size, LabelFamily.Value.CreateFont(Math.Max(10, MathF.Round(11 * k)), FontStyle.Bold));
+            DrawObjectiveLabels(c, map, analysis.Objectives, k, LabelFamily.Value.CreateFont(Math.Max(10, MathF.Round(11 * k)), FontStyle.Bold));
 
-            if (tour.Length > 0)
-            {
-                c.Draw(Start, Size(3), new EllipsePolygon(tour[0], Size(8)));
-                var last = analysis.Objectives.MaxBy(o => o.Progress);
-                c.Draw(End, Size(3), new EllipsePolygon(last is null ? tour[0] : map.ToImage(new Vector2(last.X, last.Y)), Size(8)));
-            }
+            var last = analysis.Objectives.MaxBy(o => o.Progress);
+            c.Draw(Start, Size(3), new EllipsePolygon(start, Size(8)));
+            c.Draw(End, Size(3), new EllipsePolygon(last is null ? start : map.ToImage(last.Position), Size(8)));
         });
 
         var content = FindContent(map.Image);
@@ -134,30 +130,10 @@ internal static class RouteOverlay
 
         return;
 
-        float Size(float w) => Math.Max(1, MathF.Round(w * k));
+        float Size(float w) => ScaleSize(w, k);
     }
 
-    private static void DrawObjectiveLabels(IImageProcessingContext c, MapImage map, IReadOnlyList<RouteObjective> objectives, Func<float, float> size, Font font)
-    {
-        var counts = new Dictionary<char, int>();
-        foreach (var objective in objectives.Where(o => ObjectiveLetters.ContainsKey(o.Kind)).OrderBy(o => o.Progress))
-        {
-            char letter = ObjectiveLetters[objective.Kind];
-            counts[letter] = counts.GetValueOrDefault(letter) + 1;
-            string text = letter is 'B' or 'E' ? letter.ToString() : $"{letter}{counts[letter]}";
-            var at = map.ToImage(new Vector2(objective.X, objective.Y));
-            var bounds = TextMeasurer.MeasureBounds(text, new TextOptions(font));
-            float pad = size(2);
-            float left = at.X + size(5);
-            float top = at.Y - size(5) - bounds.Height - 2 * pad;
-            c.Fill(LabelBack, new RectangularPolygon(left, top, bounds.Width + 2 * pad, bounds.Height + 2 * pad));
-            c.DrawText(text, font, LabelText, new PointF(left + pad - bounds.X, top + pad - bounds.Y));
-        }
-    }
-
-    private static readonly Rgb24 Background = new(0, 0, 0);
-
-    internal static Rectangle? FindContent(Image<Rgb24> image)
+    private static Rectangle? FindContent(Image<Rgb24> image)
     {
         int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
         image.ProcessPixelRows(rows =>
@@ -177,7 +153,27 @@ internal static class RouteOverlay
         return x1 < 0 ? null : new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
 
-    private static RectangularPolygon Square(PointF center, float half) => new(center.X - half, center.Y - half, 2 * half, 2 * half);
+    private static void DrawObjectiveLabels(IImageProcessingContext c, MapImage map, IReadOnlyList<RouteObjective> objectives, float scale, Font font)
+    {
+        var counts = new Dictionary<char, int>();
+        foreach (var objective in objectives.Where(o => ObjectiveLetters.ContainsKey(o.Kind)).OrderBy(o => o.Progress))
+        {
+            char letter = ObjectiveLetters[objective.Kind];
+            counts[letter] = counts.GetValueOrDefault(letter) + 1;
+            string text = letter is 'B' or 'E' ? letter.ToString() : $"{letter}{counts[letter]}";
+            var at = map.ToImage(objective.Position);
+            var bounds = TextMeasurer.MeasureBounds(text, new TextOptions(font));
+            float pad = ScaleSize(2, scale);
+            float left = at.X + ScaleSize(5, scale);
+            float top = at.Y - ScaleSize(5, scale) - bounds.Height - 2 * pad;
+            c.Fill(LabelBack, new RectangularPolygon(left, top, bounds.Width + 2 * pad, bounds.Height + 2 * pad));
+            c.DrawText(text, font, LabelText, new PointF(left + pad - bounds.X, top + pad - bounds.Y));
+        }
+    }
+
+    private static float ScaleSize(float width, float scale) => Math.Max(1, MathF.Round(width * scale));
+
+    private static RectangularPolygon CreateSquare(PointF center, float half) => new(center.X - half, center.Y - half, 2 * half, 2 * half);
 
     private static bool HasLabelGlyphs(FontFamily family) =>
         family.TryGetMetrics(FontStyle.Bold, out var metrics)

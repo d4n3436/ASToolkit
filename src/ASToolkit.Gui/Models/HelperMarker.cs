@@ -5,7 +5,7 @@ using Avalonia.Media.Imaging;
 namespace ASToolkit.Gui.Models;
 
 /// <summary>
-/// Represents the marker the map viewer draws over a helper sprite, a sprite placed on the map that the game never shows, such as a monster spawner, a script trigger or a hidden blocker.
+/// Represents the marker drawn by the map viewer over a helper sprite.
 /// </summary>
 /// <param name="Sprite">The sprite.</param>
 /// <param name="Kind">The role of the sprite.</param>

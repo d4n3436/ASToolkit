@@ -17,13 +17,13 @@ internal sealed class InspectVidSettings : GameSettings, ICommandSettings<Inspec
         ShouldListPoints = result.GetValue(PointsOption);
     }
 
+    static IReadOnlyList<Symbol> ICommandSettings<InspectVidSettings>.Symbols => [GameOption, FileArgument, FrameOption, PointsOption];
+
     public string File { get; }
 
     public int Frame { get; }
 
     public bool ShouldListPoints { get; }
-
-    static IReadOnlyList<Symbol> ICommandSettings<InspectVidSettings>.Symbols => [GameOption, FileArgument, FrameOption, PointsOption];
 
     static InspectVidSettings ICommandSettings<InspectVidSettings>.Read(ParseResult result) => new(result);
 }

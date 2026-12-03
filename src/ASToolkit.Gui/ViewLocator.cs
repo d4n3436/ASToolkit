@@ -1,6 +1,6 @@
+using ASToolkit.Gui.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using ASToolkit.Gui.ViewModels;
 
 namespace ASToolkit.Gui;
 

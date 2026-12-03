@@ -1,4 +1,4 @@
-using ASToolkit.Generation.Widescreen;
+using ASToolkit.Patching;
 using Spectre.Console;
 
 namespace ASToolkit.Cli.Commands;

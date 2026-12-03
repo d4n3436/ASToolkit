@@ -11,9 +11,9 @@ internal sealed class InspectObjectSettings : GameSettings, ICommandSettings<Ins
         Id = result.GetValue(IdArgument);
     }
 
-    public int Id { get; }
-
     static IReadOnlyList<Symbol> ICommandSettings<InspectObjectSettings>.Symbols => [GameOption, IdArgument];
+
+    public int Id { get; }
 
     static InspectObjectSettings ICommandSettings<InspectObjectSettings>.Read(ParseResult result) => new(result);
 }

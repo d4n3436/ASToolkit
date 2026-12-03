@@ -1,8 +1,8 @@
-using ASToolkit.Engine;
 using System.Globalization;
 using System.Numerics;
-using ASToolkit.Analysis.Routes;
+using ASToolkit.Analysis.Navigation;
 using ASToolkit.Analysis.Scripting;
+using ASToolkit.Engine;
 using ASToolkit.Gui.Models;
 using Avalonia;
 using Avalonia.Media;
@@ -11,6 +11,7 @@ namespace ASToolkit.Gui.Controls;
 
 internal sealed class OverlayPainter
 {
+    private const byte MarkerAlpha = 230;
     private const double HelperRadius = 5;
     private const double BlockerRadius = 3;
     private const double PointMarkerSize = 4;
@@ -24,7 +25,6 @@ internal sealed class OverlayPainter
 
     private static readonly Typeface LabelFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
     private static readonly IBrush LabelBack = new SolidColorBrush(Color.FromArgb(200, 0, 0, 0));
-    private static readonly DashStyle Dashes = new([4, 3], 0);
 
     private static readonly Dictionary<HelperKind, Color> HelperColors = new()
     {
@@ -37,16 +37,9 @@ internal sealed class OverlayPainter
     private static readonly Dictionary<ScriptMarkerKind, Color> MarkerColors = new()
     {
         [ScriptMarkerKind.Other] = Color.FromRgb(170, 170, 170),
-        [ScriptMarkerKind.Dialog] = Color.FromRgb(120, 200, 255),
         [ScriptMarkerKind.Spawn] = Color.FromRgb(255, 140, 0),
-        [ScriptMarkerKind.Opening] = Color.FromRgb(255, 230, 0),
-        [ScriptMarkerKind.Closing] = Color.FromRgb(255, 90, 160),
         [ScriptMarkerKind.Checkpoint] = Color.FromRgb(255, 255, 255),
-        [ScriptMarkerKind.Control] = Color.FromRgb(255, 80, 255),
-        [ScriptMarkerKind.Teleport] = Color.FromRgb(80, 140, 255),
         [ScriptMarkerKind.Blackout] = Color.FromRgb(180, 0, 255),
-        [ScriptMarkerKind.Failure] = Color.FromRgb(255, 0, 0),
-        [ScriptMarkerKind.Quest] = Color.FromRgb(0, 255, 160),
         [ScriptMarkerKind.Exit] = Color.FromRgb(255, 60, 60)
     };
 
@@ -103,10 +96,8 @@ internal sealed class OverlayPainter
     {
         if (overlay.Route is not null)
         {
-            DrawTour(overlay.Route, overlay.TourRuns);
+            DrawTour(overlay.Route);
         }
-
-        DrawProgression(overlay.Logic.Progression);
     }
 
     public void DrawMarkers(IReadOnlyList<ScriptMarker> markers)
@@ -114,19 +105,12 @@ internal sealed class OverlayPainter
         foreach (var marker in markers.OrderBy(marker => marker.Kind))
         {
             var color = MarkerColors[marker.Kind];
-            byte alpha = marker.Kind == ScriptMarkerKind.Other ? FaintAlpha : (byte)230;
+            byte alpha = marker.Kind == ScriptMarkerKind.Other ? FaintAlpha : MarkerAlpha;
             var pen = new Pen(Tint(color, alpha), 1.5);
             var center = ToView(marker.Position);
             if (Vector3.Distance(marker.Source, marker.Position) > MinSourceDistance)
             {
                 DrawLine(new Pen(pen.Brush), ToView(marker.Source), center);
-            }
-
-            if (marker.Target is not null)
-            {
-                var target = ToView(marker.Target.Value);
-                DrawLine(new Pen(pen.Brush, 1.5, Dashes), center, target);
-                DrawCircle(null, pen, target, PointMarkerSize);
             }
 
             if (marker.Radius > 0)
@@ -162,19 +146,21 @@ internal sealed class OverlayPainter
         }
     }
 
-    private void DrawTour(RouteAnalysis route, IReadOnlyList<TourRun> runs)
+    private static SolidColorBrush Tint(Color color, int alpha) => new(color, alpha / 255.0);
+
+    private void DrawTour(RouteAnalysis route)
     {
-        foreach (var run in runs)
+        foreach (var leg in route.Legs)
         {
-            DrawPolyline(new Pen(new SolidColorBrush(PhaseColors[run.Phase]), 3), run.Points);
+            DrawPolyline(new Pen(new SolidColorBrush(PhaseColors[leg.Phase]), 3), leg.Points);
         }
 
-        foreach (var element in route.Elements.Where(element => element.Kind != ElementKind.Crate || element.CrateItem != 0))
+        foreach (var element in route.Elements.Where(element => element.Kind != ElementKind.Crate || element.Item != 0))
         {
             var color = ElementColors.GetValueOrDefault(element.Kind, Colors.White);
             double radius = element.Kind is ElementKind.Monster or ElementKind.Pickup or ElementKind.Crate ? SmallDotRadius : LargeDotRadius;
-            var center = _toView(new Vector2(element.X, element.Y));
-            if (element.Hidden)
+            var center = _toView(element.Position);
+            if (element.IsHidden)
             {
                 DrawCircle(null, new Pen(new SolidColorBrush(color), 1.5), center, radius);
             }
@@ -189,38 +175,14 @@ internal sealed class OverlayPainter
         {
             char letter = ObjectiveLetters[objective.Kind];
             counts[letter] = counts.GetValueOrDefault(letter) + 1;
-            DrawLabel(letter is 'B' or 'E' ? letter.ToString() : $"{letter}{counts[letter]}", _toView(new Vector2(objective.X, objective.Y)));
+            DrawLabel(letter is 'B' or 'E' ? letter.ToString() : $"{letter}{counts[letter]}", _toView(objective.Position));
         }
 
-        if (runs.Count == 0)
-        {
-            return;
-        }
-
-        var start = runs[0].Points[0];
+        var start = route.Start;
         DrawCircle(null, new Pen(Brushes.Lime, 3), _toView(start), EndRadius);
         var last = route.Objectives.MaxBy(objective => objective.Progress);
-        DrawCircle(null, new Pen(Brushes.Red, 3), _toView(last is null ? start : new Vector2(last.X, last.Y)), EndRadius);
+        DrawCircle(null, new Pen(Brushes.Red, 3), _toView(last is null ? start : last.Position), EndRadius);
     }
-
-    private void DrawProgression(IReadOnlyList<ProgressionStep> steps)
-    {
-        if (steps.Count == 0)
-        {
-            return;
-        }
-
-        DrawPolyline(new Pen(new SolidColorBrush(Color.FromRgb(0, 255, 255)), 2.5, Dashes), steps.Select(step => step.Position.ToDrawPosition()).ToArray());
-
-        for (int stepIndex = 0; stepIndex < steps.Count; stepIndex++)
-        {
-            var center = ToView(steps[stepIndex].Position);
-            DrawCircle(Brushes.Black, new Pen(Brushes.Cyan, 2), center, LargeDotRadius + 1);
-            DrawLabel((stepIndex + 1).ToString(CultureInfo.InvariantCulture), center);
-        }
-    }
-
-    private static SolidColorBrush Tint(Color color, int alpha) => new(color, alpha / 255.0);
 
     private Point ToView(Vector3 point) => _toView(point.ToDrawPosition());
 

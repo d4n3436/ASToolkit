@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
-using ASToolkit.Engine;
-using ASToolkit.Formats;
-using ASToolkit.Analysis.Routes;
+using ASToolkit.Analysis.Navigation;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Bot;
+using ASToolkit.Core;
+using ASToolkit.Engine;
+using ASToolkit.Formats;
 using ASToolkit.Gui.Core;
 using ASToolkit.Gui.Models;
 using Avalonia.Platform.Storage;
@@ -24,7 +25,6 @@ public partial class MapViewerViewModel : ViewModelBase
     private const int LayerCount = 15;
 
     private readonly Dictionary<string, MapOverlay> _overlays = new(StringComparer.OrdinalIgnoreCase);
-    private QuestBook _quests = QuestBook.Empty;
     private string _summary = "";
 
     public Interaction<FolderPickerOpenOptions, IReadOnlyList<IStorageFolder>> SelectFolderInteraction { get; } = new();
@@ -65,18 +65,18 @@ public partial class MapViewerViewModel : ViewModelBase
     public partial string Status { get; set; } = "Open a game folder to view its maps";
 
     [ObservableProperty]
-    public partial bool Animate { get; set; } = true;
+    public partial bool ShouldAnimate { get; set; } = true;
 
     [ObservableProperty]
-    public partial bool ShowHelpers { get; set; }
+    public partial bool ShouldShowHelpers { get; set; }
 
     [ObservableProperty]
-    public partial bool ShowScriptMarkers { get; set; } = true;
+    public partial bool ShouldShowScriptMarkers { get; set; } = true;
 
     [ObservableProperty]
-    public partial bool ShowRoute { get; set; } = true;
+    public partial bool ShouldShowRoute { get; set; } = true;
 
-    private IReadOnlyList<HelperMarker> ShownHelpers => ShowHelpers ? Helpers : [];
+    private IReadOnlyList<HelperMarker> ShownHelpers => ShouldShowHelpers ? Helpers : [];
 
     [RelayCommand]
     public async Task SelectGameFolderAsync()
@@ -118,7 +118,6 @@ public partial class MapViewerViewModel : ViewModelBase
             return;
 
         Sprite.OpenGame(emptyMap);
-        _quests = QuestBook.Load(folder);
         _overlays.Clear();
         GameFolder = folder;
         string? mapsPath = GamePath.Resolve(folder, MapsFolder);
@@ -148,7 +147,7 @@ public partial class MapViewerViewModel : ViewModelBase
         }
 
         string position = $"map ({point.Position.X}, {point.Position.Y})";
-        string? overlay = DescribeOverlay(new Vector2(point.Position.X, point.Position.Y), point.Zoom);
+        string? overlay = DescribeOverlay(point.Position.ToVector2(), point.Zoom);
         if (overlay is not null)
         {
             Status = $"{position}    {overlay}";
@@ -161,7 +160,7 @@ public partial class MapViewerViewModel : ViewModelBase
         try
         {
             var picked = Pick(Map, ShownHelpers, point.Position);
-            Status = picked is null ? $"{position}    {_summary}" : $"{position}    {Describe(picked)}";
+            Status = picked is null ? $"{position}    {_summary}" : $"{position}    {DescribeSprite(picked)}";
         }
         finally
         {
@@ -204,7 +203,7 @@ public partial class MapViewerViewModel : ViewModelBase
             foreach (var sprite in map.GetLayer(layer))
             {
                 if (sprite is null || IsHidden(sprite) || !IsPlaced(map, sprite) || sprite.Vid == map.HardwareGroundVid || sprite.Vid is VidLight
-                    || !SpriteRenderer.Covers(sprite.Vid, sprite.Position, point))
+                    || !SpriteRenderer.IsPointCovered(sprite.Vid, sprite.Position, point))
                 {
                     continue;
                 }
@@ -230,7 +229,7 @@ public partial class MapViewerViewModel : ViewModelBase
     }
 
     private static bool IsDrawnAt(Map map, Sprite sprite, System.Drawing.Point point) =>
-        sprite.Vid is not VidLight && SpriteRenderer.Covers(sprite.Vid, sprite.Position, point) && SpriteRenderer.IsDrawnAt(map, sprite, point);
+        sprite.Vid is not VidLight && SpriteRenderer.IsPointCovered(sprite.Vid, sprite.Position, point) && SpriteRenderer.IsDrawnAt(map, sprite, point);
 
     private static HelperMarker AddImage(Map map, HelperMarker helper)
     {
@@ -246,7 +245,7 @@ public partial class MapViewerViewModel : ViewModelBase
         return helper with { Image = SpriteRenderer.ToBitmap(screen, drawn, SpriteRenderer.ProbeColor, clearBackdrop: true), ImageOrigin = new Vector2(area.X + drawn.X, area.Y + drawn.Y) };
     }
 
-    private static string Describe(Sprite sprite) =>
+    private static string DescribeSprite(Sprite sprite) =>
         $"object {(int)sprite.Vid.Id} {sprite.Vid.Name} [{sprite.Vid.Path}]    position ({sprite.Position.X:0}, {sprite.Position.Y:0}, {sprite.Position.Z:0})    direction {sprite.Direction}";
 
     private static bool IsPlaced(Map map, Sprite sprite) => sprite is not SText && sprite != map.Mouse && !map.MenuSprites.Contains(sprite);
@@ -286,12 +285,13 @@ public partial class MapViewerViewModel : ViewModelBase
         _ => HelperKind.Other
     };
 
-    private static MapOverlay CreateOverlay(string name, string mapPath, MapResourceBuilder resource, ObjectTable objects, QuestBook quests)
+    private static MapOverlay CreateOverlay(string game, string name, string mapPath, MapResourceBuilder resource, Map map, ObjectTable objects)
     {
-        string? scriptPath = LevelLogicReader.FindLevelScript(mapPath);
-        var logic = LevelLogicReader.Read(mapPath, resource, objects, quests);
-        var route = RouteAnalyzer.Analyze(GameLevel.TryParse(name, out var level) ? level : null, resource, scriptPath is null ? new LevelScriptSummary() : LevelScriptReader.Read(scriptPath, objects.ScriptVersion), objects);
-        return new MapOverlay { Logic = logic, Route = route, TourRuns = route?.GetTourRuns() ?? [] };
+        string? scriptPath = ScriptMarkerReader.FindLevelScript(mapPath);
+        var script = scriptPath is null ? new LevelScriptSummary() : LevelScriptReader.Read(game, scriptPath, objects.ScriptVersion);
+        var grid = new WalkGrid(map);
+        RouteAnalysis.TryCreate(grid, new PathSearch(grid), resource, script, GameLevel.TryParse(name, out var level) ? level : null, out var route);
+        return new MapOverlay { Markers = ScriptMarkerReader.Read(script, resource, objects), Route = route };
     }
 
     partial void OnSelectedMapChanged(string? value) => LoadMapCommand.Execute(null);
@@ -317,27 +317,19 @@ public partial class MapViewerViewModel : ViewModelBase
             return null;
         }
 
-        if (ShowRoute)
-        {
-            var step = Overlay.Logic.Progression.Select((step, index) => (Step: step, Index: index))
-                .FirstOrDefault(entry => Vector2.Distance(entry.Step.Position.ToDrawPosition(), position) <= reach);
-            if (step.Step is not null)
-            {
-                return $"step {step.Index + 1}: {step.Step.Label}";
-            }
-        }
-
-        if (!ShowScriptMarkers)
+        if (!ShouldShowScriptMarkers)
         {
             return null;
         }
 
-        var marker = Overlay.Logic.Markers
+        var markers = Overlay.Markers
             .Where(marker => Vector2.Distance(marker.Position.ToDrawPosition(), position) <= Math.Max(reach, marker.Radius) || Vector2.Distance(marker.Source.ToDrawPosition(), position) <= reach)
             .OrderByDescending(marker => marker.Kind)
             .ThenBy(marker => marker.Radius)
-            .FirstOrDefault();
-        return marker is null ? null : $"{marker.Kind.ToString().ToLowerInvariant()}: {marker.Label}";
+            .Take(1)
+            .ToArray();
+
+        return markers.Length == 0 ? null : $"{markers[0].Kind.ToString().ToLowerInvariant()}: {markers[0].Label}";
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -357,6 +349,15 @@ public partial class MapViewerViewModel : ViewModelBase
         try
         {
             string path = Path.Combine(mapsPath, name);
+            if (!File.Exists(path))
+            {
+                Map = null;
+                Helpers = [];
+                Overlay = null;
+                Status = $"{name} can't be opened because the map file is missing";
+                return;
+            }
+
             IReadOnlyList<HelperMarker> helpers = [];
             var (resource, map) = await Task.Run(() =>
             {
@@ -383,8 +384,7 @@ public partial class MapViewerViewModel : ViewModelBase
             IsLoading = false;
             if (overlay is null)
             {
-                var quests = _quests;
-                overlay = await Task.Run(() => CreateOverlay(name, path, resource, objects, quests), CancellationToken.None);
+                overlay = await Task.Run(() => CreateOverlay(game, name, path, resource, map, objects), CancellationToken.None);
                 if (token.IsCancellationRequested)
                 {
                     return;
@@ -394,16 +394,6 @@ public partial class MapViewerViewModel : ViewModelBase
             }
 
             Overlay = overlay;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
-        {
-            if (!token.IsCancellationRequested)
-            {
-                Map = null;
-                Helpers = [];
-                Overlay = null;
-                Status = $"{name} cannot be opened: {ex.Message}";
-            }
         }
         finally
         {

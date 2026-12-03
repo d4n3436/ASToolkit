@@ -4,10 +4,6 @@ namespace ASToolkit.Gui.Models;
 
 public class Node
 {
-    public ObservableCollection<Node> SubNodes { get; } = [];
-    
-    public string Title { get; }
-  
     public Node(string title)
     {
         Title = title;
@@ -18,4 +14,8 @@ public class Node
         Title = title;
         SubNodes = subNodes;
     }
+
+    public ObservableCollection<Node> SubNodes { get; } = [];
+
+    public string Title { get; }
 }

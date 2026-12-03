@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ASToolkit.Formats;
-using ASToolkit.Analysis.Routes;
 using ASToolkit.Analysis.Scripting;
 using ASToolkit.Bot;
+using ASToolkit.Formats;
 using Spectre.Console;
 
 namespace ASToolkit.Cli.Commands;
@@ -20,15 +19,7 @@ internal sealed class PlayCommand : Command<PlaySettings>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var clock = Stopwatch.StartNew();
-            var levels = new List<RouteAnalysis>();
-            foreach (var level in campaign.Levels.Skip(settings.Start - 1))
-            {
-                string path = Path.Combine(settings.Game, level.MapPath);
-                var map = MapResourceBuilder.Load(path);
-                levels.Add(RouteAnalyzer.Analyze(level, map, LevelScriptReader.Read(Path.ChangeExtension(path, ".lgc"), objects.ScriptVersion), objects)
-                    ?? throw new InvalidDataException($"Could not find a route in level '{level}'."));
-            }
-
+            var levels = campaign.Levels.Skip(settings.Start - 1).ToList();
             var rewards = table.GetArray(GameTable.GetLevelMoneyName(campaign));
             int cash = settings.Money ?? CampaignState.StartingMoney + (settings.Start > 1 ? rewards[settings.Start - 1] : 0);
             var initial = CampaignState.CreateInitial(cash);

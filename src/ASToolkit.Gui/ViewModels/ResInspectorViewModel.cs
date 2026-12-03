@@ -12,18 +12,18 @@ namespace ASToolkit.Gui.ViewModels;
 
 public partial class ResInspectorViewModel : ViewModelBase
 {
+    private byte[] _currentBytes = [];
+
     /// <summary>
     /// Gets the interaction that asks the view for the files to open.
     /// </summary>
     public Interaction<FilePickerOpenOptions, IReadOnlyList<IStorageFile>> SelectFilesInteraction { get; } = new();
 
     [ObservableProperty]
-    public partial bool ShowOpenButton { get; set; } = true;
+    public partial bool ShouldShowOpenButton { get; set; } = true;
 
     [ObservableProperty]
     public partial Thickness OpenButtonMargin { get; set; } = new(200);
-
-    private byte[] _currentBytes = [];
 
     [ObservableProperty]
     public partial string? CurrentName { get; set; }
@@ -42,13 +42,12 @@ public partial class ResInspectorViewModel : ViewModelBase
 
         if (files.Count >= 1)
         {
-            var stream = await files[0].OpenReadAsync();
-            stream.Seek(0, SeekOrigin.Begin);
+            await using var stream = await files[0].OpenReadAsync();
 
             _currentBytes = new byte[stream.Length];
             await stream.ReadExactlyAsync(_currentBytes);
             CurrentName = files[0].Name;
-            ShowOpenButton = false;
+            ShouldShowOpenButton = false;
             OpenButtonMargin = new Thickness(20);
 
             BuildNodes();

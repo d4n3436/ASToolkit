@@ -12,17 +12,17 @@ public enum HelperKind
 
 
     /// <summary>
-    /// A hidden built terrain sprite, which blocks movement.
+    /// A hidden built terrain sprite that blocks movement.
     /// </summary>
     Blocker,
 
     /// <summary>
-    /// A hidden sprite-class sprite, which scripts use as a trigger.
+    /// A hidden sprite-class sprite that scripts use as a trigger.
     /// </summary>
     Trigger,
 
     /// <summary>
-    /// A hidden building, which spawns monsters.
+    /// A hidden building that spawns monsters.
     /// </summary>
     Spawner
 }

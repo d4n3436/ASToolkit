@@ -1,5 +1,5 @@
+using ASToolkit.Patching;
 using Spectre.Console;
-using ASToolkit.Generation.Patching;
 
 namespace ASToolkit.Cli.Commands;
 

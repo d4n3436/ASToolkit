@@ -14,11 +14,11 @@ internal sealed class GenerateSettings : GameSettings, ICommandSettings<Generate
         DefaultValueFactory = _ => 1
     };
 
-    private static readonly Option<int> LastOption = new("--last") { Description = "The last campaign level to generate. Defaults to 10.", HelpName = "LEVEL", DefaultValueFactory = _ => 10 };
+    private static readonly Option<int> LastOption = new("--last") { Description = "The last campaign level to generate. Defaults to the last level of the campaign.", HelpName = "LEVEL", DefaultValueFactory = _ => GenerationStyle.Campaign.LevelCount };
 
     private static readonly Option<bool> AddOnStyleOption = new("--addon-style")
     {
-        Description = "Generate the five levels of an add-on instead of the ten of the campaign: a compound or a city, then two labs and two warehouses; --first and --last are ignored. Either way the levels become the RANDOM add-on on the play menu."
+        Description = "Generate the five levels of an add-on instead of the ten of the campaign, ignoring --first and --last. Either way the levels become the RANDOM add-on on the play menu."
     };
 
     public GenerateSettings(ParseResult result) : base(result)
@@ -26,8 +26,10 @@ internal sealed class GenerateSettings : GameSettings, ICommandSettings<Generate
         Seed = result.GetRequiredValue(SeedOption);
         First = result.GetValue(FirstOption);
         Last = result.GetValue(LastOption);
-        AddOnStyle = result.GetValue(AddOnStyleOption);
+        IsAddOnStyle = result.GetValue(AddOnStyleOption);
     }
+
+    static IReadOnlyList<Symbol> ICommandSettings<GenerateSettings>.Symbols => [GameOption, SeedOption, FirstOption, LastOption, AddOnStyleOption];
 
     public int Seed { get; }
 
@@ -35,14 +37,12 @@ internal sealed class GenerateSettings : GameSettings, ICommandSettings<Generate
 
     public int Last { get; }
 
-    public bool AddOnStyle { get; }
+    public bool IsAddOnStyle { get; }
 
-    public GenerationStyle Style => AddOnStyle ? GenerationStyle.AddOn : GenerationStyle.Campaign;
-
-    static IReadOnlyList<Symbol> ICommandSettings<GenerateSettings>.Symbols => [GameOption, SeedOption, FirstOption, LastOption, AddOnStyleOption];
+    public GenerationStyle Style => IsAddOnStyle ? GenerationStyle.AddOn : GenerationStyle.Campaign;
 
     static GenerateSettings ICommandSettings<GenerateSettings>.Read(ParseResult result) => new(result);
 
     public override string? GetValidationError() => base.GetValidationError()
-        ?? (AddOnStyle || First >= 1 && Last <= GenerationStyle.Campaign.LevelCount && First <= Last ? null : "The levels must lie between 1 and 10.");
+        ?? (IsAddOnStyle || First >= 1 && Last <= GenerationStyle.Campaign.LevelCount && First <= Last ? null : $"The levels must be between 1 and {GenerationStyle.Campaign.LevelCount}.");
 }

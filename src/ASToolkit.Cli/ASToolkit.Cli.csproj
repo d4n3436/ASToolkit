@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ASToolkit.Generation/ASToolkit.Generation.csproj" />
+    <ProjectReference Include="../ASToolkit.Patching/ASToolkit.Patching.csproj" />
     <ProjectReference Include="../ASToolkit.Bot/ASToolkit.Bot.csproj" />
   </ItemGroup>
 </Project>

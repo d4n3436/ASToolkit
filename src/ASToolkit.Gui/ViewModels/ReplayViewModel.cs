@@ -1,9 +1,9 @@
-using ASToolkit.Formats;
-using System.Drawing;
 using System.Diagnostics;
+using System.Drawing;
 using ASToolkit.Audio;
-using ASToolkit.Core;
 using ASToolkit.Bot;
+using ASToolkit.Core;
+using ASToolkit.Formats;
 using ASToolkit.Gui.Core;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -29,7 +29,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
     private WriteableBitmap? _back;
     private int _time;
     private int _baseTime;
-    private bool _seeking;
+    private bool _isSeeking;
 
     private SoundOutput? _sound;
     private volatile int _audibleGeneration = Inaudible;
@@ -43,7 +43,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Gets or sets the viewer whose open game and map the bot plays.
+    /// Gets or sets the viewer with the game and map played by the bot.
     /// </summary>
     public MapViewerViewModel? Source { get; set; }
 
@@ -88,29 +88,28 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (GamePath.Resolve(game, level.MapPath) is null || GamePath.Resolve(game, Path.ChangeExtension(level.MapPath, ".lgc")) is null)
+        {
+            Status = $"Could not play the map because {map} or its script is missing from the game folder";
+            return;
+        }
+
         IsPlaying = false;
         Status = $"Playing {map}...";
-        try
-        {
-            _playback = await Task.Run(() => ReplayPlayback.Run(game, level, objects));
-            _sound?.Dispose();
-            _sound = new SoundOutput(game, objects.Sounds);
-            BeginResync();
-            var result = _playback.Result;
-            FrameCount = _playback.FrameCount;
-            FrameIndex = 0;
-            _time = 0;
-            _baseTime = 0;
-            IsReady = true;
-            IsPlaying = _playback.FrameCount > 0;
-            _clock.Restart();
-            Status = $"{(result.Survived ? "survived" : "died")}  progress {result.Progress:P0}  kills {result.Kills}  {_playback.FrameCount} frames";
-            DrawFrame();
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
-        {
-            Status = $"Could not play the map: {ex.Message}";
-        }
+        _playback = await Task.Run(() => ReplayPlayback.PlayAndRecord(game, level, objects));
+        _sound?.Dispose();
+        _sound = new SoundOutput(game, objects.Sounds);
+        BeginResync();
+        var result = _playback.Result;
+        FrameCount = _playback.FrameCount;
+        FrameIndex = 0;
+        _time = 0;
+        _baseTime = 0;
+        IsReady = true;
+        IsPlaying = _playback.FrameCount > 0;
+        _clock.Restart();
+        Status = $"{(result.Survived ? "survived" : "died")}  progress {result.Progress:P0}  kills {result.Kills}  {_playback.FrameCount} frames";
+        DrawFrame();
     }
 
     /// <summary>
@@ -133,9 +132,9 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
 
         if (index != FrameIndex)
         {
-            _seeking = true;
+            _isSeeking = true;
             FrameIndex = index;
-            _seeking = false;
+            _isSeeking = false;
         }
 
         DrawFrame();
@@ -167,7 +166,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
 
     partial void OnFrameIndexChanged(int value)
     {
-        if (_seeking)
+        if (_isSeeking)
         {
             return;
         }
@@ -258,7 +257,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            bool written = playback.Render(pixels);
+            bool written = playback.RenderFrame(pixels);
 
             if (isResyncing)
             {
@@ -277,7 +276,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
 
         if (isWritten && playback == _playback)
         {
-            Frame = Upload(buffer);
+            Frame = CreateFrameBitmap(buffer);
         }
 
         if (isResyncing && generation == _generation && sound == _sound && playback == _playback)
@@ -287,7 +286,7 @@ public sealed partial class ReplayViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private WriteableBitmap Upload(Size size)
+    private WriteableBitmap CreateFrameBitmap(Size size)
     {
         var bitmap = _back;
         if (bitmap is null || bitmap.PixelSize.Width != size.Width || bitmap.PixelSize.Height != size.Height)
