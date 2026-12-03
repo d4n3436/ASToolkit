@@ -31,7 +31,7 @@ This document describes how the game's scripts and engine behave and how the ori
 - The generator 415 (`F415_15`) destroys every 164 fence in the level. Level 10 has an extra hardcoded branch.
 - Two originals close the way back for good. In level 10, when the player comes within 200 px of a hidden 911 dummy in the second generator's hall, the dummy builds three 615 rubble pieces across the fence frame between the first yard and the corridor from the start, and a 909 dummy shakes the screen in the yard. The level 4 blackout trigger locks the door behind the player. The 909 shakes of levels 3 and 5 don't close anything.
 - Generators in one room fall as one step. Add-on 2 level 4 has four 415 generators in one room.
-- The army of a sprite decides what can be destroyed. Breakables (barrels, monitors, crates, chairs, 609 walls) and the generator 415 use 2 in every original. Decor uses 0, and monsters, 908 and the endless generators use 1. A 415 of army 0 can't be destroyed, and neither can its fences.
+- The army of a sprite decides what can be destroyed. Breakables (barrels, monitors, crates, chairs, 609 walls) and the generator 415 use 2 in every original. Decor uses 0, and monsters, 908 and the endless generators use 1. Generators 415 of army 0 can't be destroyed, and neither can their fences.
 - The door panels 423, 424 and 425 are decoration. 425 is the broken embedded-door panel.
 
 ### Spawners (908)
@@ -68,7 +68,7 @@ This document describes how the game's scripts and engine behave and how the ori
 ### Basement lattice
 
 - Floor tiles (500) have centers at x = 40i, y = 28j + 14 with i + j odd.
-- Walls sit on a lattice of x = 20a, y = 14b with a + b even. A `/` wall (601) steps by (40, -28) and a `\` wall (602) by (40, 28), offset 28 in y from the corner line. Beams (604) stand at corners.
+- Walls sit on a lattice of x = 20a, y = 14b with a + b even. Each `/` wall (601) steps by (40, -28) and each `\` wall (602) by (40, 28), offset 28 in y from the corner line. Beams (604) stand at corners.
 - With V(a, b) = O + a(40, -28) + b(40, 28), where O is the level's lattice origin and e the index of the cell edge a wall stands on, cell (u, v) has its floor at V(u + .5, v + .5), `/` walls at V(u + .25, e + .25), `\` walls at V(e - .25, v + .75) and beams at V(a + .25, b + .25), the edge midpoint plus (0, 14).
 - Original rooms leave the floor tile out under wall cabinets.
 - Doors are a wall with a gap (606 or 608) and the door (605 or 607) on the same spot. On the `/` axis both use dir 0. On the `\` axis the wall uses 128 and the door uses 128 (605) or 64 (607).
@@ -99,7 +99,7 @@ The mission texts (`Text/level_NN.txt`, `addon_level_NN.txt`, `addon2level_NN.tx
 
 ### Areas
 
-Every original is built from 2 to 7 areas, read by eye from the door graph. Each area is a hall with the rooms that open onto it, a suite of rooms that open onto each other (a row along one wall, a ring around a court, or a dense block), or a big room or yard with the small rooms around it. An area ends at a change in what its rooms are used for or at a chokepoint. A gate alone doesn't end an area.
+Every original is built from 2 to 7 areas, read by eye from the door graph. Each area is a hall with the rooms that open onto it, a suite of rooms that open onto each other (a row along one wall, a ring around a court, or a dense block), or a big room or yard with the small rooms around it. Areas end at a change in what their rooms are used for or at a chokepoint. Gates alone don't end an area.
 
 - **Campaign labs.** Levels 2 to 5 have 2 to 7 areas each. Halls with rooms hold 3 to 12 rooms and suites 4 or 5, in addition to level 3's ring of 13 rooms around a court and level 4's dense block of 16. No campaign lab has a big room.
 - **Campaign warehouses and prison.** Levels 6 to 10 have 3 to 5 areas each. Halls with rooms hold 3 to 6 rooms, suites 2 to 5 and big rooms 1 or 2 (level 9 is made of four of them), in addition to level 6's big room with 5 rooms around it and level 10's yard with 21 bays.
@@ -122,7 +122,7 @@ Every original is built from 2 to 7 areas, read by eye from the door graph. Each
 
 - Roof tiles (501) lie at z 90 on basement levels and 95 on concrete levels, on top of the walls. Their offsets vary by about 18 px between patches and fit no single lattice.
 - Doors, jammed doors and monster holes nearly always have floor behind them. In campaign levels 2 to 10 that holds for 75 of 80 jammed doors and every door and monster hole.
-- The engine draws against a depth buffer and does not sort by y (see [FORMATS.md](FORMATS.md#drawing-a-level)). A tile moved to (y - 80, z - 80) lands on the same screen position with a depth 640 lower.
+- The engine draws against a depth buffer and does not sort by y (see [FORMATS.md](FORMATS.md#drawing-a-level)). Moving a tile to (y - 80, z - 80) keeps its screen position and lowers its depth by 640.
 - Decor with z above 0 stands on whatever is under it, such as a monitor on a desk. In campaign levels 2 to 10, 73 of 92 boxes (428) stand on shelves, a cabinet or a table, 34 of 37 lab test tubes stand at a table and all 16 pieces of lab equipment stand on one.
 - Bio containers (443) and trucks (440) are walk-through sprites. The collision comes from a solid Z dummy (631) under each. All 44 campaign bio containers have one, and 15 of 16 trucks.
 - Pickups link to the glow 139 at a height of -9; the game draws the link at run time and no map stores it. Of the pickups linked in the originals, 369 stand at height 10 and 149 at 0, where the glow sinks under the floor.
@@ -145,45 +145,24 @@ Every original is built from 2 to 7 areas, read by eye from the door graph. Each
 
 ## Route model
 
-The route analysis walks a model of the level the way a player would.
+The route analysis (`RouteAnalysis`, used by the bot, the GUI overlay and `ascli analyze`) walks the loaded level the way a player would.
 
-- **Cells.** Basement cells come from the 500 and 502 floors. Concrete cells come from the 503 floors and are split in two. Basement walls standing on 503 floor use the basement lattice.
-- **Outdoor.** Maps with grass decals (505, 506, 507) are outdoor. Only the three level 1 maps have them. Every basement cell inside the map bounds is floor, on the basement lattice that fits the most wall pieces. Buildings are basement walls 620 and 621 on lattices of their own, some half a cell off. Wall pieces take their axis from their ID, and doors from their facing. Chain-link 660 and the gate 661 are solid and span 2 basement edges. Each is a wall of 4 routing edges along the diagonal to its nearest chain-link piece. The torn piece 662 is open.
-- **Routing grid.** It is twice as fine as the cells. Pieces half a cell off the grid snap to its lines. Pieces cover their real length, which is 2 fine edges, or 4 for double doors and frames.
-- **Edges in basement levels.** Doors (605, 607) block while locked. Closed and jammed embedded doors (z 0, or -13 to -35) always block. Open doorways are raised embedded doors (z at or below -40) or empty 606 and 608 frames. Raised embedded doors stand at z -66 to -72 for double doors (most at -71) and -61 to -65 for small ones (most at -63); sunken 601 walls stand at -1 to -10 (most at -7). Breakable walls (609, 625), spawn walls (618, 619) and monster holes (612, 616) are last-resort passages. Broken walls (610, 626) are open.
-- **Door axis.** Off the coarse grid a door faces 0 on a '/' wall and 64 or 128 on a '\\' wall. Doors with another facing take the axis their position fits best.
-- **Concrete.** The gaps between 653 fence emitters are open, and the ones with a fence 164 in them are gates.
-- **Solid objects.**
-  - Every object with flag 0x20 blocks, and flag 0x40 objects block until shot but are passable in the model.
-  - Flag 0 objects are walked through (truck 440, bio-container 443, corpses 430, boxes 428, lab kit 427).
-  - The box is ±(0.33 · extent + 14) px around the object, player radius included. Cells are blocked when the boxes cover at least half of them.
-- **Doors in play.** Raised doors let the player walk through. Jammed ones stop the player at the frame.
-- **Gates.** `DoorsIsOpen = 0` locks doors until the breaker. Blackout blocks lock them once the route passes the trigger. Fences stay up until a generator dies.
-- **Tour.** The tour goes to the nearest reachable objective and ticks off whatever objective it passes within range. While a gate is up and keeps an objective out of reach, the tour heads for the key first. The end is the last objective, and `p` is the distance walked at the first visit to an objective divided by the tour length.
+- **Walk grid.** Cells are 8 by 8 px over the whole map. Cells are passable when the player's legs fit at the cell's center, on ground no higher than their step height, without overlapping the box of a solid object on the layers the legs move on. Doors, fences, breakable walls and objects that can be shot apart are gates of the cells they cover, closed or open by the state of the level.
+- **Steps.** The walker steps to the eight neighbor cells. Each step rises at most the legs' step height and drops at most their drop height, and diagonal steps need both side cells passable.
+- **Gates.** `DoorsIsOpen = 0` locks doors until the breaker. Blackout triggers lock them once a leg of the route crosses their radius. Fences stay up until a generator dies.
+- **Tour.** The tour goes to the reachable objective with the fewest steps and ticks off every objective it passes within range on the way. While a gate keeps an objective out of reach, the tour heads for the key first. The exit is the last objective.
   - Objectives are every charge pickup (40 px), every 179 site (while carrying a charge), the breaker (40 px), every generator (250 px), every 908 trigger (its radius), every placed monster (350 px), every spawner's group (350 px of the spawner or its waypoints) and the bosses.
-  - Levels whose script wins on reaching a point have that point as their exit (its radius). The tour heads there only when no other objective is reachable, and it ends on entering that radius on the exit's side of the walls. On the campaign level 1 that side is inside a building behind a 625 wall.
+  - Levels whose script wins on reaching a point have that point as their exit (its radius). The tour heads there only when no other objective is reachable.
   - Spawner groups open when their trigger fires, or at the start for spawners without a trigger.
-  - Last-resort passages are used only when nothing else is reachable.
+  - When nothing is reachable, the tour opens destructible objects first, then breakable walls, then locked doors and fences, and marks the legs that need them.
+- **Progress.** `p` is the length of the route walked at the first visit to an objective divided by the route's length. The progress of an element is the progress of the route cell nearest to it.
 - The tour is greedy and runs longer than an expert's route.
 
-## Level survey
-
-`LevelSurveyor` reads a level and its route into a `LevelSurvey`. It holds the places and the connections between them, the route's visits, the gates, landmarks, encounters, items, the branches off the route and the level's signature. `DesignMeasurer` turns a survey into the design measures that the generated levels are tested against.
-
-### Places
-
-Places are parts of the floor enclosed by doors and walls. Floor means the walkable cells the route reaches, the strip of cells under a roof next to them, and secret closets behind breakable walls.
-
-- **Basement levels.** Any door counts as an enclosure, whether it works, is locked, is jammed or is broken. Gaps in a wall line up to 240 px wide also count. The ends of a door frame are closed up to the next wall. Free-standing wall stubs that don't close a room don't split it. Floor tiles run under back walls and roofs, and add-on 1 level 2 has small doors on a back wall that open onto that strip. Empty strips that the tour doesn't visit, at most 5 cells wide and at least 24 long, aren't places.
-- **Open plans.** Concrete levels, outdoor maps and doorless basement levels don't have any doors to bound their rooms. Places are cut at gaps in a wall line up to 240 px wide, along the line of a wall stub carried across the floor for up to 300 px, and where the floor narrows to less than 60% of its widest part. Narrowing cuts need a wall that ends or turns at both of their ends, found even past up to 2 cells of floor hole, and a cut may shift up to 4 cells to find one. Floor that the tour never walks and that holds under one object per 300 cells is left out of the places, unless the places it touches can reach each other only through it. Places under 50k px² merge into the neighbor they open on, including across a fence gate.
-- **Corridors.** Long places under 150 px wide are corridors when they lead to two or more places, and rooms when they are dead ends.
-- **Connections.** Opening, doorway, door, locked door, jammed door, breakable wall, spawn wall, monster hole, broken wall, fence frame and fence.
-- **Walking.** Jammed doors are not walked through. Rooms that have a jammed door and are bigger than twice the level's median secret closet are entered through their breakable wall, like level 1's breach and two furnished rooms of level 3. A room without a door stays secret.
-- **Encounters.** Placed monsters within 130 px of each other form a group. Spawners that share a trigger form one ambush.
+The measures of the original levels below were read with the level survey in the tools repository, which models cells on the wall lattice and splits levels into phases and beats as follows.
 
 ### Phases and beats
 
-`ProgressionMeasurer` splits a surveyed level into phases, one per state between the keys that change it, and `BeatMeasurer` reads the level's fights, keys, locks, pickups, set pieces and goals as beats within the phases. [Phases](#phases) lists the phases of the originals and what the beats show.
+Each level splits into phases, one per state between the keys that change it, and its fights, keys, locks, pickups, set pieces and goals are beats within the phases. [Phases](#phases) lists the phases of the originals and what the beats show.
 
 - **States.** The breaker opens every locked door at once, a destroyed generator drops every fence, and the blackout trigger closes its doors.
 - **Locks.** Locked doors and fences are locks. Open fence frames are passages.
@@ -194,11 +173,11 @@ Places are parts of the floor enclosed by doors and walls. Floor means the walka
 - **Return passes.** When a breaker or generator opens rooms inside its own phase and objectives or the end lie in those rooms, they form a return pass that follows the part the key is reached in.
 - **Ungated levels** are one phase.
 - **Critical path.** The critical path runs from the entrance through the dynamite charges, then through the objectives, nearest first, to the keys and on to the way into the next phase or the end. Return passes run from their key through the charges and sites to the end.
-- **Ways back closed.** A way back is closed by rubble that a trigger builds across a passage, or by the doors a blackout trigger locks behind the player.
+- **Ways back closed.** Rubble built across a passage by a trigger closes a way back, and so do the doors locked behind the player by a blackout trigger.
 
 ## Original levels
 
-This section describes the layout, fights, loot and pacing of the original levels, read through the level survey (`LevelSurveyor`), the design measures and route images (`ascli analyze`). Places (`P`), encounters and landmarks are the ones the survey lists. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
+This section describes the layout, fights, loot and pacing of the original levels, read from its places, connections, encounters and landmarks and from route images (`ascli analyze`). Places are numbered `P`. **p** is the tour progress, the share of the route analysis's tour walked before a point, and areas are in square map pixels.
 
 ### Measures
 
@@ -248,7 +227,7 @@ The start room is the smallest of all originals (62,720). The first ambush comes
 - Every add-on level except add-on 2 level 3 has its first fight by p 0.01, and six of the eight have the largest share of their hit points in the first fifth.
 - Their start areas are large halls and yards of 339,120 to 7,963,200. The campaign labs and levels 6, 7 and 10 start in rooms of 62,720 to 117,600.
 - Add-on 2 level 2 starts in an office of 491,120, and six ambushes start at p 0.00 to 0.002, the largest with 763 monsters from 12 spawners in side rooms. The seventh, 30 bats, comes at p 0.88. Every monster of the level comes from ambushes, and the rest of the tour collects money and ammo from office rooms and 6 secret closets.
-- Add-on 2 level 4 is a fenced concrete level with a blackout trigger at p 0.03. A 1,393-monster ambush starts at the start room, four generators share one room at p 0.18, and a breaker at p 0.84 opens nothing. The cannon stands in the fourth largest place on the tour.
+- Add-on 2 level 4 is a fenced concrete level with a blackout trigger at p 0.03. Its 1,393-monster ambush starts at the start room, four generators share one room at p 0.18, and a breaker at p 0.84 opens nothing. The cannon stands in the fourth largest place on the tour.
 - Add-on 1 level 3 starts in a 2,236,640 hub hall that opens by doors onto four large rooms, and three ambushes with 37,482 hit points start at p 0.00. Each of its sites has its own charge.
 - Add-on 1 level 4 is a ring of 12 storage rooms joined by openings, with 9 sites in order around it and the cannon in the largest room.
 - Add-on 1 level 5 starts in a yard where three pad ambushes with 215,609 hit points start at p 0.00.
@@ -256,7 +235,7 @@ The start room is the smallest of all originals (62,720). The first ambush comes
 
 ### Room graph
 
-Measured on the ten basement originals (campaign levels 2 to 5, add-on 1 levels 2 to 4 and add-on 2 levels 2, 3 and 5) from the survey's places and connections. Rooms and halls are the nodes, and doorways, doors and openings of every kind are the edges. Closets, secret walls, spawn walls and monster holes are left out. The main body is every room on some path from the start to the end of the tour, and a branch is a group of rooms joined to the main body through one room. The cycles column counts the independent cycles of the door graph, including loops the tour doesn't walk. The depth of an objective is the number of rooms between its room and the main body. Rooms are square when their length is within 15% of their width, and irregular when they fill under 80% of their bounding box.
+Measured on the ten basement originals (campaign levels 2 to 5, add-on 1 levels 2 to 4 and add-on 2 levels 2, 3 and 5) from their places and connections. Rooms and halls are the nodes, and doorways, doors and openings of every kind are the edges. Closets, secret walls, spawn walls and monster holes are left out. The main body is every room on some path from the start to the end of the tour, and a branch is a group of rooms joined to the main body through one room. The cycles column counts the independent cycles of the door graph, including loops the tour doesn't walk. The depth of an objective is the number of rooms between its room and the main body. Rooms are square when their length is within 15% of their width, and irregular when they fill under 80% of their bounding box.
 
 | level | rooms | under 70,000 | cycles | main body | hub doors, rooms from the start | branches of 2+ rooms, largest, deepest | loot rooms | objective depths | square | no notch, small, mid, large | notches open outside |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -283,7 +262,7 @@ Measured on the ten basement originals (campaign levels 2 to 5, add-on 1 levels 
 
 ### Phases
 
-Phases are the states of a level between the keys that change it (`ProgressionMeasurer`, with the rules in [Phases and beats](#phases-and-beats)). Each phase has an entrance, a critical path from the entrance through its charges and objectives to its keys and the way on, room trees off that path and loops. Return passes walk back over earlier rooms to the rooms their key opened. The critical path counts the places walked, and a place walked twice counts twice.
+Phases are the states of a level between the keys that change it (with the rules in [Phases and beats](#phases-and-beats)). Each phase has an entrance, a critical path from the entrance through its charges and objectives to its keys and the way on, room trees off that path and loops. Return passes walk back over earlier rooms to the rooms their key opened. The critical path counts the places walked, and a place walked twice counts twice.
 
 | level | phases | rooms per phase | critical path | loops | ways back closed |
 |---|---|---|---|---|---|
@@ -309,9 +288,9 @@ Phases are the states of a level between the keys that change it (`ProgressionMe
 - Level 4 has a quiet phase, a blackout phase that runs to the breaker, and a return pass that runs over the 6 rooms the breaker opened to the dynamite sites. Level 10's third phase starts at its second generator and reads as a return pass.
 - The fenced levels have a yard phase and a phase behind the fence that holds 2 or 3 rooms, except level 7, where it holds 10.
 - Only levels 4 and 10 close a way back.
-- Add-on 2 level 3's critical path is one place long, since its survey finds no connections.
+- Add-on 2 level 3's critical path is one place long, since it has no connections between places.
 
-**Beats.** `BeatMeasurer` reads the fights, keys, locks, pickups, set pieces and goals of a level as beats along its tour, each with a phase, a position along the phase's tour span and a fight intensity (the hit points within 800 px of tour on either side, per tour pixel). The lock beat of each phase after the first is the first place the tour reaches in it. Measured on campaign levels 2 to 10:
+**Beats.** The fights, keys, locks, pickups, set pieces and goals of a level are beats along its tour, each with a phase, a position along the phase's tour span and a fight intensity (the hit points within 800 px of tour on either side, per tour pixel). The lock beat of each phase after the first is the first place the tour reaches in it. Measured on campaign levels 2 to 10:
 - The largest fight of a phase with two or more fights sits at a median position of 0.36 along it, the median taken over levels.
 - All 13 phase climaxes are followed by fewer hit points in the next tenth of the tour than in the tenth before.
 - On all 8 gated levels the tour reaches the lock of the first phase a key opens before it reaches the key, and the breaker or generator of all 7 locked-door and fence gates lies in a phase before the one it opens.
@@ -330,12 +309,12 @@ Phases are the states of a level between the keys that change it (`ProgressionMe
 
 ### Rooms
 
-Every room of every original has a role and a type, read by `RoomAtlas` (`src/ASToolkit.Core/Rooms/`) from the survey and the sprites. `ascli inspect rooms` writes a cropped image of each room with its role and type, sheets of them per level, `rooms.tsv` and the tables below.
+Every room of every original has a role and a type, read from its place and its sprites.
 
 - **Role** is where the room stands on the door graph (`RoomRoleMap`). The roles are start, hub (the first hall on the way to the end), neck (the room after the hub), other halls of the main body, rooms on the sides of the hub (hub row) and of the second hall (hall row), other main body rooms, and branch roots and inner branch rooms. The key room of a gate has a role of its own when it stands alone off the main body. Closets and nooks, rooms behind breakable walls and ground outside the walls are left out of the tables.
 - **Type** is what the room is furnished as. The classifier scores each room by its defining group. Desks (a table with a chair within 70 px or a computer within 40 px) score 4, plus one for each cabinet in a room with desks. Lab tubes, flasks and equipment score 1 each, big computers and 443 server banks 2, transformers and panels 2, containers, trucks and missiles 2, and shelves, cabinets, boxes and cylinders 1. Crates and barrels count as stock, toward depot when the room holds a container and toward storage when it doesn't. Rooms with fewer than 3 pieces are passages when they have 2 doors or more and bare otherwise. Halls and corridors are halls.
-- **Read by eye.** The 36 rooms that the classifier can't type from their pieces are typed in `RoomAtlas.Corrections`, each keyed by a point inside the room. They are split rooms (a walkway with an office, lab or depot side, add-on 1 levels 2 and 3), room-shaped halls (level 5's P12, level 10's corridor maze), level 10's arena bays, add-on 2 level 3's gym and washrooms and its walled yard, and a handful of misreads.
-- **Floor set.** Add-on 1 level 4 and add-on 2 level 5 are built from basement walls on the military base floor. The survey keeps their wall set as basement (the walls and grid are the basement ones), gives them the concrete floor set and segments them as open plans like the concrete levels.
+- **Read by eye.** The 36 rooms that the classifier can't type from their pieces are typed by eye. They are split rooms (a walkway with an office, lab or depot side, add-on 1 levels 2 and 3), room-shaped halls (level 5's P12, level 10's corridor maze), level 10's arena bays, add-on 2 level 3's gym and washrooms and its walled yard, and a handful of misreads.
+- **Floor set.** Add-on 1 level 4 and add-on 2 level 5 are built from basement walls on the military base floor. Their wall set is basement (the walls and grid are the basement ones), and they have the concrete floor set and are laid out as open plans like the concrete levels.
 
 | type | rooms | area (k px², min / median / max) | fill | where |
 |---|---|---|---|---|
@@ -452,9 +431,9 @@ Measured on campaign levels 2 to 10. "On screen" means within the 1,280 by 800 s
 |---|---|
 | Locked doors the player sees from the start long before the breaker opens them | 2, 3, add-on 1 level 2 |
 | Blood and corpses in the rooms before the first fight | 2, 3, 4, 5 |
-| A monster-free branch that opens with the gate and holds money and ammo | 2, 3, 4 |
-| A weapon or a pile of supplies in or right before the largest placed group | 3 (minigun), 4 (grenade launcher), 10 (arena stockpile) |
-| A large ambush triggers at or just before the key | 4 (breaker, 107 monsters), 6 and 7 (room before the generator), 10 (second generator, 1,408 monsters), add-on 1 level 2 (breaker) |
+| Monster-free branch that opens with the gate and holds money and ammo | 2, 3, 4 |
+| Weapon or pile of supplies in or right before the largest placed group | 3 (minigun), 4 (grenade launcher), 10 (arena stockpile) |
+| Large ambush triggering at or just before the key | 4 (breaker, 107 monsters), 6 and 7 (room before the generator), 10 (second generator, 1,408 monsters), add-on 1 level 2 (breaker) |
 | The checkpoint comes before the encounter with the most hit points | 4, 5, 8, 10 |
 | The boss stands in a dead-end room or hall late in the tour, beside a site on levels 3 and 8 | 3, 5, 8, add-on 2 level 5 |
 | Charges lie in batches away from the sites, and the tour walks back across the level to plant them | 4, 7, 8, 9 |
@@ -469,7 +448,7 @@ The route analysis of the original levels does not fit Alien Shooter 2, whose fl
   - Starts that don't have a place, such as a dialog of an NPC parked off the map, are left out. Quests that a stack starts once another quest begins, and that don't have a trigger area, begin with that quest, such as the quest that shuts down the electric doors.
   - Later quests prefer a place the earlier ones haven't used.
   - After a quest start come the sprites named by its `ChangeStateItem` entries, at the place their stacks move them to with `ACT_CHANGE_COOR`, such as monster generators that wait off the map. For a quest that no trigger starts, the entry starts it.
-  - A `CSI_DEATH` entry becomes one step for each sprite of that name. The walk takes them nearest first from where the player stands, and numbers the steps in the order it reaches them. Sprites to destroy count as reached within 450 pixels, about the reach of a shot on screen, and as destroyed once any walk passes that close, such as a device that the robot passes.
+  - Each `CSI_DEATH` entry becomes one step for each sprite of that name. The walk takes them nearest first from where the player stands, and numbers the steps in the order it reaches them. Sprites to destroy count as reached within 450 pixels, about the reach of a shot on screen, and as destroyed once any walk passes that close, such as a device that the robot passes.
   - The level ends at the start of a quest with `WinOnBegin`, once a quest that a stack follows with such a quest begins, or otherwise at the exits of the latest quest the map starts.
 - **Ground.** The solid and outline objects, the objects linked to them and the dummy blocks 630 to 632 raise the two height grids by the heights of their current frames, and the ground under each footprint follows the scan of the engine, including its tolerance of 7. Each step must stay within the climb and drop of the walker. The outline objects raise the grids by their sprite heights. The step test compares the ground of the footprint at the next cell with the height of the cell under the walker's center, taken 8 pixels behind it where a game step takes 3 pixels, and the climb allowed over a slope is scaled by 17 / 12. Ledges must also respect the climb limit on their own. Slopes steeper than about 0.83 pixels of height per pixel, such as the barbed wire and the meshes of the generators, cannot be walked up.
 - **Floor.** Only cells under some sprite can be walked on. The solid objects cover the cells they raise, and surface sprites and non-solid scenery cover their frame rectangles, and a sprite that has opened keeps covering its floor. The empty space between the separate scenes of a map stays unwalkable.
@@ -482,5 +461,5 @@ The route analysis of the original levels does not fit Alien Shooter 2, whose fl
 - **Skips.** Key presses that move the player once a quest has begun, such as a space bar press, move the player to the destination before the first step that comes after the quest.
 - **Teleports.** Teleports, lifts and teleport triggers link their area to their goal point.
 - **Search.** The search is A* over 8 pixel cells, with 8 neighbors and without corner cutting, to a free cell within 64 pixels of the step, or inside the trigger area of a step that has one.
-- **Controlled units.** A `ScriptEvent15` trigger gives the player control of a unit. When the player cannot reach a step, the player walks to such a trigger and the unit walks the steps with its own size, climb and drop until the player can reach one again. The panel next to the projection screen 2338 gives the player the robot 3040. The robot destroys the power units. Steps nobody reaches get a straight line.
+- **Controlled units.** `ScriptEvent15` triggers give the player control of a unit. When the player cannot reach a step, the player walks to such a trigger and the unit walks the steps with its own size, climb and drop until the player can reach one again. The panel next to the projection screen 2338 gives the player the robot 3040. The robot destroys the power units. Steps nobody reaches get a straight line.
 - **Level scripts.** The `if` blocks of the level script are placed where their conditions come true, in a `SizeTo(Flagman(0), x, y) < r` area, at the places that start a quest it checks, or at the places that set a variable it tests.
