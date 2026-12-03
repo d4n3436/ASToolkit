@@ -13,6 +13,9 @@ internal sealed partial class ContentStage
     private const int SiteCells = 96;
     private const int CellsPerSite = 120;
     private const int HoleGap = 3;
+    private const int HoleFrontDepth = 5;
+    private const int HoleCornerGap = 2;
+    private const int MinHoleWallRun = 6;
     private const int MinHoleRoomWidth = 4;
     private const float ChargeSiteGap = 588;
     private const float SiteFrontClearance = 57;
@@ -30,7 +33,6 @@ internal sealed partial class ContentStage
     private const float GeneratorClearance = 25;
     private const float LaneClearance = 100;
     private const float LaneStep = 40;
-    private const int SpawnerMargin = 2;
     private static readonly float[] RingSteps = [-1, -0.5f, 0, 0.5f, 1];
     private static readonly Vector2 BreakerOffset = new(-8, 3);
     private static readonly SceneGrammar Grammar = SceneGrammar.Default;
@@ -85,10 +87,18 @@ internal sealed partial class ContentStage
                 .ThenBy(room => room.Id)
                 .ToArray();
 
-            if (isBasement && TryReserveHole(candidates))
-                continue;
+            if (isBasement)
+            {
+                if (!TryReserveHole(candidates))
+                {
+                    _level.Fail("A dynamite site has no far wall for its monster hole.");
+                    return;
+                }
 
-            var open = candidates.Where(room => isBasement || _planned.Count(other => other.Room == room) < Math.Max(1, _roomCells[room.Id].Length / CellsPerSite)).ToArray();
+                continue;
+            }
+
+            var open = candidates.Where(room => _planned.Count(other => other.Room == room) < Math.Max(1, _roomCells[room.Id].Length / CellsPerSite)).ToArray();
             if (open.Length > 0)
             {
                 _planned.Add(new PlannedSite(open[0], open.Skip(1).Select(room => room.Id).ToArray()));
@@ -119,10 +129,10 @@ internal sealed partial class ContentStage
         var walls = cells
             .SelectMany(cell => Enumerable.Range(0, 4).Select(side => GridEdge.Of(cell, side)))
             .Distinct()
-            .Where(edge => IsHoleWall(edge) && IsHoleWall(edge.MoveAlong(-1)) && IsHoleWall(edge.MoveAlong(1)))
-            .Where(edge => _holes.Keys.All(other => !other.IsNear(edge, HoleGap))
+            .Where(edge => IsHoleWall(edge) && IsHoleWall(edge.MoveAlong(edge.IsSlash ? 1 : -1)) && Enumerable.Range(1, HoleCornerGap).All(step => IsHoleWall(edge.MoveAlong(edge.IsSlash ? -step : step))) && MeasureWallRun(edge) >= MinHoleWallRun)
+            .Where(edge => _holes.Keys.All(other => !other.IsNear(edge, HoleGap)) && _structure.FakeDoors.Keys.All(door => !door.IsNear(edge, HoleGap))
                 && IsDropClear(GetHoleSite(edge)) && !_occupancy.IsInDoorFront(GetHoleSite(edge), 0.5f * GetSize(KnownObject.DynamiteSite))
-                && IsSpawnerBehindSolid(edge) && StructureBuilder.GetHoleAlcove(edge, 1).All(cell => !_structure.Cells.ContainsKey(cell) && !taken.Contains(cell)))
+                && HasOpenFront(edge) && StructureBuilder.GetHoleAlcove(edge, 1).All(cell => !_structure.Cells.ContainsKey(cell) && !taken.Contains(cell)))
             .OrderBy(edge => edge.Axis)
             .ThenBy(edge => edge.At.X)
             .ThenBy(edge => edge.At.Y)
@@ -130,18 +140,48 @@ internal sealed partial class ContentStage
 
         return walls.Length == 0 ? null : walls[_rng.Next(walls.Length)];
 
+        int MeasureWallRun(GridEdge edge)
+        {
+            int run = 1;
+            for (int step = 1; IsHoleWall(edge.MoveAlong(step)); step++)
+            {
+                run++;
+            }
+
+            for (int step = 1; IsHoleWall(edge.MoveAlong(-step)); step++)
+            {
+                run++;
+            }
+
+            return run;
+        }
+
+        bool HasOpenFront(GridEdge edge)
+        {
+            var (floor, along, inward) = edge.IsSlash ? (edge.Second, new Size(1, 0), new Size(0, 1)) : (edge.First, new Size(0, 1), new Size(-1, 0));
+            for (int offset = -1; offset <= 1; offset++)
+            {
+                var cell = floor + along * offset;
+                for (int depth = 1; depth < HoleFrontDepth; depth++)
+                {
+                    var next = cell + inward;
+                    if (!cells.Contains(next) || _structure.Edges.ContainsKey(GridEdge.Between(cell, next)))
+                    {
+                        return false;
+                    }
+
+                    cell = next;
+                }
+            }
+
+            return true;
+        }
+
         bool IsHoleWall(GridEdge edge)
         {
             var (floor, outside) = edge.IsSlash ? (edge.Second, edge.First) : (edge.First, edge.Second);
             return _structure.Edges.GetValueOrDefault(edge, EdgeKind.Doorway) == EdgeKind.Wall && cells.Contains(floor) && _occupancy.Distance.ContainsKey(floor) && !_structure.Cells.ContainsKey(outside);
         }
-    }
-
-    private bool IsSpawnerBehindSolid(GridEdge edge)
-    {
-        var spawner = _structure.Grid.GetPiecePosition(edge) + new Vector2(Grammar.Spawner.X * (edge.IsSlash ? 1 : -1), Grammar.Spawner.Y);
-        var at = _structure.Grid.GetCell(spawner);
-        return Enumerable.Range(-SpawnerMargin, 2 * SpawnerMargin + 1).All(dx => Enumerable.Range(-SpawnerMargin, 2 * SpawnerMargin + 1).All(dy => !_structure.Cells.ContainsKey(new Point(at.X + dx, at.Y + dy))));
     }
 
     private float GetSize(KnownObject id) => MathF.Max(_objects.GetValueOrDefault(id).Size.X, _objects.GetValueOrDefault(id).Size.Y);
@@ -168,11 +208,6 @@ internal sealed partial class ContentStage
             var program = SpawnerProgram.Create(Enumerable.Range(0, builds).Select(_ => Grammar.DrawEndlessGenerator(_rng, _brief.Level, _unitLeavingGenerators)), new TriggerArea(Point.Truncate(new PointF(trigger)), (int)Grammar.TriggerRadius), []);
             var piece = _structure.Grid.GetPiecePosition(edge);
             _structure.Writer.Add(KnownObject.Spawner, piece + new Vector2(Grammar.Spawner.X * (edge.IsSlash ? 1 : -1), Grammar.Spawner.Y), Grammar.SpawnerZ, default, false, program.ToPayload(), Army.Monsters);
-        }
-
-        if (_structure.Grid.IsBasement)
-        {
-            StandFloorSites(_planned);
         }
     }
 

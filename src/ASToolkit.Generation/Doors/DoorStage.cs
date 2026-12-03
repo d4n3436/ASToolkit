@@ -85,6 +85,8 @@ internal sealed partial class DoorStage
 
     private bool IsSide(int room) => (_level[room].Role & (RoomRole.Secret | RoomRole.Closet)) != 0;
 
+    private bool IsTrigger(int room) => _level[room].Role.HasFlag(RoomRole.Trigger);
+
     private RoomPair? FindTriggerDoor(int trigger)
     {
         foreach (var join in _level.Joins)
@@ -141,7 +143,7 @@ internal sealed partial class DoorStage
         foreach (var contact in _level.FindContacts())
         {
             var pair = new RoomPair(contact.A, contact.B);
-            if (!contact.IsClosed && !IsSide(contact.A) && !IsSide(contact.B) && _boundaries.ContainsKey(pair) && seen.Add(pair))
+            if (!contact.IsClosed && !IsSide(contact.A) && !IsSide(contact.B) && !IsTrigger(contact.A) && !IsTrigger(contact.B) && _boundaries.ContainsKey(pair) && seen.Add(pair))
             {
                 _doorways.Add(new Doorway { A = contact.A, B = contact.B, Style = ChooseStyle(contact.A, contact.B, JoinMark.Junction), Boundary = _boundaries[pair] });
             }

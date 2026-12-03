@@ -78,11 +78,11 @@ internal sealed partial class GrammarBuilder
     public static readonly Rule[] Sections =
     [
         new(Operation.Frame, Label.Hub, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
-        MakeEdge(X, 0, 0), MakeEdge(X, 9, 11), MakeEdge(X, 4, 4), MakeEdge(X, 4, 4), MakeEdge(X, 8, 10), MakeEdge(X, 14, 16),
-        MakeEdge(Y, 0, 0), MakeEdge(Y, 3, 4), MakeEdge(Y, 7, 8), MakeEdge(Y, 3, 4), MakeEdge(Y, 4, 5), MakeEdge(Y, 5, 6), MakeEdge(Y, 12, 14),
+        MakeEdge(X, 0, 0), MakeEdge(X, 9, 11), MakeEdge(X, 4, 4), MakeEdge(X, 4, 4), MakeEdge(X, 10, 12), MakeEdge(X, 16, 18),
+        MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 5), MakeEdge(Y, 7, 8), MakeEdge(Y, 4, 5), MakeEdge(Y, 4, 5), MakeEdge(Y, 5, 6), MakeEdge(Y, 14, 16),
         MakeBox(Label.Entry, Depot, 0, 1, 1, 2) with { Role = RoomRole.Trigger }, MakeBox(Label.A, Depot, 1, 0, 5, 3), MakeBox(Label.B, Depot, 4, 3, 5, 5), MakeBox(Label.B, Depot, 1, 5, 5, 6),
         MakeSite(Label.Office, Office, 1, 3, 2, 4), MakeSite(Label.Link, Passage, 1, 4, 2, 5), MakeVoid(2, 3, 3, 4), MakeVoid(2, 4, 3, 5), MakeVoid(3, 3, 4, 5),
-        MakeDoor(Label.Entry, Label.Hub), new(Operation.Split, Label.A, Min: new(4, 8), Max: new(4, 0), Chance: 20), new(Operation.Split, Label.B, Min: new(3, 8), Max: new(4, 0), Chance: 10), MakeIsland(Pick.Of(Label.A, Label.B)), MakeCut(Pick.Of(Label.A, Label.B), new(3, 4), new(5, 6)), MakeBite(Pick.Of(Label.Entry, Label.A, Label.B)),
+        MakeDoor(Label.Entry, Label.Hub), new(Operation.Split, Label.A, Min: new(4, 8), Max: new(4, 0), Chance: 20), new(Operation.Split, Label.B, Min: new(3, 8), Max: new(3, 0), Chance: 10), MakeIsland(Pick.Of(Label.A, Label.B)), MakeCut(Pick.Of(Label.A, Label.B), new(3, 4), new(5, 6)), MakeBite(Pick.Of(Label.Entry, Label.A, Label.B)),
         new(Operation.Walk, Label.A, Label.Entry), new(Operation.Walk, Label.B, Pick.Last(Label.A)),
         MakeDoor(Label.Link, Pick.Last(Label.B)), MakeDoor(Label.Link, Label.Office), MakeDoor(Label.Office, Label.A, 1),
         MakeBreaker(Label.B), MakeStore(Pick.Last(Label.B), default, 100), MakeStore(Pick.Of(Label.A, Label.B), new(2, 3), 100), new(Operation.Jam, Pick.Of(Label.Entry, Label.A, Label.B), Count: 3), new(Operation.Slit, Pick.Of(Label.A, Label.B), Chance: 23, Count: 100)

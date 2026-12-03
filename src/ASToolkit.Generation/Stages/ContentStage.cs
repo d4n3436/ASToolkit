@@ -64,6 +64,11 @@ internal sealed partial class ContentStage
 
     public LevelScript? Build()
     {
+        if (_level.Failure is not null)
+        {
+            return null;
+        }
+
         _occupancy.IndexWalls();
         _occupancy.Taken.UnionWith(GetKeepClear());
         _occupancy.ReserveCells(_occupancy.Taken);
