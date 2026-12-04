@@ -4,6 +4,7 @@ using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Output;
+using ASToolkit.Generation.Placement;
 using ASToolkit.Generation.Structure;
 using ASToolkit.Generation.Style;
 
@@ -112,17 +113,12 @@ internal sealed class CityBuilder : ExteriorBuilder
     {
         var t = _template;
         bool both = _rng.NextInclusive(t.AvenueCount) > 1, alongU = _rng.Next(2) == 0;
-        var kept = new List<Rectangle>();
         var uBlocks = CutStreets(_uStreets, both || alongU, Middle.X);
         var vBlocks = CutStreets(_vStreets, both || !alongU, Middle.Y);
-        foreach (var (u, v) in uBlocks.SelectMany(u => vBlocks.Select(v => (u, v))))
-        {
-            var block = Rectangle.FromLTRB(u.Min, v.Min, u.Max, v.Max);
-            if (GetCells(block).Count(IsInsideMap) * 4 >= block.Width * block.Height)
-                kept.Add(block);
-        }
-
-        return kept;
+        return uBlocks
+            .SelectMany(u => vBlocks.Select(v => Rectangle.FromLTRB(u.Min, v.Min, u.Max, v.Max)))
+            .Where(block => GetCells(block).Count(IsInsideMap) * 4 >= block.Width * block.Height)
+            .ToList();
 
         List<ValueRange<int>> CutStreets(List<ValueRange<int>> streets, bool avenue, float middle)
         {
@@ -235,7 +231,7 @@ internal sealed class CityBuilder : ExteriorBuilder
                 bool alongV = edge.Axis == EdgeAxis.U;
                 int offset = alongV ? edge.At.Y - yard.Y : edge.At.X - yard.X;
                 var next = alongV ? edge with { At = edge.At with { Y = edge.At.Y + 1 } } : edge with { At = edge.At with { X = edge.At.X + 1 } };
-                var outside = alongV ? new Point(normal.X < 0 ? edge.At.X - 1 : edge.At.X, edge.At.Y) : new Point(edge.At.X, normal.Y < 0 ? edge.At.Y - 1 : edge.At.Y);
+                var outside = alongV ? edge.At with { X = normal.X < 0 ? edge.At.X - 1 : edge.At.X } : edge.At with { Y = normal.Y < 0 ? edge.At.Y - 1 : edge.At.Y };
                 if (offset % 2 == 0 && edges.Contains(next) && !_interiors.Contains(outside) && IsNearMap(outside))
                     pieces.Add(new FencePiece(side, alongV ? edge.At.X : edge.At.Y, alongV ? edge.At.Y : edge.At.X));
             }
@@ -282,9 +278,8 @@ internal sealed class CityBuilder : ExteriorBuilder
             var doors = building.Doors.Select(door => door.Edge).ToArray();
             foreach (var side in new[] { Side.SouthWest, Side.SouthEast })
             {
-                foreach (var run in GetFaces(building.Cells, side).GroupBy(edge => edge.Line))
+                foreach (var ordered in GetFaceRuns(building.Cells, side))
                 {
-                    var ordered = run.OrderBy(edge => edge.Along).ToArray();
                     for (int k = 0; k < ordered.Length; k++)
                     {
                         var edge = ordered[k];
@@ -316,37 +311,27 @@ internal sealed class CityBuilder : ExteriorBuilder
 
     private void LayScenes(PointF start)
     {
-        CreateOccupancy(GetMapCells().Where(cell => !_interiors.Contains(cell)), ToCell(start), _fence.Where(piece => piece.Id == KnownObject.LatticeWall).Select(piece => piece.Piece));
+        var occupancy = CreateOccupancy(GetMapCells().Where(cell => !_interiors.Contains(cell)), ToCell(start), _fence.Where(piece => piece.Id == KnownObject.LatticeWall).Select(piece => piece.Piece));
         foreach (var (rect, use) in _yards)
         {
             _ground = GetCells(rect).ToHashSet();
-            LayYardUse(rect, use);
+            LayYardUse(occupancy, rect, use);
         }
 
         _ground = _verges;
         var anchors = GetBuildingAnchors();
-        PlaceScenes(_template.Scenes.Where(scene => scene.Kind != SceneKind.Open).OrderBy(_ => _rng.Next()), _placed.Count + _buildings.Count * _rng.NextInclusive(_template.ScenesPerBuilding), anchors);
+        PlaceScenes(occupancy, _template.Scenes.Where(scene => scene.Kind != SceneKind.Open).OrderBy(_ => _rng.Next()), _placed.Count + _buildings.Count * _rng.NextInclusive(_template.ScenesPerBuilding), anchors);
         foreach (var pickup in _template.Pickups)
         {
-            PlaceScenes([new Scene(SceneKind.SouthWest, [new ScenePiece(pickup, -1.5f, 0, 1, Angle.North)])], _placed.Count + 1, anchors);
+            PlaceScenes(occupancy, [new Scene(SceneKind.SouthWest, [new ScenePiece(pickup, -1.5f, 0, 1, Angle.North)])], _placed.Count + 1, anchors);
         }
 
-        var reached = new HashSet<Point> { ToCell(start) };
-        var queue = new Queue<Point>(reached);
-        while (queue.TryDequeue(out var cell))
-        {
-            foreach (var next in Sides.Select(GetSideNormal).Select(normal => cell + new Size(normal)).Where(next => _streets.Contains(next) && reached.Add(next)))
-            {
-                queue.Enqueue(next);
-            }
-        }
-
-        var streets = reached
+        var streets = FloodFill(ToCell(start), _streets).Keys
             .Where(cell => GetSquare(cell, 1).All(_streets.Contains))
             .Select(cell => new PointF(cell.X + 0.5f, cell.Y + 0.5f))
             .ToArray();
 
-        PlacePacks(streets, start);
+        PlacePacks(occupancy, streets, start);
         var startWorld = new PointF(_grid.ToWorld(start.ToVector2()));
         var spots = streets.Where(spot => GetChebyshevDistance(spot, start) >= SpawnerStartReach && !_reserved.Contains(ToCell(spot))).ToArray();
         for (int spawner = _rng.NextInclusive(_template.SpawnerCount); spawner > 0 && spots.Length > 0; spawner--)
@@ -365,7 +350,7 @@ internal sealed class CityBuilder : ExteriorBuilder
         LayPlacedScenes();
     }
 
-    private void LayYardUse(Rectangle yard, YardUse use)
+    private void LayYardUse(Occupancy occupancy, Rectangle yard, YardUse use)
     {
         if (use == YardUse.Parking)
         {
@@ -401,7 +386,7 @@ internal sealed class CityBuilder : ExteriorBuilder
             var cells = GetCells(yard).Select(cell => new PointF(cell.X + 0.5f, cell.Y + 0.5f)).ToList();
             var anchors = Enum.GetValues<SceneKind>().ToDictionary(kind => kind, kind => kind == SceneKind.Open ? cells : []);
             int count = yard.Width * yard.Height / (junk ? JunkCellsPerScene : StorageCellsPerScene);
-            PlaceScenes(Enumerable.Range(0, count).Select(_ => scenes[_rng.Next(scenes.Length)]), _placed.Count + count, anchors);
+            PlaceScenes(occupancy, Enumerable.Range(0, count).Select(_ => scenes[_rng.Next(scenes.Length)]), _placed.Count + count, anchors);
         }
 
         return;

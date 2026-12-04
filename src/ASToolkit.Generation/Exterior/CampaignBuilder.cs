@@ -15,7 +15,6 @@ internal sealed class CampaignBuilder : ExteriorBuilder
     private const int OpeningClearance = 2;
     private const float Margin = 120;
     private const float SizeStep = 100;
-    private const int FitSteps = 2000;
     private const int OpenReach = 6;
     private const int BreachFromEnd = 3;
     private const int BreachClearance = 2;
@@ -29,7 +28,6 @@ internal sealed class CampaignBuilder : ExteriorBuilder
     private const int RoadPoints = 16;
     private const float GrassRowStep = 47;
     private const float GrassTileStep = 132;
-    private static readonly float[] PocketShifts = [0, 0.5f, -0.5f, 1, -1, 1.5f, -1.5f, 2];
 
     private readonly HashSet<Point> _yard = [];
     private readonly HashSet<Point> _openings = [];
@@ -40,6 +38,7 @@ internal sealed class CampaignBuilder : ExteriorBuilder
     private readonly List<PlacedShape> _shapes = [];
     private FencePiece[] _gate = [];
     private FencePiece _torn;
+    private GridEdge _breach;
     private PointF _start;
     private PointF[] _road = [];
 
@@ -53,29 +52,16 @@ internal sealed class CampaignBuilder : ExteriorBuilder
     public override (MapResourceBuilder Map, LevelScript Script) Build()
     {
         DrawYard();
-        if (Failure is null)
-        {
-            PlaceBuildings();
-        }
-
-        if (Failure is not null)
-        {
-            return default;
-        }
-
+        PlaceBuildings();
         LayFence();
         _buildings.ForEach(LayBuilding);
         LayScenes();
-        if (Failure is not null)
-        {
-            return default;
-        }
 
         DrawGrassBands();
         LayTiles(KnownObject.Grass, GrassTileStep, GrassRowStep, 0);
         LayGrassClumps();
         var exit = _buildings[^1];
-        var trigger = _grid.ToWorld(new Vector2(exit.Breach!.Value.At.X + exit.Shift, exit.Breach.Value.At.Y - 0.75f));
+        var trigger = _grid.ToWorld(new Vector2(_breach.At.X + exit.Shift, _breach.At.Y - 0.75f));
         return FinishLevel(_start, KnownObject.PlayerLegs, new LevelScript
         {
             MusicLines = LevelScriptWriter.GetMusicLines(1, false), DoorsOpen = false, Exit = new TriggerArea(Point.Truncate(new PointF(trigger)), _template.ExitRadius)
@@ -91,6 +77,10 @@ internal sealed class CampaignBuilder : ExteriorBuilder
 
     protected override bool CanPieceStand(Point cell, KnownObject id, bool isRemains) =>
         _yard.Contains(cell) ? !_fenceRing.Contains(cell) : isRemains && !GetSquare(cell, 1).Any(_yard.Contains) && !IsOnRoad(_grid.GetCenter(cell));
+
+    private static Point GetOriginCell(PlacedShape placed) => new((int)MathF.Floor(placed.Origin.X), (int)placed.Origin.Y);
+
+    private static GridEdge GetWestNeighbor(GridEdge edge) => edge with { At = edge.At with { X = edge.At.X - 1 } };
 
     private void DrawYard()
     {
@@ -110,19 +100,24 @@ internal sealed class CampaignBuilder : ExteriorBuilder
         float[] shares = shapes.Select(_ => _rng.NextSingle()).ToArray();
         float gateShare = _rng.NextSingle(), tornShare = _rng.NextSingle();
         int approach = _rng.NextInclusive(t.ApproachDistance), sideways = _rng.NextInclusive(t.ApproachSideways), bend = _rng.NextInclusive(t.RoadBend);
-        for (int step = 0; ; step++)
+        do
         {
             ArrangePlots(shapes, rows, alongU, exitHigh, gaps, shares);
             PlaceOpenings(gateShare, tornShare, approach, sideways);
-            if (IsInsideMap())
-                break;
+        }
+        while (!IsInsideMap() && ShrinkYard());
 
-            if (step == FitSteps)
-            {
-                Fail("The yard does not fit the map.");
-                return;
-            }
+        var gate = GetGateCenter();
+        var outside = gate with { X = gate.X - 1 };
+        var middle = new PointF((outside.X + _start.X) / 2, (outside.Y + _start.Y) / 2 + bend);
+        _road = Enumerable.Range(0, RoadPoints + 1)
+            .Select(i => i / (float)RoadPoints)
+            .Select(k => new PointF((1 - k) * (1 - k) * outside.X + 2 * k * (1 - k) * middle.X + k * k * _start.X, (1 - k) * (1 - k) * outside.Y + 2 * k * (1 - k) * middle.Y + k * k * _start.Y))
+            .Append(_start with { X = _start.X - RoadOvershoot })
+            .ToArray();
 
+        bool ShrinkYard()
+        {
             int widest = Enumerable.Range(0, gaps.Length).MaxBy(i => gaps[i]);
             int largest = Enumerable.Range(0, shapes.Count).MaxBy(i => shapes[i].Area);
             if (gaps[widest] > t.Gap.Min)
@@ -133,16 +128,11 @@ internal sealed class CampaignBuilder : ExteriorBuilder
                 shapes[largest] = largest == shapes.Count - 1 ? FitExitShape(ShrinkShape(shapes[largest])) : ShrinkShape(shapes[largest]);
             else if (shapes.Count > Math.Max(t.BuildingCount.Min, rows + 1))
                 shapes.RemoveAt(shapes.Count - 2);
-        }
+            else
+                return false;
 
-        var gate = GetGateCenter();
-        var outside = new PointF(gate.X - 1, gate.Y);
-        var middle = new PointF((outside.X + _start.X) / 2, (outside.Y + _start.Y) / 2 + bend);
-        _road = Enumerable.Range(0, RoadPoints + 1)
-            .Select(i => i / (float)RoadPoints)
-            .Select(k => new PointF((1 - k) * (1 - k) * outside.X + 2 * k * (1 - k) * middle.X + k * k * _start.X, (1 - k) * (1 - k) * outside.Y + 2 * k * (1 - k) * middle.Y + k * k * _start.Y))
-            .Append(new PointF(_start.X - RoadOvershoot, _start.Y))
-            .ToArray();
+            return true;
+        }
     }
 
     private Shape FitExitShape(Shape exit) => exit with
@@ -263,11 +253,7 @@ internal sealed class CampaignBuilder : ExteriorBuilder
             .All(at => !_yard.Contains(piece.Side == Side.SouthWest ? new Point(piece.Line - k, at) : new Point(at, piece.Line + k - 1))));
     }
 
-    private PointF GetGateCenter()
-    {
-        var (a, b) = (GetFenceCenter(_gate[0]), GetFenceCenter(_gate[^1]));
-        return new PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-    }
+    private PointF GetGateCenter() => new((GetFenceCenter(_gate[0]).ToVector2() + GetFenceCenter(_gate[^1]).ToVector2()) / 2);
 
     private bool IsInsideMap()
     {
@@ -288,59 +274,77 @@ internal sealed class CampaignBuilder : ExteriorBuilder
 
     private void PlaceBuildings()
     {
-        var t = _template;
-        var footprints = _shapes
-            .Select(placed => (Origin: new Point((int)MathF.Floor(placed.Origin.X), (int)placed.Origin.Y), Shift: placed.Origin.X - MathF.Floor(placed.Origin.X)))
-            .Select((at, i) => (at.Origin, at.Shift, Rects: _shapes[i].Shape.GetRects(at.Origin)))
-            .ToArray();
-
-        foreach ((var _, float shift, var rects) in footprints)
+        foreach (var placed in _shapes)
         {
-            _interiors.UnionWith(rects.SelectMany(GetCells).SelectMany(cell => shift > 0 ? [cell, cell with { X = cell.X + 1 }] : new[] { cell }));
+            var origin = GetOriginCell(placed);
+            bool isShifted = placed.Origin.X > origin.X;
+            foreach (var cell in placed.Shape.GetRects(origin).SelectMany(GetCells))
+            {
+                _interiors.Add(cell);
+                if (isShifted)
+                {
+                    _interiors.Add(cell with { X = cell.X + 1 });
+                }
+            }
         }
 
-        int spawners = _rng.NextInclusive(t.SpawnerCount);
-        for (int i = footprints.Length - 1; i >= 0; i--)
+        int spawners = _rng.NextInclusive(_template.SpawnerCount);
+        for (int i = _shapes.Count - 1; i >= 0; i--)
         {
-            (var origin, float shift, var rects) = footprints[i];
-            var own = rects.SelectMany(GetCells).ToHashSet();
-            var faces = GetInnerFaces(own);
+            var placed = _shapes[i];
+            var origin = GetOriginCell(placed);
+            var faces = GetInnerFaces(placed.Shape.GetRects(origin).SelectMany(GetCells).ToHashSet());
             var used = new List<GridEdge>();
-            GridEdge? breach = null;
-            if (i == footprints.Length - 1)
+            bool isExit = i == _shapes.Count - 1;
+            if (isExit)
             {
-                var shape = _shapes[i].Shape;
-                var edge = new GridEdge(EdgeAxis.V, new Point(origin.X + shape.Width - BreachFromEnd, origin.Y + shape.Depth));
-                if (!faces.Contains(edge) || !Enumerable.Range(-BreachClearance, BreachClearance + BreachFromEnd).All(k => IsOpenYard(edge with { At = edge.At with { X = edge.At.X + k } }, t.Pocket)))
-                {
-                    Fail("The exit building does not have a south-east wall over its pocket.");
-                    return;
-                }
-
-                breach = edge;
-                used.Add(edge);
-                _reserved.UnionWith(Enumerable.Range(-FiringReach, FiringReach + PocketHalfWidth + 1).SelectMany(k => Enumerable.Range(1, t.Pocket).Select(step => GetCellOutside(edge with { At = edge.At with { X = edge.At.X + k } }, step))));
-                _blastFree.UnionWith(GetSquare(GetCellOutside(edge, 1), BlastFreeReach));
+                _breach = new GridEdge(EdgeAxis.V, new Point(origin.X + placed.Shape.Width - BreachFromEnd, origin.Y + placed.Shape.Depth));
+                used.Add(_breach);
+                ReserveBreachYard();
             }
 
-            var spawn = spawners > 0 && breach is null ? PickEdges(faces.Where(edge => edge.Axis == EdgeAxis.V && IsOpenYard(edge, SpawnTriggerReach)), 1, used).Cast<GridEdge?>().FirstOrDefault() : null;
-            spawners -= spawn is null ? 0 : 1;
+            var spawn = spawners > 0 && !isExit ? PickSpawnWall(faces, used) : null;
             if (spawn is not null)
+            {
+                spawners--;
                 _blastFree.UnionWith(GetSquare(GetCellOutside(spawn.Value, SpawnTriggerReach), BlastFreeReach));
+            }
 
-            var candidates = faces.Where(edge => IsOpenYard(edge, 2)).ToArray();
-            var doubles = i == 0 ? candidates.Where(edge => edge.Axis == EdgeAxis.V && candidates.Contains(edge with { At = edge.At with { X = edge.At.X - 1 } })).ToArray() : [];
-            var doors = PickEdges(doubles, 1, used).Select(edge => new Entrance(edge, true)).ToList();
-            used.AddRange(doors.Select(door => door.Edge with { At = door.Edge.At with { X = door.Edge.At.X - 1 } }));
-            doors.AddRange(PickEdges(candidates, i == 0 ? 2 - doors.Count : _rng.NextSingle() < t.SecondDoorShare ? 2 : 1, used).Select(edge => new Entrance(edge, false)));
+            var doors = PickEntrances(faces, used, i == 0);
             _reserved.UnionWith(used.Select(edge => GetCellOutside(edge, 1)));
             _openings.UnionWith(used.Select(edge => GetCellOutside(edge, 1)));
-            bool isTall = i < (int)MathF.Ceiling(footprints.Length * t.TallShare) && i < footprints.Length - 1;
-            _buildings.Insert(0, CreateBuilding(_shapes[i].Shape, origin, shift, isTall, doors.ToArray(), breach, spawn));
-            continue;
-            bool IsOpenYard(GridEdge edge, int depth) => Enumerable.Range(1, depth).All(step => _yard.Contains(GetCellOutside(edge, step)) && !_interiors.Contains(GetCellOutside(edge, step)));
+            bool isTall = i < (int)MathF.Ceiling(_shapes.Count * _template.TallShare) && !isExit;
+            _buildings.Insert(0, CreateBuilding(placed.Shape, origin, placed.Origin.X - origin.X, isTall, doors, isExit ? _breach : null, spawn));
         }
     }
+
+    private void ReserveBreachYard()
+    {
+        foreach (int along in Enumerable.Range(-FiringReach, FiringReach + PocketHalfWidth + 1))
+        {
+            var edge = _breach with { At = _breach.At with { X = _breach.At.X + along } };
+            _reserved.UnionWith(Enumerable.Range(1, _template.Pocket).Select(step => GetCellOutside(edge, step)));
+        }
+
+        _blastFree.UnionWith(GetSquare(GetCellOutside(_breach, 1), BlastFreeReach));
+    }
+
+    private GridEdge? PickSpawnWall(GridEdge[] faces, List<GridEdge> used) => PickEdges(faces.Where(edge => edge.Axis == EdgeAxis.V && IsOpenYard(edge, SpawnTriggerReach)), 1, used)
+        .Cast<GridEdge?>()
+        .FirstOrDefault();
+
+    private Entrance[] PickEntrances(GridEdge[] faces, List<GridEdge> used, bool isFirst)
+    {
+        var candidates = faces.Where(edge => IsOpenYard(edge, 2)).ToArray();
+        var doubles = isFirst ? candidates.Where(edge => edge.Axis == EdgeAxis.V && candidates.Contains(GetWestNeighbor(edge))).ToArray() : [];
+        var doors = PickEdges(doubles, 1, used).Select(edge => new Entrance(edge, true)).ToList();
+        used.AddRange(doors.Select(door => GetWestNeighbor(door.Edge)));
+        int count = isFirst ? 2 - doors.Count : _rng.NextSingle() < _template.SecondDoorShare ? 2 : 1;
+        doors.AddRange(PickEdges(candidates, count, used).Select(edge => new Entrance(edge, false)));
+        return doors.ToArray();
+    }
+
+    private bool IsOpenYard(GridEdge edge, int depth) => Enumerable.Range(1, depth).All(step => _yard.Contains(GetCellOutside(edge, step)) && !_interiors.Contains(GetCellOutside(edge, step)));
 
     private void LayFence()
     {
@@ -362,7 +366,7 @@ internal sealed class CampaignBuilder : ExteriorBuilder
 
             if (piece.Side != Side.NorthWest && pieces.Contains(piece with { Start = piece.Start + FencePieceSize }))
             {
-                var post = piece.Side is Side.NorthEast or Side.SouthWest ? new PointF(center.X, center.Y + 1) : new PointF(center.X + 1, center.Y);
+                var post = piece.Side is Side.NorthEast or Side.SouthWest ? center with { Y = center.Y + 1 } : center with { X = center.X + 1 };
                 posts.Add(new FencePost(post, piece.Side switch { Side.SouthWest => Angle.West, Side.NorthEast => Angle.East, _ => Angle.South }));
             }
         }
@@ -384,76 +388,42 @@ internal sealed class CampaignBuilder : ExteriorBuilder
     {
         var t = _template;
         var exit = _buildings[^1];
-        var breach = exit.Breach!.Value;
-        _placed.Add(new PlacedScene(t.BreachScene, new PointF(breach.At.X + 0.5f + exit.Shift, breach.At.Y + 0.5f)));
-        KeepWalkClear(new Point(_torn.Start, _torn.Line - 1), GetCellOutside(breach, 1));
-        if (Failure is not null)
-        {
-            return;
-        }
+        _placed.Add(new PlacedScene(t.BreachScene, new PointF(_breach.At.X + 0.5f + exit.Shift, _breach.At.Y + 0.5f)));
+        var pocket = new PointF(_breach.At.X + BreachFromEnd + TightCells - PocketSceneReach + exit.Shift, _breach.At.Y + t.Pocket - PocketSceneDepth);
+        var truck = t.PocketScene
+            .Where(piece => !Decor.Contains(piece.Id))
+            .Select(piece => ToCell(new PointF(pocket.X + piece.U, pocket.Y + piece.V)))
+            .ToHashSet();
+
+        KeepWalkClear(new Point(_torn.Start, _torn.Line - 1), GetCellOutside(_breach, 1), truck);
 
         _fenceRing.UnionWith(_fence.Where(piece => piece.Side is Side.SouthEast or Side.SouthWest)
             .SelectMany(piece => Enumerable.Range(piece.Start, FencePieceSize).Select(along => piece.Side == Side.SouthEast ? new Point(along, piece.Line - 1) : new Point(piece.Line, along))));
 
-        CreateOccupancy(GetMapCells().Where(cell => !_interiors.Contains(cell)), ToCell(_start), _fence.Where(piece => !_gate.Contains(piece) && piece != _torn));
-        var pocketAnchor = new PointF(breach.At.X + BreachFromEnd + TightCells - PocketSceneReach + exit.Shift, breach.At.Y + t.Pocket - PocketSceneDepth);
-        if (!TryPlacePocket(new Scene(SceneKind.Open, t.PocketScene), pocketAnchor, out var pocket))
-        {
-            Fail("The parked truck does not fit beside the exit breach.");
-            return;
-        }
-
+        var occupancy = CreateOccupancy(GetMapCells().Where(cell => !_interiors.Contains(cell)), ToCell(_start), _fence.Where(piece => !_gate.Contains(piece) && piece != _torn));
+        CommitScene(occupancy, new Scene(SceneKind.Open, t.PocketScene), pocket);
         _placed.Add(new PlacedScene(t.PocketScene, pocket));
 
         var anchors = GetBuildingAnchors();
         AddFaceAnchors(anchors, FenceFaces(Side.NorthEast), FenceFaces(Side.NorthWest), 0, false);
         anchors[SceneKind.Open].AddRange(_plots.SelectMany(rect => GetCells(Rectangle.Inflate(rect, OpenReach, OpenReach))).Distinct().Where(cell => !_interiors.Contains(cell)).Select(cell => new PointF(cell.X + 0.5f, cell.Y + 0.5f)));
-        PlaceScenes(t.Scenes.OrderBy(_ => _rng.Next()).Prepend(t.CashRow), _placed.Count + 1 + _buildings.Count * _rng.NextInclusive(t.ScenesPerBuilding), anchors);
+        PlaceScenes(occupancy, t.Scenes.OrderBy(_ => _rng.Next()).Prepend(t.CashRow), _placed.Count + 1 + _buildings.Count * _rng.NextInclusive(t.ScenesPerBuilding), anchors);
         var open = anchors[SceneKind.Open].Where(anchor => _yard.Contains(ToCell(anchor))).ToArray();
-        if (t.KeyScene.Length > 0 && TryPlaceScene(new Scene(SceneKind.Open, t.KeyScene), open.Where(anchor => GetChebyshevDistance(anchor, new PointF(breach.At.X + exit.Shift, breach.At.Y)) >= t.KeyReach).ToArray(), out var key))
+        if (t.KeyScene.Length > 0 && TryPlaceScene(occupancy, new Scene(SceneKind.Open, t.KeyScene), open.Where(anchor => GetChebyshevDistance(anchor, new PointF(_breach.At.X + exit.Shift, _breach.At.Y)) >= t.KeyReach).ToArray(), out var key))
             _placed.Add(new PlacedScene(t.KeyScene, key));
 
-        PlacePacks(open, _start);
+        PlacePacks(occupancy, open, _start);
         LayPlacedScenes();
         return;
         HashSet<FaceSpot> FenceFaces(Side side) => _fence.Where(piece => piece.Side == side).SelectMany(piece => new[] { new FaceSpot(piece.Line, piece.Start), new FaceSpot(piece.Line, piece.Start + 1) }).ToHashSet();
     }
 
-    private bool TryPlacePocket(Scene scene, PointF anchor, out PointF placed)
+    private void KeepWalkClear(Point from, Point to, HashSet<Point> blocked)
     {
-        foreach (float shift in PocketShifts)
-        {
-            if (TryPlaceScene(scene, [anchor with { X = anchor.X + shift }], out placed, isSetPiece: true))
-            {
-                return true;
-            }
-        }
-
-        placed = default;
-        return false;
-    }
-
-    private void KeepWalkClear(Point from, Point to)
-    {
-        var clear = _yard.Where(cell => GetSquare(cell, 1).All(near => _yard.Contains(near) && !_interiors.Contains(near))).ToHashSet();
+        var clear = _yard.Where(cell => GetSquare(cell, 1).All(near => _yard.Contains(near) && !_interiors.Contains(near) && !blocked.Contains(near))).ToHashSet();
         var first = clear.MinBy(cell => Math.Abs(cell.X - from.X) + Math.Abs(cell.Y - from.Y));
         var last = clear.MinBy(cell => Math.Abs(cell.X - to.X) + Math.Abs(cell.Y - to.Y));
-        var previous = new Dictionary<Point, Point> { [first] = first };
-        var queue = new Queue<Point>([first]);
-        while (queue.TryDequeue(out var cell) && cell != last)
-        {
-            foreach (var next in Sides.Select(GetSideNormal).Select(normal => cell + new Size(normal)).Where(next => clear.Contains(next) && previous.TryAdd(next, cell)))
-            {
-                queue.Enqueue(next);
-            }
-        }
-
-        if (!previous.ContainsKey(last))
-        {
-            Fail("The breach pocket cannot be reached from the torn piece.");
-            return;
-        }
-
+        var previous = FloodFill(first, clear);
         for (var cell = last; cell != first; cell = previous[cell])
         {
             _reserved.UnionWith(GetSquare(cell, 1));

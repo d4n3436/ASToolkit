@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Drawing;
 using System.Numerics;
 using ASToolkit.Core;
@@ -16,7 +17,6 @@ internal abstract partial class ExteriorBuilder
         var grid = _grid with { Origin = _grid.ToWorld(new Vector2(building.Shift, 0)) };
         var outline = Sides.SelectMany(side => GetFaces(building.Cells, side)).ToArray();
         var edges = outline.ToDictionary(edge => edge, edge => edge == building.Breach ? EdgeKind.SecretWall : edge == building.Spawn ? EdgeKind.SpawnWall : EdgeKind.Wall);
-        var doors = building.Doors.ToDictionary(door => door.Edge, door => door.IsDouble);
         foreach (var door in building.Doors.Where(door => door.IsDouble))
         {
             edges[door.Edge.MoveAlong(-1)] = EdgeKind.DoubleDoorEnd;
@@ -25,21 +25,21 @@ internal abstract partial class ExteriorBuilder
         var cells = building.Cells.ToArray();
         var jambs = building.Doors
             .SelectMany(door => door.Edge.Axis == EdgeAxis.V
-                ? new[] { new Point(door.Edge.At.X - (door.IsDouble ? 2 : 1), door.Edge.At.Y), new Point(door.Edge.At.X + 2, door.Edge.At.Y) }
-                : [new Point(door.Edge.At.X, door.Edge.At.Y - (door.IsDouble ? 2 : 1)), new Point(door.Edge.At.X, door.Edge.At.Y + 2)])
+                ? new[] { door.Edge.At with { X = door.Edge.At.X - (door.IsDouble ? 2 : 1) }, door.Edge.At with { X = door.Edge.At.X + 2 } }
+                : [door.Edge.At with { Y = door.Edge.At.Y - (door.IsDouble ? 2 : 1) }, door.Edge.At with { Y = door.Edge.At.Y + 2 }])
             .Distinct()
             .ToArray();
 
-        _structure.LayExterior(grid, edges, doors, cells, jambs, building.Finish, building.BaseZ);
+        _structure.LayExterior(grid, edges, building.Doors.ToDictionary(door => door.Edge, door => door.IsDouble), cells, jambs, building.Finish, building.BaseZ);
         var plain = outline.ToDictionary(edge => edge, _ => EdgeKind.Wall);
         for (int storey = 1; storey < building.Storeys; storey++)
         {
-            _structure.LayExterior(grid, plain, new Dictionary<GridEdge, bool>(), cells, jambs, building.Finish, storey * StoreyHeight);
+            _structure.LayExterior(grid, plain, ReadOnlyDictionary<GridEdge, bool>.Empty, cells, jambs, building.Finish, storey * StoreyHeight);
         }
 
-        foreach (int index in _structure.SpawnWalls.Values)
+        foreach ((var edge, int index) in _structure.SpawnWalls)
         {
-            LaySpawner(grid, building.Spawn!.Value, index);
+            LaySpawner(grid, edge, index);
         }
 
         _structure.SpawnWalls.Clear();
@@ -54,7 +54,7 @@ internal abstract partial class ExteriorBuilder
         }
     }
 
-    protected void CreateOccupancy(IEnumerable<Point> floor, Point start, IEnumerable<FencePiece> fence)
+    protected Occupancy CreateOccupancy(IEnumerable<Point> floor, Point start, IEnumerable<FencePiece> fence)
     {
         var walls = _buildings
             .SelectMany(building => Sides.SelectMany(side => GetFaces(building.Cells, side)))
@@ -65,20 +65,38 @@ internal abstract partial class ExteriorBuilder
             .ToArray();
 
         _structure.Adopt(_grid, floor, walls.ToDictionary(edge => edge, _ => EdgeKind.Wall));
-        _occupancy = new Occupancy(_structure, _objects, start, _model.Relations, WallSet.Outdoor, default, _model.GetWallClearance(WallSet.Outdoor));
-        _occupancy.ReserveCells(_reserved);
+        var occupancy = new Occupancy(_structure, _objects, start, _model.Relations, WallSet.Outdoor, default, _model.GetWallClearance(WallSet.Outdoor));
+        occupancy.ReserveCells(_reserved);
+        return occupancy;
     }
 
-    protected void PlaceScenes(IEnumerable<Scene> scenes, int target, Dictionary<SceneKind, List<PointF>> anchors)
+    protected void PlaceScenes(Occupancy occupancy, IEnumerable<Scene> scenes, int target, Dictionary<SceneKind, List<PointF>> anchors)
     {
         foreach (var scene in scenes.TakeWhile(_ => _placed.Count < target))
         {
-            if (TryPlaceScene(scene, anchors[scene.Kind].ToArray(), out var anchor))
+            if (TryPlaceScene(occupancy, scene, anchors[scene.Kind].ToArray(), out var anchor))
                 _placed.Add(new PlacedScene(scene.Pieces, anchor));
         }
     }
 
-    protected bool TryPlaceScene(Scene scene, PointF[] options, out PointF placed, bool isSetPiece = false)
+    protected void CommitScene(Occupancy occupancy, Scene scene, PointF anchor)
+    {
+        foreach (var piece in scene.Pieces)
+        {
+            var at = new PointF(anchor.X + piece.U, anchor.Y + piece.V);
+            if (piece.Id == KnownObject.BigOutdoorLight)
+            {
+                _lights.Add(ToCell(at));
+            }
+
+            if (!Decor.Contains(piece.Id))
+            {
+                occupancy.AddObject(piece.Id, _grid.ToWorld(new Vector2(at.X, at.Y)), piece.Z, piece.Direction);
+            }
+        }
+    }
+
+    protected bool TryPlaceScene(Occupancy occupancy, Scene scene, PointF[] options, out PointF placed)
     {
         bool isRemains = scene.Kind == SceneKind.Open && scene.Pieces.Where(piece => !Decor.Contains(piece.Id)).All(piece => piece.Id == KnownObject.SoldierCorpse);
         for (int attempt = 0; attempt < PlaceTries && options.Length > 0; attempt++)
@@ -92,15 +110,10 @@ internal abstract partial class ExteriorBuilder
                 .ToArray();
 
             if (all.Any(piece => _interiors.Contains(piece.Cell) || Explosives.Contains(piece.Id) && _blastFree.Contains(piece.Cell)) || solid.Any(piece => !CanPieceStand(piece.Cell, piece.Id, isRemains))
-                || lights.Any(light => _lights.Any(other => Math.Max(Math.Abs(other.X - light.X), Math.Abs(other.Y - light.Y)) < LightSpacing)) || !solid.All(piece => _occupancy!.CanPlace(piece.Id, piece.World, piece.Z, isSetPiece, piece.Direction, isSetPiece)))
+                || lights.Any(light => _lights.Any(other => Math.Max(Math.Abs(other.X - light.X), Math.Abs(other.Y - light.Y)) < LightSpacing)) || !solid.All(piece => occupancy.CanPlace(piece.Id, piece.World, piece.Z, direction: piece.Direction)))
                 continue;
 
-            foreach (var piece in solid)
-            {
-                _occupancy!.AddObject(piece.Id, piece.World, piece.Z, piece.Direction);
-            }
-
-            _lights.AddRange(lights);
+            CommitScene(occupancy, scene, anchor);
             placed = anchor;
             return true;
         }
@@ -109,7 +122,7 @@ internal abstract partial class ExteriorBuilder
         return false;
     }
 
-    protected void PlacePacks(IEnumerable<PointF> open, PointF start)
+    protected void PlacePacks(Occupancy occupancy, IEnumerable<PointF> open, PointF start)
     {
         var t = _template;
         var packs = new List<PointF>();
@@ -135,13 +148,13 @@ internal abstract partial class ExteriorBuilder
                 .Where(piece =>
                 {
                     var cell = ToCell(new PointF(center.X + piece.U, center.Y + piece.V));
-                    return CanPieceStand(cell, t.PackMonster, false) && !_interiors.Contains(cell) && _occupancy!.CanPlace(piece.Id, _grid.ToWorld(new Vector2(center.X + piece.U, center.Y + piece.V)), piece.Z);
+                    return CanPieceStand(cell, t.PackMonster, false) && !_interiors.Contains(cell) && occupancy.CanPlace(piece.Id, _grid.ToWorld(new Vector2(center.X + piece.U, center.Y + piece.V)), piece.Z);
                 })
                 .ToArray();
 
             foreach (var monster in monsters)
             {
-                _occupancy!.AddObject(monster.Id, _grid.ToWorld(new Vector2(center.X + monster.U, center.Y + monster.V)), monster.Z);
+                occupancy.AddObject(monster.Id, _grid.ToWorld(new Vector2(center.X + monster.U, center.Y + monster.V)), monster.Z);
             }
 
             packs.Add(center);
@@ -193,19 +206,16 @@ internal abstract partial class ExteriorBuilder
 
     private void LayWindows(Grid grid, Building building, KnownObject window)
     {
-        var doors = building.Doors.Select(door => door.Edge).ToList();
-        if (building.Breach is not null)
-            doors.Add(building.Breach.Value);
-
-        if (building.Spawn is not null)
-            doors.Add(building.Spawn.Value);
+        var doors = building.Doors
+            .Select(door => door.Edge)
+            .Concat(new[] { building.Breach, building.Spawn }.OfType<GridEdge>())
+            .ToArray();
 
         int frame = _rng.Next(2);
         foreach (var side in new[] { Side.SouthWest, Side.SouthEast })
         {
-            foreach (var run in GetFaces(building.Cells, side).GroupBy(edge => edge.Line))
+            foreach (var ordered in GetFaceRuns(building.Cells, side))
             {
-                var ordered = run.OrderBy(edge => edge.Along).ToArray();
                 for (int k = 1; k < ordered.Length - 1; k += WindowStep)
                 {
                     var edge = ordered[k];
@@ -234,6 +244,6 @@ internal abstract partial class ExteriorBuilder
         };
 
         _map.Sprites[wall] = _map.Sprites[wall] with { Payload = program.ToPayload() };
-        _map.Add(KnownObject.Spawner, grid.GetCenter(new Point(edge.At.X, edge.At.Y - 1)), 0, Angle.East, false, SpawnerProgram.Create(DrawSpawnerMonsters(), trigger, [new PointF(spot)]).ToPayload(), Army.Monsters);
+        _map.Add(KnownObject.Spawner, grid.GetCenter(edge.At with { Y = edge.At.Y - 1 }), 0, Angle.East, false, SpawnerProgram.Create(DrawSpawnerMonsters(), trigger, [new PointF(spot)]).ToPayload(), Army.Monsters);
     }
 }

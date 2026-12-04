@@ -4,7 +4,6 @@ using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Output;
-using ASToolkit.Generation.Placement;
 using ASToolkit.Generation.Structure;
 using ASToolkit.Generation.Style;
 using MapWriter = ASToolkit.Generation.Structure.MapWriter;
@@ -17,6 +16,8 @@ internal abstract partial class ExteriorBuilder
     protected const int SpawnTriggerReach = 3;
     protected static readonly Side[] Sides = Enum.GetValues<Side>();
     protected static readonly HashSet<KnownObject> Explosives = [KnownObject.Barrel, KnownObject.Cylinder];
+    protected static readonly HashSet<KnownObject> Decor = [KnownObject.EmbeddedShadow, KnownObject.SmallBloodPool, KnownObject.BloodPool, KnownObject.LargeBloodPool,
+        KnownObject.VerticalBloodPool, KnownObject.VolumetricLampLight, KnownObject.BlastMark];
 
     protected readonly Random _rng;
     protected readonly ExteriorTemplate _template;
@@ -31,7 +32,6 @@ internal abstract partial class ExteriorBuilder
     protected readonly List<PlacedScene> _placed = [];
     protected Grid _grid = Grid.Basement;
     protected SizeF _size;
-    protected Occupancy? _occupancy;
     private const float StoreyHeight = 90;
     private const int PlaceTries = 30;
     private const int LightSpacing = 6;
@@ -48,8 +48,6 @@ internal abstract partial class ExteriorBuilder
     private const float GroundWindowZ = 30;
     private const float UpperWindowZ = 124;
     private static readonly SizeF ScreenSize = new(800, 600);
-    private static readonly HashSet<KnownObject> Decor = [KnownObject.EmbeddedShadow, KnownObject.SmallBloodPool, KnownObject.BloodPool, KnownObject.LargeBloodPool,
-        KnownObject.VerticalBloodPool, KnownObject.VolumetricLampLight, KnownObject.BlastMark];
     private readonly List<Point> _lights = [];
 
     protected ExteriorBuilder(Random rng, ExteriorTemplate template, ArmyTable armies, ObjectTable objects, StyleModel model)
@@ -63,11 +61,7 @@ internal abstract partial class ExteriorBuilder
         _structure = new StructureBuilder(new Level(), rng, _map);
     }
 
-    public string? Failure { get; private set; }
-
     public abstract (MapResourceBuilder Map, LevelScript Script) Build();
-
-    protected void Fail(string reason) => Failure ??= reason;
 
     protected static Point GetSideNormal(Side side) => side switch
     {
@@ -79,8 +73,7 @@ internal abstract partial class ExteriorBuilder
 
     protected static IEnumerable<Point> GetCells(Rectangle rect) => Enumerable.Range(rect.X, rect.Width).SelectMany(u => Enumerable.Range(rect.Y, rect.Height).Select(v => new Point(u, v)));
 
-    protected static IEnumerable<Point> GetSquare(Point center, int reach) =>
-        Enumerable.Range(-reach, 2 * reach + 1).SelectMany(du => Enumerable.Range(-reach, 2 * reach + 1).Select(dv => new Point(center.X + du, center.Y + dv)));
+    protected static IEnumerable<Point> GetSquare(Point center, int reach) => GetCells(new Rectangle(center.X - reach, center.Y - reach, 2 * reach + 1, 2 * reach + 1));
 
     protected static PointF GetFenceCenter(FencePiece piece) =>
         piece.Side is Side.NorthEast or Side.SouthWest ? new PointF(piece.Line - 0.25f, piece.Start + 1.25f) : new PointF(piece.Start + 0.75f, piece.Line + 0.25f);
@@ -94,11 +87,30 @@ internal abstract partial class ExteriorBuilder
         var normal = GetSideNormal(side);
         return cells
             .Where(c => !cells.Contains(c + new Size(normal)))
-            .Select(c => normal.X != 0 ? new GridEdge(EdgeAxis.U, new Point(c.X + Math.Max(normal.X, 0), c.Y)) : new GridEdge(EdgeAxis.V, new Point(c.X, c.Y + Math.Max(normal.Y, 0))))
+            .Select(c => normal.X != 0 ? new GridEdge(EdgeAxis.U, c with { X = c.X + Math.Max(normal.X, 0) }) : new GridEdge(EdgeAxis.V, c with { Y = c.Y + Math.Max(normal.Y, 0) }))
             .ToArray();
     }
 
-    protected static Point GetCellOutside(GridEdge edge, int step) => edge.Axis == EdgeAxis.U ? new Point(edge.At.X - step, edge.At.Y) : new Point(edge.At.X, edge.At.Y + step - 1);
+    protected static IEnumerable<GridEdge[]> GetFaceRuns(HashSet<Point> cells, Side side) => GetFaces(cells, side)
+        .GroupBy(edge => edge.Line)
+        .Select(run => run.OrderBy(edge => edge.Along).ToArray());
+
+    protected static Dictionary<Point, Point> FloodFill(Point first, HashSet<Point> passable)
+    {
+        var previous = new Dictionary<Point, Point> { [first] = first };
+        var queue = new Queue<Point>([first]);
+        while (queue.TryDequeue(out var cell))
+        {
+            foreach (var next in Sides.Select(GetSideNormal).Select(normal => cell + new Size(normal)).Where(next => passable.Contains(next) && previous.TryAdd(next, cell)))
+            {
+                queue.Enqueue(next);
+            }
+        }
+
+        return previous;
+    }
+
+    protected static Point GetCellOutside(GridEdge edge, int step) => edge.Axis == EdgeAxis.U ? edge.At with { X = edge.At.X - step } : edge.At with { Y = edge.At.Y + step - 1 };
 
     protected static GridEdge[] GetInnerFaces(HashSet<Point> cells)
     {
@@ -119,7 +131,7 @@ internal abstract partial class ExteriorBuilder
         anchors[SceneKind.SouthEast].AddRange(southEast.Select(face => new PointF(face.At + 0.5f + shift, face.Line)));
         anchors[SceneKind.Corner].AddRange(southWest.Where(face => southEast.Contains(new FaceSpot(face.At, face.Line - 1))).Select(face => new PointF(face.Line + shift, face.At)));
         anchors[SceneKind.Wrap].AddRange(southWest
-            .Where(face => hasWraps && southEast.Contains(new FaceSpot(face.At + 1, face.Line)) && !southWest.Contains(new FaceSpot(face.Line, face.At + 1)) && !southEast.Contains(new FaceSpot(face.At + 1, face.Line - 1)))
+            .Where(face => hasWraps && southEast.Contains(new FaceSpot(face.At + 1, face.Line)) && !southWest.Contains(face with { At = face.At + 1 }) && !southEast.Contains(new FaceSpot(face.At + 1, face.Line - 1)))
             .Select(face => new PointF(face.Line + shift, face.At + 1)));
     }
 
