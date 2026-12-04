@@ -186,7 +186,13 @@ internal sealed partial class GrammarBuilder
 
     private static bool IsSmallZigzag(ReadOnlySpan<Rectangle> rects) => GetArea(rects) <= 64 && HasZigzag(rects);
 
-    private bool AreEdgesSpaced(Rectangle rect, int skip)
+    private static bool IsLinedUp(int line, Rectangle other, int step) => IsSpaced(line, other.Left, step) && IsSpaced(line, other.Right, step);
+
+    private static bool IsLinedUpAcross(int line, Rectangle other, int step) => IsSpaced(line, other.Top, step) && IsSpaced(line, other.Bottom, step);
+
+    private static bool IsSpaced(int line, int edge, int step) => line == edge || Math.Abs(line - edge) >= step;
+
+    private bool AreEdgesSpaced(Rectangle rect, int skip, int step)
     {
         var near = Rectangle.Inflate(rect, 1, 1);
         for (int i = 0; i < _parts.Count; i++)
@@ -198,7 +204,7 @@ internal sealed partial class GrammarBuilder
 
             foreach (var other in _parts[i].Rects)
             {
-                if (other.IntersectsWith(near) && !(IsLinedUp(rect.Left, other) && IsLinedUp(rect.Right, other) && IsLinedUpAcross(rect.Top, other) && IsLinedUpAcross(rect.Bottom, other)))
+                if (other.IntersectsWith(near) && !(IsLinedUp(rect.Left, other, step) && IsLinedUp(rect.Right, other, step) && IsLinedUpAcross(rect.Top, other, step) && IsLinedUpAcross(rect.Bottom, other, step)))
                 {
                     return false;
                 }
@@ -207,12 +213,6 @@ internal sealed partial class GrammarBuilder
 
         return true;
     }
-
-    private bool IsLinedUp(int line, Rectangle other) => IsSpaced(line, other.Left) && IsSpaced(line, other.Right);
-
-    private bool IsLinedUpAcross(int line, Rectangle other) => IsSpaced(line, other.Top) && IsSpaced(line, other.Bottom);
-
-    private bool IsSpaced(int line, int edge) => line == edge || Math.Abs(line - edge) * _unitCells >= MinOpenCells;
 
     private bool IsShapeKept(int index, List<Rectangle> rects, int taker, List<Rectangle> takerRects) =>
         !HasShortJoin(index, rects, taker, takerRects) && !HasShortNeck(index, CollectionsMarshal.AsSpan(rects)) && KeepsHoleFront(index, CollectionsMarshal.AsSpan(rects)) && !IsSmallZigzag(GetOutline(index, CollectionsMarshal.AsSpan(rects)))
@@ -366,7 +366,7 @@ internal sealed partial class GrammarBuilder
 
             var rect = part.Rects[0];
             var bites = taker < 0 ? DrawCornerBites(rect, rule) : DrawTab(rect, taker, rule);
-            if (bites.Count == 0 || !bites.TrueForAll(bite => AreEdgesSpaced(bite, -1)))
+            if (bites.Count == 0 || !bites.TrueForAll(bite => AreEdgesSpaced(bite, -1, MinStep)))
             {
                 continue;
             }
@@ -417,7 +417,7 @@ internal sealed partial class GrammarBuilder
                     : side < 2 ? new Rectangle(side == 0 ? box.Right - w : box.Left, box.Top + ((box.Height - h) / 2), w, h) : new Rectangle(box.Left + ((box.Width - w) / 2), side == 2 ? box.Bottom - h : box.Top, w, h);
                 bool isOutside = IsOutside(bite, box, CollectionsMarshal.AsSpan(_others));
                 var before = _parts[index].Rects;
-                bool isSpaced = AreEdgesSpaced(bite, -1);
+                bool isSpaced = AreEdgesSpaced(bite, -1, MinStep);
                 _cut.Clear();
                 foreach (var rect in before)
                 {

@@ -7,7 +7,8 @@ internal sealed partial class GrammarBuilder
 {
     private const int MinWall = 3;
     private const int MinTabSpan = 3;
-    private const int MinOpenCells = 2;
+    private const int MinStep = 2;
+    private const int MinGapCells = 2;
     private const int IslandArea = 25;
     private const int SiteStoreSide = 6;
     private const int NeckDepth = 2;
@@ -605,7 +606,7 @@ internal sealed partial class GrammarBuilder
             {
                 var rect = GetRectangleBeside(at, side, gap, offset, size);
                 var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-                if (!IsFree(rect, index, rule.Clear) || !AreEdgesSpaced(rect, -1) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+                if (!IsFree(rect, index, rule.Clear) || !AreEdgesSpaced(rect, -1, rule.IsGrown ? MinStep : (MinGapCells + _unitCells - 1) / _unitCells) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
                 {
                     continue;
                 }

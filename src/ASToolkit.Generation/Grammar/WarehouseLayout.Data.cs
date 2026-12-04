@@ -6,7 +6,6 @@ internal sealed partial class WarehouseLayout
 {
     private const int LargeClear = 2;
     private const int BigRoomCells = 100;
-    private const int ExtraArms = 2;
     private const int ExtraArmOdds = 80;
     private const int OfficeOdds = 60;
     private const float BaseAreaShare = 0.85f;

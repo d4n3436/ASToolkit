@@ -291,10 +291,7 @@ internal sealed partial class WarehouseLayout
                 continue;
 
             bool isDepot = room.Type is RoomType.Depot or RoomType.ComputerRoom;
-            for (int arm = 0; arm < ExtraArms; arm++)
-            {
-                _rules.Add(new Rule(Operation.Attach, Label.Room, room.Pick, Min: new(1, 1), Max: new(4, 3), Clear: 2, IsGrown: true, Odds: ExtraArmOdds));
-            }
+            _rules.Add(new Rule(Operation.Attach, Label.Room, room.Pick, Min: new(4, 4), Max: new(8, 7), Clear: 2, IsGrown: true, Odds: ExtraArmOdds));
 
             if (isDepot)
             {

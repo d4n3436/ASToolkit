@@ -146,7 +146,7 @@ The campaign model fits a line over the level number for hit points, the share o
 | `Trim` | removes the parts of a room that no join reaches |
 | `HoleWall` | reserves a stretch of wall in a second-wing room for a monster hole |
 
-Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Every edge added by an attached room, a notch or a bite lines up with the edges of the rooms next to it or is at least two cells away from them. Sizes and spots are picked to follow that rule. Notches and bites keep each room at least as big as the smallest original room of its type.
+Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Every edge added to a room's own outline by a grown arm, a notch or a bite lines up with the nearby edges or is at least two units away from them, and an attached room keeps its edges at least two cells from its neighbors' edges. Sizes and spots are picked to follow that rule. Notches and bites keep each room at least as big as the smallest original room of its type.
 
 ### Underground lab
 
@@ -173,7 +173,7 @@ If the wing rows don't mark an end room, the end is the room in the last phase t
 
 ### Warehouse
 
-`WarehouseLayout.Build` uses the same grammar to lay out a large or a compact warehouse, picked from the brief's floor area. The large warehouse is a chain of stock depots joined by corridors, with machine rooms off them and the arena last. The compact one is a long hall with chains of depots along both sides. The key is in a chain of machine rooms, and a chain of offices in the next phase leads to the end, or to the arena on cannon levels.
+`WarehouseLayout.Build` uses the same grammar to lay out a large or a compact warehouse, picked from the brief's floor area. The large warehouse is a chain of stock depots joined by corridors, with machine rooms off them and the arena last. The compact one is a long hall with chains of depots along both sides. Each room can grow one wide wing (4 to 8 by 4 to 7 units) off its outer side. The key is in a chain of machine rooms, and a chain of offices in the next phase leads to the end, or to the arena on cannon levels.
 
 ## Doors
 
