@@ -6,37 +6,27 @@ namespace ASToolkit.Generation.Furnishing;
 
 internal sealed class FurnitureRoom
 {
-    public static readonly NeighborStep[] Neighbors = [new(new Size(1, 0), WallSides.UpperBack), new(new Size(0, -1), WallSides.UpperSlash), new(new Size(-1, 0), WallSides.LowerBack), new(new Size(0, 1), WallSides.LowerSlash)];
-
     public static readonly WallSides[] Sides = [WallSides.UpperBack, WallSides.UpperSlash, WallSides.LowerBack, WallSides.LowerSlash];
 
     private readonly Grid _grid;
-    private readonly WallGrid _wallGrid;
 
     public FurnitureRoom(Grid grid, WallGrid wallGrid, IReadOnlySet<Point> floor, IEnumerable<Point> cells, IReadOnlySet<Point> reserved)
     {
         _grid = grid;
-        _wallGrid = wallGrid;
         Cells = cells.ToHashSet();
-        Faces = Cells.ToDictionary(cell => cell, GetFaces);
+        Faces = Cells.ToDictionary(cell => cell, cell => Sides.Aggregate(WallSides.None, (faces, face) => wallGrid.IsClosed(GridEdge.Between(cell, GetBeyond(cell, face))) ? faces | face : faces));
         Kept = Cells.Where(reserved.Contains).ToHashSet();
         foreach (var cell in Cells)
         {
-            for (int index = 0; index < Neighbors.Length; index++)
+            foreach (var face in Sides)
             {
-                var (next, edge) = GetNeighbor(cell, index);
-                if (Cells.Contains(next) || !floor.Contains(next) || _wallGrid.IsClosed(edge))
-                {
+                var next = GetBeyond(cell, face);
+                if (Cells.Contains(next) || !floor.Contains(next) || (Faces[cell] & face) != 0)
                     continue;
-                }
 
                 Kept.Add(cell);
                 Openings.Add(cell);
-                for (int other = 0; other < Neighbors.Length; other++)
-                {
-                    var (inside, _) = GetNeighbor(cell, other);
-                    Openings.Add(inside);
-                }
+                Openings.UnionWith(Sides.Select(side => GetBeyond(cell, side)));
             }
         }
 
@@ -48,9 +38,9 @@ internal sealed class FurnitureRoom
 
         while (queue.TryDequeue(out var cell))
         {
-            for (int index = 0; index < Neighbors.Length; index++)
+            foreach (var face in Sides)
             {
-                var (next, _) = GetNeighbor(cell, index);
+                var next = GetBeyond(cell, face);
                 if (Cells.Contains(next) && WallSteps.TryAdd(next, WallSteps[cell] + 1))
                 {
                     queue.Enqueue(next);
@@ -64,9 +54,9 @@ internal sealed class FurnitureRoom
         var open = new Queue<Point>(outside);
         while (open.TryDequeue(out var cell))
         {
-            for (int index = 0; index < Neighbors.Length; index++)
+            foreach (var face in Sides)
             {
-                var (next, _) = GetNeighbor(cell, index);
+                var next = GetBeyond(cell, face);
                 if (next.X >= minU && next.X <= maxU && next.Y >= minV && next.Y <= maxV && !Cells.Contains(next) && outside.Add(next))
                 {
                     open.Enqueue(next);
@@ -79,7 +69,7 @@ internal sealed class FurnitureRoom
             .Where(cell => !Cells.Contains(cell) && !outside.Contains(cell))
             .ToHashSet();
 
-        Interior = Cells.Where(cell => Faces[cell] == 0 && Neighbors.All(neighbor => Cells.Contains(cell + neighbor.Step))).ToArray();
+        Interior = Cells.Where(cell => Faces[cell] == 0 && Sides.All(face => Cells.Contains(GetBeyond(cell, face)))).ToArray();
         foreach (var face in Sides)
         {
             var run = new List<Point>();
@@ -146,12 +136,6 @@ internal sealed class FurnitureRoom
         _ => new PointF(along, wall.Y + 1 - distance)
     };
 
-    public static (Point Cell, GridEdge Edge) GetNeighbor(Point cell, int index)
-    {
-        var next = cell + Neighbors[index].Step;
-        return (next, GridEdge.Between(cell, next));
-    }
-
     public WallLine[] GetWalls(bool far) => Walls.Where(wall => (wall.Face & WallSides.Far) != 0 == far).ToArray();
 
     public Point GetCell(PointF point) => _grid.GetCell(ToWorld(point));
@@ -162,15 +146,4 @@ internal sealed class FurnitureRoom
 
     private static Rectangle GetBounds(HashSet<Point> cells) =>
         Rectangle.FromLTRB(cells.Min(cell => cell.X), cells.Min(cell => cell.Y), cells.Max(cell => cell.X) + 1, cells.Max(cell => cell.Y) + 1);
-
-    private WallSides GetFaces(Point cell)
-    {
-        var faces = WallSides.None;
-        foreach (var (step, face) in Neighbors)
-        {
-            faces |= _wallGrid.IsClosed(GridEdge.Between(cell, cell + step)) ? face : WallSides.None;
-        }
-
-        return faces;
-    }
 }
