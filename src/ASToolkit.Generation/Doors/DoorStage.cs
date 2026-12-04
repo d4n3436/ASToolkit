@@ -1,3 +1,4 @@
+using System.Drawing;
 using ASToolkit.Core;
 using ASToolkit.Generation.Model;
 
@@ -6,10 +7,10 @@ namespace ASToolkit.Generation.Doors;
 internal sealed partial class DoorStage
 {
     public const float MinDoorGap = 146;
+    public const int PillarDepth = 4;
     private const int MaxNeckStub = 4;
     private const float WideDoorShare = 0.47f;
     private const float LockedPhaseDoorShare = 0.28f;
-    private const int PillarDepth = 4;
     private static readonly ValueRange<int> ArchWidth = (1, 2);
 
     private readonly Level _level;
@@ -19,6 +20,7 @@ internal sealed partial class DoorStage
     private RoomPair? _triggerDoor;
     private bool _isBlackout;
     private bool _isLocked;
+    private Point? _breakerCell;
 
     public DoorStage(Level level, Random rng)
     {
@@ -30,9 +32,10 @@ internal sealed partial class DoorStage
     {
         FindBoundaries();
         _isBlackout = _level.TryFindRoom(RoomRole.Trigger, out int trigger);
-        _isLocked = !_isBlackout && _level.Phases.Count > 1 && _level.Phases[1].Gate == DoorStyle.Lock && _level.Joins.Any(join => join.Mark == JoinMark.Lock);
+        _isLocked = !_isBlackout && _level.Phases.Count > 1 && _level.Phases[1] == DoorStyle.Lock && _level.Joins.Any(join => join.Mark == JoinMark.Lock);
         _triggerDoor = _isBlackout ? FindTriggerDoor(trigger) : null;
         ListDoorways();
+        ReserveBreaker();
         foreach (var doorway in _doorways.Where(doorway => doorway.Style != DoorStyle.Jammed))
         {
             SizeDoorway(doorway);
@@ -45,42 +48,12 @@ internal sealed partial class DoorStage
 
         SpaceDoorways();
         AddJammedDoorways();
-        ReserveBreaker();
-        if (_level.Failure is not null)
-        {
-            return;
-        }
 
         int scale = _level.Grid.UnitCells;
         foreach (var doorway in _doorways.Where(doorway => doorway.Width > 0))
         {
             _level.Doors.Add(new Door(doorway.A, doorway.B, doorway.Style, doorway.Origin.ScaleCoordinates(scale), doorway.Width * scale));
         }
-
-        VerifyDoors();
-    }
-
-    private static GridEdge[] FindLongestRun(List<GridEdge> edges)
-    {
-        edges.Sort((x, y) => x.Axis != y.Axis ? x.Axis.CompareTo(y.Axis) : x.Line != y.Line ? x.Line.CompareTo(y.Line) : x.Along.CompareTo(y.Along));
-        int bestStart = 0;
-        int bestLength = 0;
-        int first = 0;
-        for (int i = 1; i <= edges.Count; i++)
-        {
-            if (i == edges.Count || edges[i].Axis != edges[i - 1].Axis || edges[i].Line != edges[i - 1].Line || edges[i].Along != edges[i - 1].Along + 1)
-            {
-                if (i - first > bestLength)
-                {
-                    bestStart = first;
-                    bestLength = i - first;
-                }
-
-                first = i;
-            }
-        }
-
-        return edges.GetRange(bestStart, bestLength).ToArray();
     }
 
     private bool IsSide(int room) => (_level[room].Role & (RoomRole.Secret | RoomRole.Closet)) != 0;
@@ -120,9 +93,9 @@ internal sealed partial class DoorStage
             return DoorStyle.Door;
         }
 
-        if (mark is JoinMark.Lock or JoinMark.Shortcut || phaseA != phaseB)
+        if (mark == JoinMark.Lock || phaseA != phaseB)
         {
-            return _level.Phases.Count > 1 ? _level.Phases[Math.Clamp(Math.Max(phaseA, phaseB), 1, _level.Phases.Count - 1)].Gate : DoorStyle.Lock;
+            return _level.Phases.Count > 1 ? _level.Phases[Math.Clamp(Math.Max(phaseA, phaseB), 1, _level.Phases.Count - 1)] : DoorStyle.Lock;
         }
 
         return (_isBlackout && phaseA == 0) || (_isLocked && phaseA > 0 && _rng.NextSingle() < LockedPhaseDoorShare) ? DoorStyle.Door : DoorStyle.Arch;
@@ -133,19 +106,23 @@ internal sealed partial class DoorStage
         var seen = new HashSet<RoomPair>();
         foreach (var join in _level.Joins)
         {
-            var pair = RoomPair.CreateOrdered(join.A, join.B);
-            if (_boundaries.ContainsKey(pair) && seen.Add(pair))
+            AddDoorway(join.A, join.B, join.Mark);
+        }
+
+        foreach (var contact in _level.FindOpenContacts())
+        {
+            if (!IsSide(contact.A) && !IsSide(contact.B) && !IsTrigger(contact.A) && !IsTrigger(contact.B))
             {
-                _doorways.Add(new Doorway { A = join.A, B = join.B, Style = ChooseStyle(join.A, join.B, join.Mark), Boundary = _boundaries[pair] });
+                AddDoorway(contact.A, contact.B, JoinMark.Junction);
             }
         }
 
-        foreach (var contact in _level.FindContacts())
+        void AddDoorway(int a, int b, JoinMark mark)
         {
-            var pair = new RoomPair(contact.A, contact.B);
-            if (!contact.IsClosed && !IsSide(contact.A) && !IsSide(contact.B) && !IsTrigger(contact.A) && !IsTrigger(contact.B) && _boundaries.ContainsKey(pair) && seen.Add(pair))
+            var pair = RoomPair.CreateOrdered(a, b);
+            if (_boundaries.TryGetValue(pair, out var boundary) && seen.Add(pair))
             {
-                _doorways.Add(new Doorway { A = contact.A, B = contact.B, Style = ChooseStyle(contact.A, contact.B, JoinMark.Junction), Boundary = _boundaries[pair] });
+                _doorways.Add(new Doorway { A = a, B = b, Style = ChooseStyle(a, b, mark), Boundary = boundary });
             }
         }
     }
@@ -172,7 +149,9 @@ internal sealed partial class DoorStage
 
         foreach (var (pair, list) in edges)
         {
-            _boundaries[pair] = FindLongestRun(list);
+            _boundaries[pair] = GridEdge.SplitIntoRuns(list)
+                .OrderByDescending(run => run.Length)
+                .First();
         }
     }
 

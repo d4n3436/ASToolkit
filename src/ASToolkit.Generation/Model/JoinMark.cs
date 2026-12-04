@@ -6,7 +6,6 @@ internal enum JoinMark
     Junction,
     Lock,
     Jammed,
-    Shortcut,
     SecretRoom,
     SecretCloset,
     SpawnCloset

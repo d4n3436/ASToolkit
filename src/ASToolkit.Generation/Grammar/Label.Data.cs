@@ -17,6 +17,7 @@ internal enum Label
     Depot,
     Dock,
     Store,
+    HoleSpace,
     Breaker,
     Island,
     Recess,
@@ -31,6 +32,9 @@ internal enum Label
     SpawnCloset,
     Side,
     Pocket,
+    Annex,
+    Bump,
+    BreakerSpace,
     Nook,
     Lab,
     LabA,
@@ -63,5 +67,6 @@ internal enum Label
     BackOffice,
     EndStorage,
     LowerOffice,
-    Room
+    Room,
+    Way
 }

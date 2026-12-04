@@ -13,7 +13,7 @@ internal static class LabLayout
         [LabWing.Echelon] = GrammarBuilder.Echelon, [LabWing.Airlock] = GrammarBuilder.Airlock, [LabWing.DepotSections] = GrammarBuilder.Sections, [LabWing.Dock] = GrammarBuilder.Dock
     };
 
-    public static bool Build(Level level, LevelBrief brief, Random random, int spawnClosets)
+    public static void Build(Level level, LevelBrief brief, Random random, int spawnClosets, WingHitPointBudget wingBudget)
     {
         bool isDark = brief.GateStyle == LevelStyle.Blackout;
         bool isOpen = brief.GateStyle == LevelStyle.Ungated;
@@ -29,8 +29,17 @@ internal static class LabLayout
         rows.AddRange(isDark ? GrammarBuilder.NeckStart : GrammarBuilder.PlainStart);
         rows.AddRange(isDark ? [] : GrammarBuilder.MakeJoint(isOpen ? 0 : 1, isOpen ? RoomRole.None : RoomRole.GateRoom));
         rows.AddRange(Wings[wing].Select(row => isOpen && row.Operation == Operation.Frame ? row with { Phase = 0 } : row));
-        rows.AddRange(GrammarBuilder.MakeRing(0, isDark || isOpen, isDark ? 35 : 75));
-        rows.AddRange(isDark || isOpen ? GrammarBuilder.MakeClump(0, 99, false, 2 + extra, isDark ? 35 : 75, kids) : GrammarBuilder.MakeClump(0, 100, true, 1, 75, kids));
+        var ring = GrammarBuilder.MakeRing(0, isDark || isOpen, isDark ? 35 : 75);
+        if (isDark || isOpen)
+        {
+            rows.AddRange(ring);
+            rows.AddRange(GrammarBuilder.MakeClump(0, 100, false, 2 + extra, isDark ? 35 : 75, kids));
+        }
+        else
+        {
+            rows.AddRange(GrammarBuilder.MakeClump(0, 100, true, 1, 75, kids));
+            rows.AddRange(ring);
+        }
         rows.AddRange(isIntro ? [] : GrammarBuilder.MakeClump(isDark || isOpen ? 0 : 1, 70 + (extra * 10), false, isDark || isOpen ? 2 : 1, isDark ? 35 : 75, kids));
         rows.AddRange([new Rule(Operation.Frame, Phase: 0), new Rule(Operation.Trim, Label.Hub)]);
         rows.AddRange(GrammarBuilder.HubPillars);
@@ -38,11 +47,8 @@ internal static class LabLayout
         rows.AddRange(GrammarBuilder.SideRooms);
         rows.AddRange(GrammarBuilder.MakeArms((int)(brief.Rooms * ArmsPerRoom)));
         rows.AddRange(GrammarBuilder.MakeClosets(brief.SecretClosets, spawnClosets));
-        if (!GrammarBuilder.Build(rows.ToArray(), level, random))
-        {
-            return false;
-        }
-
+        rows.AddRange(GrammarBuilder.WingAnnexes);
+        GrammarBuilder.Build(rows.ToArray(), level, random, brief.DynamiteSites, wingBudget, !isOpen);
         if (!isOpen)
         {
             level.SetGate(1, DoorStyle.Lock);
@@ -52,15 +58,12 @@ internal static class LabLayout
         {
             var hops = Level.MeasureHops([level.TryFindRoom(RoomRole.Key, out int key) ? key : start], level.Joins.Where(join => join.Mark != JoinMark.Jammed).Select(join => new RoomPair(join.A, join.B)));
             var farthest = level.Rooms
-                .Where(room => room.Kind == RoomKind.Room && room.Type != RoomType.Passage && (room.Role & RoomRole.Closet) == 0)
-                .OrderByDescending(room => room.Type == RoomType.Depot && room.Role.HasFlag(RoomRole.SecondWing) && !room.Role.HasFlag(RoomRole.Trigger))
-                .ThenByDescending(room => room.Role.HasFlag(RoomRole.SecondWing))
+                .Where(room => room.Kind == RoomKind.Room && room.Type != RoomType.Passage && (room.Role & (RoomRole.Closet | RoomRole.Secret)) == 0)
+                .OrderByDescending(room => room.Role.HasFlag(RoomRole.SecondWing))
                 .ThenByDescending(room => hops.GetValueOrDefault(room.Id))
                 .First();
 
             farthest.Role |= RoomRole.End;
         }
-
-        return true;
     }
 }

@@ -4,16 +4,24 @@ namespace ASToolkit.Generation.Model;
 
 internal sealed class Level
 {
+    public const int HoleWallRun = 6;
+    public const int HoleFrontDepth = 5;
+    public const int HoleAlcoveDepth = 3;
+    public const int HoleGap = 3;
+    public const int BreakerWallRun = 4;
+    public const int BreakerFront = 3;
     private static readonly Size[] Steps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
 
     private readonly Dictionary<Point, int> _owner = [];
     private readonly HashSet<RoomPair> _closed = [];
 
-    public string? Failure { get; private set; }
-
     public Grid Grid { get; set; }
 
     public GridEdge? BreakerWall { get; set; }
+
+    public Rectangle BreakerSpace { get; set; }
+
+    public Dictionary<int, Rectangle> HoleSpaces { get; } = [];
 
     public List<Room> Rooms { get; } = [];
 
@@ -21,22 +29,15 @@ internal sealed class Level
 
     public List<Door> Doors { get; } = [];
 
-    public List<Phase> Phases { get; } = [];
+    public List<DoorStyle> Phases { get; } = [];
 
     public Room this[int id] => Rooms[id];
 
-    public void Fail(string reason) => Failure ??= reason;
-
     public static Dictionary<int, int> MeasureHops(IEnumerable<int> sources, IEnumerable<RoomPair> edges)
     {
-        var neighbors = new Dictionary<int, List<int>>();
-        foreach (var edge in edges)
-        {
-            neighbors.TryAdd(edge.A, []);
-            neighbors.TryAdd(edge.B, []);
-            neighbors[edge.A].Add(edge.B);
-            neighbors[edge.B].Add(edge.A);
-        }
+        var neighbors = edges
+            .SelectMany(edge => new[] { KeyValuePair.Create(edge.A, edge.B), KeyValuePair.Create(edge.B, edge.A) })
+            .ToLookup(pair => pair.Key, pair => pair.Value);
 
         var hops = new Dictionary<int, int>();
         var queue = new Queue<int>();
@@ -51,7 +52,7 @@ internal sealed class Level
         while (queue.Count > 0)
         {
             int room = queue.Dequeue();
-            foreach (int next in neighbors.GetValueOrDefault(room) ?? [])
+            foreach (int next in neighbors[room])
             {
                 if (hops.TryAdd(next, hops[room] + 1))
                 {
@@ -75,14 +76,14 @@ internal sealed class Level
     public void SetGate(int phase, DoorStyle gate)
     {
         EnsurePhase(phase);
-        Phases[phase] = Phases[phase] with { Gate = gate };
+        Phases[phase] = gate;
     }
 
     public void EnsurePhase(int phase)
     {
         while (Phases.Count <= phase)
         {
-            Phases.Add(new Phase(Phases.Count, DoorStyle.Lock));
+            Phases.Add(DoorStyle.Lock);
         }
     }
 
@@ -90,12 +91,8 @@ internal sealed class Level
     {
         foreach (var cell in cells)
         {
-            if (!_owner.TryAdd(cell, id))
-            {
-                throw new InvalidOperationException($"The cell {cell} is already part of room {_owner[cell]}.");
-            }
-
-            Rooms[id].AddCell(cell);
+            _owner[cell] = id;
+            Rooms[id].Cells.Add(cell);
         }
     }
 
@@ -104,7 +101,7 @@ internal sealed class Level
         foreach (var cell in cells)
         {
             _owner.Remove(cell);
-            Rooms[id].RemoveCell(cell);
+            Rooms[id].Cells.Remove(cell);
         }
     }
 
@@ -112,9 +109,8 @@ internal sealed class Level
 
     public bool IsBreakerCell(Point cell)
     {
-        var wall = BreakerWall;
         float scale = Grid.UnitCells;
-        return wall is not null && wall.Value.First == new Point((int)MathF.Floor(cell.X / scale), (int)MathF.Floor(cell.Y / scale));
+        return BreakerWall?.First == new Point((int)MathF.Floor(cell.X / scale), (int)MathF.Floor(cell.Y / scale));
     }
 
     public Dictionary<Point, int> ExpandCells()
@@ -140,17 +136,9 @@ internal sealed class Level
 
     public bool TryFindRoom(RoomRole role, out int id)
     {
-        foreach (var room in Rooms)
-        {
-            if ((room.Role & role) != 0)
-            {
-                id = room.Id;
-                return true;
-            }
-        }
-
-        id = -1;
-        return false;
+        var found = Rooms.FirstOrDefault(room => (room.Role & role) != 0);
+        id = found?.Id ?? -1;
+        return found is not null;
     }
 
     public JoinMark GetDefaultMark(int a, int b) => Rooms[a].Phase != Rooms[b].Phase ? JoinMark.Lock : JoinMark.Junction;
@@ -165,19 +153,10 @@ internal sealed class Level
 
     public HashSet<int> GetNeighbors(int room)
     {
-        var neighbors = new HashSet<int>();
-        foreach (var cell in Rooms[room].Cells)
-        {
-            foreach (var step in Steps)
-            {
-                if (_owner.TryGetValue(cell + step, out int owner) && owner != room)
-                {
-                    neighbors.Add(owner);
-                }
-            }
-        }
-
-        return neighbors;
+        return Rooms[room].Cells
+            .SelectMany(cell => Steps.Select(step => _owner.GetValueOrDefault(cell + step, -1)))
+            .Where(owner => owner >= 0 && owner != room)
+            .ToHashSet();
     }
 
     public void CloseWalls(IReadOnlyCollection<int> rooms, IReadOnlySet<int> kept)
@@ -195,22 +174,16 @@ internal sealed class Level
         }
     }
 
-    public Contact[] FindContacts()
+    public RoomPair[] FindOpenContacts()
     {
-        var pairs = new SortedSet<RoomPair>(Comparer<RoomPair>.Create((x, y) => x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B)));
-        foreach (var room in Rooms)
-        {
-            foreach (int other in GetNeighbors(room.Id).Where(other => other > room.Id))
-            {
-                pairs.Add(new RoomPair(room.Id, other));
-            }
-        }
-
         var designed = Joins
             .Where(join => join.Mark != JoinMark.Jammed)
             .Select(join => RoomPair.CreateOrdered(join.A, join.B))
             .ToHashSet();
 
-        return pairs.Select(pair => new Contact(pair.A, pair.B, _closed.Contains(pair) && !designed.Contains(pair))).ToArray();
+        return Rooms
+            .SelectMany(room => GetNeighbors(room.Id).Where(other => other > room.Id).Order().Select(other => new RoomPair(room.Id, other)))
+            .Where(pair => !_closed.Contains(pair) || designed.Contains(pair))
+            .ToArray();
     }
 }

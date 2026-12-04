@@ -8,20 +8,18 @@ internal sealed partial class DoorStage
 {
     private static float MeasureGap(Doorway[] doors, Doorway doorway, GridEdge origin)
     {
-        float gap = float.MaxValue;
         var grid = Grid.Basement;
-        foreach (var other in doors.Where(other => other != doorway))
-        {
-            foreach (var otherEdge in other.GetEdges())
-            {
-                for (int i = 0; i < doorway.Width; i++)
-                {
-                    gap = MathF.Min(gap, Vector2.Distance(grid.GetPiecePosition(origin.MoveAlong(i)), grid.GetPiecePosition(otherEdge)));
-                }
-            }
-        }
+        var others = doors
+            .Where(other => other != doorway)
+            .SelectMany(other => other.GetEdges())
+            .Select(grid.GetPiecePosition)
+            .ToArray();
 
-        return gap;
+        return Enumerable.Range(0, doorway.Width)
+            .Select(i => grid.GetPiecePosition(origin.MoveAlong(i)))
+            .SelectMany(position => others.Select(other => Vector2.Distance(position, other)))
+            .DefaultIfEmpty(float.MaxValue)
+            .Min();
     }
 
     private void AlignDoorway(Doorway doorway)
@@ -69,6 +67,9 @@ internal sealed partial class DoorStage
         for (int i = 0; i < width; i++)
         {
             var edge = origin.MoveAlong(i);
+            if (_breakerCell is not null && IsBeside(edge, _breakerCell.Value))
+                return false;
+
             ReadOnlySpan<Point> vertices = [edge.At, edge.End];
             foreach (var vertex in vertices)
             {
@@ -123,7 +124,7 @@ internal sealed partial class DoorStage
             return;
         }
 
-        var doors = _doorways.Where(doorway => doorway is { Width: > 0, IsPassable: true }).ToArray();
+        var doors = _doorways.Where(doorway => doorway is { Width: > 0, Style: DoorStyle.Door or DoorStyle.Arch or DoorStyle.Lock }).ToArray();
         foreach (var doorway in doors)
         {
             float current = MeasureGap(doors, doorway, doorway.Origin);
@@ -160,7 +161,7 @@ internal sealed partial class DoorStage
             var inner = doorway.GetInner();
             int chosen = _level[doorway.A].Type == RoomType.Depot && _level[doorway.B].Type == RoomType.Depot
                 ? FindOpenEdgeNearMiddle(inner, taken)
-                : inner.Length > 0 && !IsAnyTaken(inner, taken) ? inner.Length / 2 : -1;
+                : inner.Length > 0 && !taken.Overlaps(inner.ToArray()) && IsClear(inner[inner.Length / 2], 1) ? inner.Length / 2 : -1;
 
             if (chosen < 0)
                 continue;
@@ -172,17 +173,6 @@ internal sealed partial class DoorStage
                 taken.Add(edge);
             }
         }
-    }
-
-    private static bool IsAnyTaken(ReadOnlySpan<GridEdge> edges, HashSet<GridEdge> taken)
-    {
-        foreach (var edge in edges)
-        {
-            if (taken.Contains(edge))
-                return true;
-        }
-
-        return false;
     }
 
     private int FindOpenEdgeNearMiddle(ReadOnlySpan<GridEdge> edges, HashSet<GridEdge> taken)

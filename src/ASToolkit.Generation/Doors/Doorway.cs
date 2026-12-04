@@ -16,8 +16,6 @@ internal sealed class Doorway
 
     public int Width { get; set; }
 
-    public bool IsPassable => Style is DoorStyle.Door or DoorStyle.Arch or DoorStyle.Lock;
-
     public ReadOnlySpan<GridEdge> GetInner() => Boundary.Length > 2 ? Boundary.Span[1..^1] : Boundary.Span;
 
     public IEnumerable<GridEdge> GetEdges() => Enumerable.Range(0, Width).Select(Origin.MoveAlong);

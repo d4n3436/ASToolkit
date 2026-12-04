@@ -13,7 +13,6 @@ internal sealed partial class StructureBuilder
     private const int BasementRoofZ = 90;
     private const int ConcreteRoofZ = 95;
     private const int FloorReach = 2;
-    private const int PillarDepth = 4;
     private const float RoofMargin = 300;
 
     private readonly Level _level;
@@ -59,8 +58,6 @@ internal sealed partial class StructureBuilder
 
     public IReadOnlyDictionary<GridEdge, EdgeKind> Edges => _edges;
 
-    public IReadOnlyDictionary<GridEdge, EdgeKind> Shown => _shown;
-
     public Point PlayerCell { get; private set; }
 
     public static IEnumerable<Point> GetHoleAlcove(GridEdge hole, int margin = 0)
@@ -70,9 +67,7 @@ internal sealed partial class StructureBuilder
         return Enumerable.Range(-1 - margin, 3 + 2 * margin).SelectMany(offset => Enumerable.Range(0, 2 + margin).Select(depth => outside + new Size(along.Width * offset + away.Width * depth, along.Height * offset + away.Height * depth)));
     }
 
-    public MapResourceBuilder Build() => ToMap(BuildStructure([]));
-
-    public MapResourceBuilder ToMap(Vector2 scroll, Gamma ambient = default) => _map.ToMap(scroll, ambient);
+    public MapResourceBuilder ToMap(Vector2 scroll, Gamma ambient) => _map.ToMap(scroll, ambient);
 
     public Vector2 BuildStructure(IReadOnlyCollection<GridEdge> holes)
     {
@@ -124,9 +119,13 @@ internal sealed partial class StructureBuilder
 
     private void ClassifyEdges()
     {
-        var opened = new HashSet<GridEdge>();
+        var opened = _level.Doors
+            .Where(door => door.Style == DoorStyle.Fence)
+            .SelectMany(door => door.GetEdges())
+            .ToHashSet();
+
         var kinds = new Dictionary<GridEdge, EdgeKind>();
-        foreach (var door in _level.Doors)
+        foreach (var door in _level.Doors.Where(door => door.Style != DoorStyle.Fence))
         {
             var edges = door.GetEdges();
             var kind = door.Style switch
@@ -134,7 +133,6 @@ internal sealed partial class StructureBuilder
                 DoorStyle.SecretWall => EdgeKind.SecretWall,
                 DoorStyle.SpawnWall => EdgeKind.SpawnWall,
                 DoorStyle.Jammed => EdgeKind.ShutDoor,
-                DoorStyle.Fence => EdgeKind.Wall,
                 DoorStyle.Door or DoorStyle.Lock when _grid.IsBasement && edges.Length != 2 => EdgeKind.Door,
                 DoorStyle.Door or DoorStyle.Lock when _grid.IsBasement => EdgeKind.DoubleDoor,
                 _ => EdgeKind.Doorway
@@ -142,14 +140,7 @@ internal sealed partial class StructureBuilder
 
             foreach (var edge in edges)
             {
-                if (door.Style == DoorStyle.Fence)
-                {
-                    opened.Add(edge);
-                }
-                else
-                {
-                    kinds[edge] = kind;
-                }
+                kinds[edge] = kind;
             }
 
             if (kind == EdgeKind.DoubleDoor)
@@ -179,48 +170,23 @@ internal sealed partial class StructureBuilder
         bool IsShown(GridEdge edge) => _floor.Contains(edge.First) || _floor.Contains(edge.Second);
     }
 
-    private bool HasMeetingWall(GridEdge edge)
+    private bool HasMeetingWall(GridEdge edge) => new[] { edge.At, edge.End }.Any(vertex => edge.Axis == EdgeAxis.U
+        ? _edges.ContainsKey(new GridEdge(EdgeAxis.V, vertex with { X = vertex.X - 1 })) || _edges.ContainsKey(new GridEdge(EdgeAxis.V, vertex))
+        : _edges.ContainsKey(new GridEdge(EdgeAxis.U, vertex with { Y = vertex.Y - 1 })) || _edges.ContainsKey(new GridEdge(EdgeAxis.U, vertex)));
+
+    private Point[] FindPosts() => _visible
+        .SelectMany(edge => new[] { edge.At, edge.End })
+        .Distinct()
+        .Where(IsPost)
+        .ToArray();
+
+    private bool IsPost(Point vertex)
     {
-        foreach (var vertex in new[] { edge.At, edge.End })
-        {
-            bool isMeeting = edge.Axis == EdgeAxis.U
-                ? _edges.ContainsKey(new GridEdge(EdgeAxis.V, new Point(vertex.X - 1, vertex.Y))) || _edges.ContainsKey(new GridEdge(EdgeAxis.V, vertex))
-                : _edges.ContainsKey(new GridEdge(EdgeAxis.U, new Point(vertex.X, vertex.Y - 1))) || _edges.ContainsKey(new GridEdge(EdgeAxis.U, vertex));
-            if (isMeeting)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private Point[] FindPosts()
-    {
-        var posts = new List<Point>();
-        var seen = new HashSet<Point>();
-        foreach (var edge in _visible)
-        {
-            foreach (var vertex in new[] { edge.At, edge.End })
-            {
-                if (!seen.Add(vertex))
-                {
-                    continue;
-                }
-
-                bool w1 = _shown.ContainsKey(new GridEdge(EdgeAxis.V, new Point(vertex.X - 1, vertex.Y)));
-                bool w2 = _shown.ContainsKey(new GridEdge(EdgeAxis.V, vertex));
-                bool s1 = _shown.ContainsKey(new GridEdge(EdgeAxis.U, new Point(vertex.X, vertex.Y - 1)));
-                bool s2 = _shown.ContainsKey(new GridEdge(EdgeAxis.U, vertex));
-                bool isStraight = (w1 && w2 && !s1 && !s2) || (s1 && s2 && !w1 && !w2);
-                if (!isStraight)
-                {
-                    posts.Add(vertex);
-                }
-            }
-        }
-
-        return posts.ToArray();
+        bool w1 = _shown.ContainsKey(new GridEdge(EdgeAxis.V, vertex with { X = vertex.X - 1 }));
+        bool w2 = _shown.ContainsKey(new GridEdge(EdgeAxis.V, vertex));
+        bool s1 = _shown.ContainsKey(new GridEdge(EdgeAxis.U, vertex with { Y = vertex.Y - 1 }));
+        bool s2 = _shown.ContainsKey(new GridEdge(EdgeAxis.U, vertex));
+        return !(w1 && w2 && !s1 && !s2) && !(s1 && s2 && !w1 && !w2);
     }
 
     private void AddFakeDoors()
@@ -233,7 +199,8 @@ internal sealed partial class StructureBuilder
             {
                 var near = edge.IsSlash ? edge.Second : edge.First;
                 int owner = GetOwner(near);
-                return owner >= 0 && _level[owner].Kind == RoomKind.Hall && GetOwner(edge.GetOther(near)) < 0 && !IsPillarFace(owner, near, edge.GetOther(near)) && !_level.IsBreakerCell(near)
+                return owner >= 0 && _level[owner].Kind == RoomKind.Hall && GetOwner(edge.GetOther(near)) < 0 && !IsPillarFace(owner, near, edge.GetOther(near))
+                    && !_level.IsBreakerCell(near) && !_level.HoleSpaces.Values.Any(space => Rectangle.Inflate(space, Level.HoleGap, Level.HoleGap).Contains(edge.GetOther(near)))
                     && (!isConcrete || IsEven(edge.Along));
             })
             .ToArray();
@@ -282,10 +249,10 @@ internal sealed partial class StructureBuilder
         int room = -1;
         for (int side = 0; side < 4; side++)
         {
-            var step = side switch { 0 => new Size(1, 0), 1 => new Size(-1, 0), 2 => new Size(0, 1), _ => new Size(0, -1) };
+            var step = Around[side];
             int found = -1;
             var next = cell;
-            for (int depth = 0; depth < PillarDepth && found < 0; depth++)
+            for (int depth = 0; depth < DoorStage.PillarDepth && found < 0; depth++)
             {
                 next += step;
                 found = GetOwner(next);
@@ -304,7 +271,7 @@ internal sealed partial class StructureBuilder
     {
         var step = new Size(beyond.X - near.X, beyond.Y - near.Y);
         var cell = beyond;
-        for (int depth = 0; depth < PillarDepth; depth++)
+        for (int depth = 0; depth < DoorStage.PillarDepth; depth++)
         {
             cell += step;
             if (GetOwner(cell) == room)
@@ -316,15 +283,12 @@ internal sealed partial class StructureBuilder
 
     private void ChoosePlayerCell()
     {
-        if (!_level.TryFindRoom(RoomRole.Start, out int start))
-        {
-            throw new InvalidOperationException("The level has no start room.");
-        }
-
+        int start = _level.Rooms.First(other => other.Role.HasFlag(RoomRole.Start)).Id;
         var room = _cells
             .Where(pair => pair.Value == start)
             .Select(pair => pair.Key)
-            .Order(Comparer<Point>.Create((x, y) => x.X != y.X ? x.X.CompareTo(y.X) : x.Y.CompareTo(y.Y)))
+            .OrderBy(cell => cell.X)
+            .ThenBy(cell => cell.Y)
             .ToArray();
 
         var middle = room[room.Length / 2];
