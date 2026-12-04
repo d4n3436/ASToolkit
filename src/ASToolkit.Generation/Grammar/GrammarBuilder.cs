@@ -302,26 +302,11 @@ internal sealed partial class GrammarBuilder
 
     private bool IsBreakerRoom(Rule rule) => _hasBreaker && rule.Role.HasFlag(RoomRole.Key);
 
-    private Rectangle FindBreakerSpace(Rectangle room)
+    private void ReserveBreakerSpace(int room, Rectangle rect)
     {
         int run = (Level.BreakerWallRun + _unitCells - 1) / _unitCells;
-        int front = (Level.BreakerFront + _unitCells - 1) / _unitCells;
-        if (room.Width < front || room.Height < run)
-        {
-            return Rectangle.Empty;
-        }
-
-        int middle = room.Top + ((room.Height - run) / 2);
-        foreach (int top in Enumerable.Range(room.Top, room.Height - run + 1).OrderBy(top => Math.Abs(top - middle)))
-        {
-            var space = new Rectangle(room.Right, top, 1, run);
-            if (_parts.TrueForAll(part => !part.Rects.Exists(space.IntersectsWith)))
-            {
-                return space;
-            }
-        }
-
-        return Rectangle.Empty;
+        var space = new Rectangle(rect.Right, rect.Top + ((rect.Height - run) / 2), 1, run);
+        _parts.Add(new Part(Label.BreakerSpace, room, new Rule(Operation.Attach, Kind: RoomKind.Joint)) { Rects = [space] });
     }
 
     private void GrowWing(Rule rule)
@@ -453,6 +438,10 @@ internal sealed partial class GrammarBuilder
 
         index = index < 0 ? AddPart(rule.Name.Label, rule.Number, rule, rule.Phase < 0 ? _phase : rule.Phase, []) : index;
         _parts[index].Rects.Add(rect);
+        if (IsBreakerRoom(rule))
+        {
+            ReserveBreakerSpace(index, rect);
+        }
     }
 
     private void WalkRooms(Rule rule)
@@ -583,13 +572,12 @@ internal sealed partial class GrammarBuilder
             {
                 var rect = GetRectangleBeside(at, side, gap, offset, size);
                 var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-                var breakerSpace = IsBreakerRoom(rule) ? FindBreakerSpace(rect) : Rectangle.Empty;
-                if (!IsFree(rect, index, rule.Clear, true) || (rule.IsGrown && IsTight(1) && HasJog(GetShapeWith(index, rect))) || (IsBreakerRoom(rule) && (breakerSpace.IsEmpty || breakerSpace.IntersectsWith(neck))) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+                if (!IsFree(rect, index, rule.Clear, true) || (rule.IsGrown && IsTight(1) && HasJog(GetShapeWith(index, rect))) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
                 {
                     continue;
                 }
 
-                found.Add(new AttachSpot(index, rect, neck, rule.Depth == 0 ? 0 : Enumerable.Range(_scope, _parts.Count - _scope).Count(other => other != index && _parts[other].Rects.Exists(otherRect => GetWall(otherRect, rect) > 0)), breakerSpace));
+                found.Add(new AttachSpot(index, rect, neck, rule.Depth == 0 ? 0 : Enumerable.Range(_scope, _parts.Count - _scope).Count(other => other != index && _parts[other].Rects.Exists(otherRect => GetWall(otherRect, rect) > 0))));
                 if (found.Count == 10)
                 {
                     break;
@@ -607,7 +595,7 @@ internal sealed partial class GrammarBuilder
             return;
         }
 
-        (int host, var placed, var link, _, var space) = found
+        (int host, var placed, var link, _) = found
             .OrderByDescending(item => item.Touching)
             .ThenBy(_ => _random.Next())
             .First();
@@ -622,11 +610,6 @@ internal sealed partial class GrammarBuilder
         int phase = rule.Phase == -2 ? hostRule.Phase : rule.Phase < 0 ? _phase : rule.Phase;
         var inherited = rule.Phase == -2 ? hostRule.Role & (RoomRole.SecondWing | RoomRole.PodWing) : RoomRole.None;
         int room = AddPart(rule.Name.Label, GetGroup(rule.Name).Length, rule with { Role = rule.Role | inherited }, phase, [placed], _parts[host].Depth + 1);
-        if (IsBreakerRoom(rule))
-        {
-            _parts.Add(new Part(Label.BreakerSpace, room, new Rule(Operation.Attach, Kind: RoomKind.Joint)) { Rects = [space] });
-        }
-
         AddLinked(host, room, link, rule.Mark);
     }
 

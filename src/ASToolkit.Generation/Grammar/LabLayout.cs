@@ -28,18 +28,10 @@ internal static class LabLayout
         var rows = new List<Rule>(GrammarBuilder.Hub);
         rows.AddRange(isDark ? GrammarBuilder.NeckStart : GrammarBuilder.PlainStart);
         rows.AddRange(isDark ? [] : GrammarBuilder.MakeJoint(isOpen ? 0 : 1, isOpen ? RoomRole.None : RoomRole.GateRoom));
+        rows.AddRange(isDark || isOpen ? [] : GrammarBuilder.MakeClump(0, 100, true, 1, 75, kids));
         rows.AddRange(Wings[wing].Select(row => isOpen && row.Operation == Operation.Frame ? row with { Phase = 0 } : row));
-        var ring = GrammarBuilder.MakeRing(0, isDark || isOpen, isDark ? 35 : 75);
-        if (isDark || isOpen)
-        {
-            rows.AddRange(ring);
-            rows.AddRange(GrammarBuilder.MakeClump(0, 100, false, 2 + extra, isDark ? 35 : 75, kids));
-        }
-        else
-        {
-            rows.AddRange(GrammarBuilder.MakeClump(0, 100, true, 1, 75, kids));
-            rows.AddRange(ring);
-        }
+        rows.AddRange(GrammarBuilder.MakeRing(0, isDark || isOpen, isDark ? 35 : 75));
+        rows.AddRange(isDark || isOpen ? GrammarBuilder.MakeClump(0, 100, false, 2 + extra, isDark ? 35 : 75, kids) : []);
         rows.AddRange(isIntro ? [] : GrammarBuilder.MakeClump(isDark || isOpen ? 0 : 1, 70 + (extra * 10), false, isDark || isOpen ? 2 : 1, isDark ? 35 : 75, kids));
         rows.AddRange([new Rule(Operation.Frame, Phase: 0), new Rule(Operation.Trim, Label.Hub)]);
         rows.AddRange(GrammarBuilder.HubPillars);

@@ -9,7 +9,6 @@ internal sealed class Level
     public const int HoleAlcoveDepth = 3;
     public const int HoleGap = 3;
     public const int BreakerWallRun = 4;
-    public const int BreakerFront = 3;
     private static readonly Size[] Steps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
 
     private readonly Dictionary<Point, int> _owner = [];
