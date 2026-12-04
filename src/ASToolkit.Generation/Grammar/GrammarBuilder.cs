@@ -178,13 +178,44 @@ internal sealed partial class GrammarBuilder
             }
 
             _side = packed;
+            FitHostToBlock(frame.Min.Width);
             return packed >= 0;
         }
 
         _side = sides[_random.Next(sides.Length)];
         _offset = frame.Min.Width == 0 ? PickIntBetween(frame.Min.Height, frame.Max.Height) : PickIntBetween(0, Math.Max(0, GetLength(_side) - frame.Min.Width));
+        FitHostToBlock(frame.Min.Width);
         return true;
         int GetLength(int side) => side < 2 ? _host.Height : _host.Width;
+    }
+
+    private void FitHostToBlock(int extent)
+    {
+        if (_side < 0 || extent == 0)
+        {
+            return;
+        }
+
+        int low = (_side < 2 ? _host.Top : _host.Left) + _offset;
+        int high = low + extent;
+        var beside = _hosts
+            .SelectMany(index => _parts[index].Rects)
+            .Where(rect => _side < 2 ? rect.Top < high && rect.Bottom > low : rect.Left < high && rect.Right > low)
+            .ToArray();
+
+        if (beside.Length == 0)
+        {
+            return;
+        }
+
+        var fitted = beside.Aggregate(Rectangle.Union);
+        _host = _side switch
+        {
+            0 => Rectangle.FromLTRB(_host.Left, _host.Top, fitted.Right, _host.Bottom),
+            1 => Rectangle.FromLTRB(fitted.Left, _host.Top, _host.Right, _host.Bottom),
+            2 => Rectangle.FromLTRB(_host.Left, _host.Top, _host.Right, fitted.Bottom),
+            _ => Rectangle.FromLTRB(_host.Left, fitted.Top, _host.Right, _host.Bottom)
+        };
     }
 
     private int PackOffset(int side, int length, int extent)

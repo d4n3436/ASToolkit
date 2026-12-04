@@ -12,8 +12,11 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Hub =
     [
-        new(Operation.Frame, Phase: 0), MakeEdge(X, 0, 0), MakeEdge(X, 36, 42), MakeEdge(Y, 0, 0), MakeEdge(Y, 3, 4), MakeRepeat(Y, 1),
-        MakeBox(Label.Hub, Hall, 0, 0, 1, 2) with { Kind = RoomKind.Hall, Role = RoomRole.PodWing }
+        new(Operation.Frame, Phase: 0), MakeEdge(X, 0, 0), MakeEdge(X, 12, 14), MakeEdge(X, 12, 14), MakeEdge(X, 12, 14),
+        MakeEdge(Y, 0, 0), MakeEdge(Y, 2, 2), MakeEdge(Y, 3, 4), MakeRepeat(Y, 2), MakeEdge(Y, 2, 2),
+        MakeBox(Label.Hub, Hall, 0, 1, 3, 3) with { Kind = RoomKind.Hall, Role = RoomRole.PodWing },
+        MakeBox(Label.Hub, Hall, 1, 0, 2, 1) with { Kind = RoomKind.Hall, Role = RoomRole.PodWing },
+        MakeBox(Label.Hub, Hall, 1, 3, 2, 4) with { Kind = RoomKind.Hall, Role = RoomRole.PodWing }
     ];
 
     public static readonly Rule[] HubPillars =

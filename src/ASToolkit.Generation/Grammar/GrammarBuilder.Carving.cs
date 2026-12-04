@@ -23,6 +23,48 @@ internal sealed partial class GrammarBuilder
         ? new Rectangle(front.X, front.Y - Level.HoleAlcoveDepth, Level.HoleWallRun, Level.HoleAlcoveDepth)
         : new Rectangle(front.Right, front.Y, Level.HoleAlcoveDepth, Level.HoleWallRun);
 
+    private static bool HasDoorway(List<Rectangle> a, List<Rectangle> b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
+    {
+        return Holds(a, Math.Min(run.Line, run.Line - run.Shift)) && Holds(b, Math.Min(run.Line + run.Shift, run.Line + (2 * run.Shift)));
+
+        bool Holds(List<Rectangle> room, int x)
+        {
+            var front = new Rectangle(x, at - 1, 2, 3);
+            return IsCovered(CollectionsMarshal.AsSpan(room), run.IsFlipped ? FlipRectangle(front) : front);
+        }
+    }));
+
+    private static List<WallRun> FindRuns(List<Rectangle> a, List<Rectangle> b)
+    {
+        var runs = new List<WallRun>();
+        foreach (bool flip in new[] { false, true })
+        {
+            var contacts = from x in a.Select(rect => flip ? FlipRectangle(rect) : rect) from y in b.Select(rect => flip ? FlipRectangle(rect) : rect) where x.Right == y.Left || x.Left == y.Right
+                           let overlap = new Point(Math.Max(x.Top, y.Top), Math.Min(x.Bottom, y.Bottom)) where overlap.Y > overlap.X
+                           select (Line: x.Right == y.Left ? x.Right - 1 : x.Left, Shift: x.Right == y.Left ? 1 : -1, Span: overlap);
+            foreach (var group in contacts.GroupBy(contact => (contact.Line, contact.Shift)))
+            {
+                var spans = group
+                    .Select(contact => contact.Span)
+                    .OrderBy(piece => piece.X)
+                    .ToArray();
+
+                for (int i = 0; i < spans.Length; i++)
+                {
+                    (int first, int end) = (spans[i].X, spans[i].Y);
+                    for (; i + 1 < spans.Length && spans[i + 1].X <= end; i++)
+                    {
+                        end = Math.Max(end, spans[i + 1].Y);
+                    }
+
+                    runs.Add(new WallRun(flip, group.Key.Line, group.Key.Shift, new Point(first, end)));
+                }
+            }
+        }
+
+        return runs;
+    }
+
     private void SlitWalls(Rule rule)
     {
         int[] group = GetGroup(rule.Name).Where(room => _parts[room].Rule.Type != RoomType.Passage).ToArray();
@@ -71,17 +113,6 @@ internal sealed partial class GrammarBuilder
         }
     }
 
-    private static bool HasDoorway(List<Rectangle> a, List<Rectangle> b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
-    {
-        return Holds(a, Math.Min(run.Line, run.Line - run.Shift)) && Holds(b, Math.Min(run.Line + run.Shift, run.Line + (2 * run.Shift)));
-
-        bool Holds(List<Rectangle> room, int x)
-        {
-            var front = new Rectangle(x, at - 1, 2, 3);
-            return IsCovered(CollectionsMarshal.AsSpan(room), run.IsFlipped ? FlipRectangle(front) : front);
-        }
-    }));
-
     private bool SlitPair(int a, int b, bool isJoined, bool requireThroat)
     {
         bool isCut = false;
@@ -120,37 +151,6 @@ internal sealed partial class GrammarBuilder
         }
 
         return isCut;
-    }
-
-    private static List<WallRun> FindRuns(List<Rectangle> a, List<Rectangle> b)
-    {
-        var runs = new List<WallRun>();
-        foreach (bool flip in new[] { false, true })
-        {
-            var contacts = from x in a.Select(rect => flip ? FlipRectangle(rect) : rect) from y in b.Select(rect => flip ? FlipRectangle(rect) : rect) where x.Right == y.Left || x.Left == y.Right
-                           let overlap = new Point(Math.Max(x.Top, y.Top), Math.Min(x.Bottom, y.Bottom)) where overlap.Y > overlap.X
-                           select (Line: x.Right == y.Left ? x.Right - 1 : x.Left, Shift: x.Right == y.Left ? 1 : -1, Span: overlap);
-            foreach (var group in contacts.GroupBy(contact => (contact.Line, contact.Shift)))
-            {
-                var spans = group
-                    .Select(contact => contact.Span)
-                    .OrderBy(piece => piece.X)
-                    .ToArray();
-
-                for (int i = 0; i < spans.Length; i++)
-                {
-                    (int first, int end) = (spans[i].X, spans[i].Y);
-                    for (; i + 1 < spans.Length && spans[i + 1].X <= end; i++)
-                    {
-                        end = Math.Max(end, spans[i + 1].Y);
-                    }
-
-                    runs.Add(new WallRun(flip, group.Key.Line, group.Key.Shift, new Point(first, end)));
-                }
-            }
-        }
-
-        return runs;
     }
 
     private bool CutSlit(int a, int b, WallRun run, int width, int stub, int at, bool requireThroat)
@@ -289,7 +289,7 @@ internal sealed partial class GrammarBuilder
 
         ShiftParts(west, cutWest);
         ShiftParts(east, -cutEast);
-        _parts[hub].Rects = [Rectangle.FromLTRB(box.Left + cutWest, box.Top, box.Right - cutEast, box.Bottom)];
+        _parts[hub].Rects[0] = Rectangle.FromLTRB(box.Left + cutWest, box.Top, box.Right - cutEast, box.Bottom);
     }
 
     private void ReserveHoleWalls(Rule rule)
