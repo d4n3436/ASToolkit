@@ -31,8 +31,6 @@ internal sealed class RoomFurnisher
     private const float SeatSlack = 0.3f;
     private const float SeatReach = 0.7f;
     private const float FrontSpan = 60;
-    private static readonly WallSides[] Sides = [WallSides.UpperBack, WallSides.UpperSlash, WallSides.LowerBack, WallSides.LowerSlash];
-    private static readonly RoomProgram EmptyProgram = new([[0, 0], [0, 0], [0, 0], [0, 0]], false, 0, [], []);
 
     private readonly FurnitureGrammar _grammar;
     private readonly ObjectTable _objects;
@@ -44,137 +42,58 @@ internal sealed class RoomFurnisher
     private readonly float _sizeShare;
     private readonly bool _isRubble;
     private readonly WallSet _wallSet;
-    private readonly List<Decor> _placed = [];
-    private readonly HashSet<Point> _reachable = [];
+    private readonly List<Decor> _placed;
+    private readonly HashSet<Point> _blocked;
+    private readonly FurnitureRoom _room;
+    private readonly RoomProgram _program;
+    private readonly RoomType? _type;
+    private readonly List<FloorPiece> _floor;
+    private readonly Dictionary<PieceFamily, FamilyPalette> _palette = [];
+    private readonly Dictionary<Arrangement, int> _placedCounts = [];
     private readonly List<Angle> _keptDirections = [];
     private readonly List<float> _keptWeights = [];
-    private readonly HashSet<Point> _reached = [];
     private readonly HashSet<Point> _footprint = [];
     private readonly List<Point> _openCells = [];
-    private readonly Queue<Point> _reachQueue = new();
 
-    private FurnitureRoom _room = null!;
-    private RoomProgram _program = null!;
-    private HashSet<Point> _blocked = [];
     private Point[] _order = [];
-    private List<FloorPiece> _floor = [];
-    private RoomType? _type;
-    private Dictionary<PieceFamily, (KnownObject? Main, KnownObject? Second, float Share)> _palette = [];
-    private Dictionary<Arrangement, int> _placedCounts = [];
     private int _anchors;
     private bool _isForced;
     private bool _isInScene;
 
-    public RoomFurnisher(FurnitureGrammar grammar, ObjectTable objects, Random rng, Grid grid, Occupancy occupancy, WallSet wallSet, WallClearanceTable clearance, bool rubble)
+    public RoomFurnisher(LevelFurnisher level, FurnitureRoom room, RoomProgram program, RoomType? type)
     {
-        _wallSet = wallSet;
-        _isRubble = rubble;
-        _grammar = grammar;
-        _objects = objects;
-        _rng = rng;
-        _grid = grid;
-        _occupancy = occupancy;
-        _reserved = new HashSet<Point>(occupancy.Reserved);
-        _clearance = clearance;
-        _sizeShare = grammar.Families.Values
-            .Where(family => family.Extent > 0)
-            .Select(family => family.Extent / GetSizeSteps(family.Pieces[0]))
-            .Order()
-            .ElementAt(grammar.Families.Values.Count(family => family.Extent > 0) / 2);
-    }
-
-    public IReadOnlyList<Decor> Furnished => _placed;
-
-    public HashSet<Point> Blocked { get; } = [];
-
-    public void FurnishRooms(IReadOnlyList<FurnishedRoom> rooms, IReadOnlyList<SceneRequest> scenes)
-    {
-        var held = scenes.ToList();
-        var done = new HashSet<int>();
-        foreach (var region in rooms.OrderBy(region => scenes.Any(scene => scene.Room == region.Id) ? 0 : 1))
-        {
-            var type = region.IsHall ? RoomType.Hall : region.Type ?? RoomType.Passage;
-            type = _grammar.Aliases.GetValueOrDefault(type, type);
-            var own = held.Where(scene => scene.Room == region.Id).ToArray();
-            done.Add(region.Id);
-            if (!region.IsDressed && own.Length == 0)
-            {
-                continue;
-            }
-
-            var room = new FurnitureRoom(_grid, _occupancy.Walls, region.Floor, region.Cells, _reserved);
-            var program = region.IsDressed ? _grammar.Types.GetValueOrDefault(type, EmptyProgram) : EmptyProgram;
-            if (region.IsLong)
-            {
-                program = program with { Arrangements = program.Arrangements.Where(arrangement => arrangement.Family != PieceFamily.Table).ToArray() };
-            }
-
-            foreach (var scene in FurnishRoom(room, program, own, region.IsDressed ? type : null))
-            {
-                int[] next = scene.Fallbacks.SkipWhile(done.Contains).ToArray();
-                if (next.Length > 0)
-                {
-                    held.Add(scene with { Room = next[0], Fallbacks = next[1..] });
-                }
-            }
-        }
-
-        AddGibs();
-    }
-
-    private static float GetRate(Arrangement arrangement) => arrangement.Share * arrangement.PerHundredCells.Sum();
-
-    private static WallSides GetSharedSide(LinedSpot first, LinedSpot second) =>
-        Sides.FirstOrDefault(face => (first.Faces & second.Faces & face) != 0 && GetCoordinateAcrossFace(first.Cell, face) == GetCoordinateAcrossFace(second.Cell, face));
-
-    private static bool IsPair(LinedSpot first, LinedSpot second)
-    {
-        var shared = GetSharedSide(first, second);
-        return shared != 0 && (first.Faces ^ second.Faces) == (shared is WallSides.UpperBack or WallSides.LowerBack ? WallSides.UpperSlash | WallSides.LowerSlash : WallSides.UpperBack | WallSides.LowerBack)
-            || (first.Faces | second.Faces) is (WallSides.UpperBack | WallSides.LowerBack) or (WallSides.UpperSlash | WallSides.LowerSlash) && MathF.Abs(first.Along - second.Along) < MiddleSlack;
-    }
-
-    private static int GetSpan(WallLine side) => GetCoordinateAlongFace(side.Cells[^1], side.Face) - GetCoordinateAlongFace(side.Cells[0], side.Face) + 1;
-
-    private static float GetLiningDistance(Lining lining, WallSides face) => (face & WallSides.Far) != 0 ? lining.FarDistance : lining.NearDistance;
-
-    private static bool Overlaps(RectangleF first, RectangleF second)
-    {
-        var overlap = RectangleF.Intersect(first, second);
-        return overlap is { Width: > 0.02f, Height: > 0.02f };
-    }
-
-    private static PointF FromPartner(PointF partner, Seat seat, PointF offset)
-    {
-        var normal = GetNormal(seat.Face);
-        return new PointF(partner.X - normal.X * offset.X - normal.Y * offset.Y, partner.Y - normal.Y * offset.X - normal.X * offset.Y);
-    }
-
-    private static float GetPairValue(Dictionary<FamilyPair, float> table, KnownObject first, KnownObject second)
-    {
-        var pair = FamilyPair.FromPieces(first, second);
-        return pair is null ? 0 : table.GetValueOrDefault(pair.Value);
-    }
-
-    private List<SceneRequest> FurnishRoom(FurnitureRoom room, RoomProgram program, SceneRequest[] scenes, RoomType? type)
-    {
+        _grammar = level.Grammar;
+        _objects = level.Objects;
+        _rng = level.Random;
+        _grid = level.Grid;
+        _occupancy = level.Occupancy;
+        _reserved = level.Reserved;
+        _clearance = level.Clearance;
+        _sizeShare = level.SizeShare;
+        _isRubble = level.IsRubble;
+        _wallSet = level.WallSet;
+        _placed = level.Furnished;
+        _blocked = level.Blocked;
         _room = room;
-        _type = type;
         _program = program;
-        _blocked = [];
-        _reachable.Clear();
-        _floor = [];
-        _palette = [];
-        _placedCounts = [];
-        _anchors = 0;
+        _type = type;
+        _floor = _placed
+            .Where(piece => IsStanding(piece.Id, piece.Z) && room.Cells.Contains(room.GetCell(piece.Point)))
+            .Select(piece => new FloorPiece(piece.Point, piece.Id, piece.Direction, RectangleF.Empty))
+            .ToList();
+    }
+
+    public List<SceneRequest> FurnishRoom(SceneRequest[] scenes)
+    {
         _isInScene = true;
         var missed = new List<SceneRequest>();
-        var lined = new List<SceneRequest>();
+        var lined = new List<LinedScene>();
         foreach (var scene in scenes)
         {
-            if (scene.At is null && _grammar.Scenes[scene.Anchor].Kind == ArrangementKind.Lined)
+            var lining = scene.At is null ? _grammar.Scenes[scene.Anchor].Lining : null;
+            if (lining is not null)
             {
-                lined.Add(scene);
+                lined.Add(new LinedScene(scene, lining));
             }
             else if (!StandScene(scene))
             {
@@ -182,20 +101,20 @@ internal sealed class RoomFurnisher
             }
         }
 
-        foreach (var group in lined.GroupBy(scene => scene.Anchor))
+        foreach (var group in lined.GroupBy(linedScene => linedScene.Scene.Anchor))
         {
-            missed.AddRange(group.Skip(PlaceLined(group.Key, _grammar.Scenes[group.Key].Lining!, group.Count())));
+            missed.AddRange(group.Skip(PlaceLined(group.Key, group.First().Lining, group.Count())).Select(linedScene => linedScene.Scene));
         }
 
         _isInScene = false;
 
-        int units = program.ByWall ? room.WallHalfCells : room.HalfCells;
-        float target = DrawRandom(program.PiecesPerHundredCells[GetBand(DensityBands)]) * units / 100;
-        bool big = room.HalfCells >= BigRoomCells;
-        var fitting = program.Arrangements.Where(arrangement => arrangement.Family is null || !_grammar.Families.TryGetValue(arrangement.Family.Value, out var family) || _room.HalfCells >= family.MinCells).ToArray();
+        int units = _program.ByWall ? _room.WallHalfCells : _room.HalfCells;
+        float target = DrawRandom(_program.PiecesPerHundredCells[GetBand(DensityBands)]) * units / 100;
+        bool big = _room.HalfCells >= BigRoomCells;
+        var fitting = _program.Arrangements.Where(arrangement => arrangement.Family is null || !_grammar.Families.TryGetValue(arrangement.Family.Value, out var family) || _room.HalfCells >= family.MinCells).ToArray();
         var lead = fitting.FirstOrDefault(arrangement => arrangement.Signature);
-        var held = fitting.Where(arrangement => _rng.NextSingle() < (arrangement == lead ? program.SignatureShare : big ? arrangement.BigShare : arrangement.Share)).ToList();
-        var extra = type == RoomType.Hall ? [] : fitting.Except(held).ToList();
+        var held = fitting.Where(arrangement => _rng.NextSingle() < (arrangement == lead ? _program.SignatureShare : big ? arrangement.BigShare : arrangement.Share)).ToList();
+        var extra = _type == RoomType.Hall ? [] : fitting.Except(held).ToList();
 
         for (int attempt = 0; lead is not null && held.Contains(lead) && attempt < Tries; attempt++)
         {
@@ -242,25 +161,55 @@ internal sealed class RoomFurnisher
 
         var cover = lead?.Kind is ArrangementKind.Far or ArrangementKind.Heap
             ? lead
-            : program.Arrangements.FirstOrDefault(arrangement => arrangement.Kind == ArrangementKind.Far);
+            : _program.Arrangements.FirstOrDefault(arrangement => arrangement.Kind == ArrangementKind.Far);
 
-        if (program.CoverFarWalls && room.HalfCells < program.CoverBelowCells && cover is not null)
+        if (_program.CoverFarWalls && _room.HalfCells < _program.CoverBelowCells && cover is not null)
         {
             CoverFarWalls(cover);
         }
 
-        if (type is not null)
+        if (_type is not null)
         {
-            DressRoom(type.Value);
+            DressRoom(_type.Value);
         }
 
         return missed;
     }
 
+    private static float GetRate(Arrangement arrangement) => arrangement.Share * arrangement.PerHundredCells.Sum();
+
+    private static WallSides GetSharedSide(LinedSpot first, LinedSpot second) =>
+        Sides.FirstOrDefault(face => (first.Faces & second.Faces & face) != 0 && GetCoordinateAcrossFace(first.Cell, face) == GetCoordinateAcrossFace(second.Cell, face));
+
+    private static bool IsPair(LinedSpot first, LinedSpot second)
+    {
+        var shared = GetSharedSide(first, second);
+        return shared != 0 && (first.Faces ^ second.Faces) == (shared is WallSides.UpperBack or WallSides.LowerBack ? WallSides.UpperSlash | WallSides.LowerSlash : WallSides.UpperBack | WallSides.LowerBack)
+            || (first.Faces | second.Faces) is (WallSides.UpperBack | WallSides.LowerBack) or (WallSides.UpperSlash | WallSides.LowerSlash) && MathF.Abs(first.Along - second.Along) < MiddleSlack;
+    }
+
+    private static int GetSpan(WallLine side) => GetCoordinateAlongFace(side.Cells[^1], side.Face) - GetCoordinateAlongFace(side.Cells[0], side.Face) + 1;
+
+    private static float GetLiningDistance(Lining lining, WallSides face) => (face & WallSides.Far) != 0 ? lining.FarDistance : lining.NearDistance;
+
+    private static bool Overlaps(RectangleF first, RectangleF second) => RectangleF.Intersect(first, second) is { Width: > 0.02f, Height: > 0.02f };
+
+    private static PointF FromPartner(PointF partner, Seat seat, PointF offset)
+    {
+        var normal = GetNormal(seat.Face);
+        return new PointF(partner.X - normal.X * offset.X - normal.Y * offset.Y, partner.Y - normal.Y * offset.X - normal.X * offset.Y);
+    }
+
+    private static float GetPairValue(Dictionary<FamilyPair, float> table, KnownObject first, KnownObject second)
+    {
+        var pair = FamilyPair.FromPieces(first, second);
+        return pair is null ? 0 : table.GetValueOrDefault(pair.Value);
+    }
+
     private void DressRoom(RoomType type)
     {
-        var farCells = _room.Walls
-            .Where(wall => (wall.Face & WallSides.Far) != 0)
+        var farCells = _room
+            .GetWalls(true)
             .SelectMany(wall => wall.Cells.Where(cell => !_room.Openings.Contains(cell)).Select(cell => (Cell: cell, wall.Face)))
             .ToArray();
 
@@ -294,7 +243,7 @@ internal sealed class RoomFurnisher
 
     private void CoverFarWalls(Arrangement cover)
     {
-        foreach (var (face, cells) in _room.Walls.Where(wall => (wall.Face & WallSides.Far) != 0).ToArray())
+        foreach (var (face, cells) in _room.GetWalls(true))
         {
             for (int i = 0, bare = 0; i < cells.Length; i++)
             {
@@ -304,13 +253,13 @@ internal sealed class RoomFurnisher
                     continue;
 
                 var stretch = cells[(i + 1 - BareWallCells)..(i + 1)];
-                if (cover.Kind == ArrangementKind.Heap)
+                if (cover.Family is null)
                 {
-                    PlaceHeap(0, 0, new WallFace(face, stretch[BareWallCells / 2]));
+                    PlaceHeap(0, 0, new WallLine(face, [stretch[BareWallCells / 2]]));
                 }
                 else
                 {
-                    PlaceRun(face, stretch, GetCoordinateAlongFace(stretch[0], face) + 0.5f, cover.Family!.Value, cover.Members, DrawModules(cover));
+                    PlaceRun(face, stretch, GetCoordinateAlongFace(stretch[0], face) + 0.5f, cover.Family.Value, cover.Members, DrawModules(cover));
                 }
 
                 bare = 0;
@@ -341,16 +290,16 @@ internal sealed class RoomFurnisher
         _isForced = force;
         switch (arrangement.Kind)
         {
-            case ArrangementKind.Grid or ArrangementKind.Open when id is not null && _room.Interior.Length > 0:
-                PlaceGrid(arrangement.Family!.Value, arrangement.Kind == ArrangementKind.Open ? 1 : modules);
+            case ArrangementKind.Grid or ArrangementKind.Open when id is not null && arrangement.Family is not null && _room.Interior.Length > 0:
+                PlaceGrid(arrangement.Family.Value, arrangement.Kind == ArrangementKind.Open ? 1 : modules);
                 break;
-            case ArrangementKind.Far or ArrangementKind.Near or ArrangementKind.Grid or ArrangementKind.Open:
+            case ArrangementKind.Far or ArrangementKind.Near or ArrangementKind.Grid or ArrangementKind.Open when arrangement.Family is not null:
                 bool far = arrangement.Kind != ArrangementKind.Near;
-                var runs = _room.Walls.Where(wall => (wall.Face & WallSides.Far) != 0 == far).ToArray();
+                var runs = _room.GetWalls(far);
                 for (int attempt = 0; runs.Length > 0 && _anchors == before && attempt < Tries; attempt++)
                 {
                     var (face, cells) = runs[_rng.NextWeighted(runs.Select(run => (float)run.Cells.Length).ToArray())];
-                    PlaceRun(face, cells, GetCoordinateAlongFace(cells[0], face) + 0.5f + _rng.NextSingle() * (cells.Length - 1), arrangement.Family!.Value, arrangement.Members,
+                    PlaceRun(face, cells, GetCoordinateAlongFace(cells[0], face) + 0.5f + _rng.NextSingle() * (cells.Length - 1), arrangement.Family.Value, arrangement.Members,
                         arrangement.Kind == ArrangementKind.Open ? 1 : modules);
                 }
 
@@ -364,11 +313,11 @@ internal sealed class RoomFurnisher
         return _anchors > before;
     }
 
-    private void PlaceAlongEveryWall(Arrangement arrangement)
+    private void PlaceAlongEveryWall(Arrangement arrangement, PieceFamily family)
     {
         bool far = arrangement.Kind == ArrangementKind.Far;
-        var spots = _room.Walls
-            .Where(wall => (wall.Face & WallSides.Far) != 0 == far)
+        var spots = _room
+            .GetWalls(far)
             .SelectMany(wall => Enumerable.Range(0, WallSteps * (wall.Cells.Length - 1) + 1).Select(step => (wall.Face, wall.Cells, Along: GetCoordinateAlongFace(wall.Cells[0], wall.Face) + 0.5f + step / (float)WallSteps)))
             .ToArray();
 
@@ -377,7 +326,7 @@ internal sealed class RoomFurnisher
         _isForced = true;
         for (int i = 0; i < spots.Length && _anchors == before; i++)
         {
-            PlaceRun(spots[i].Face, spots[i].Cells, spots[i].Along, arrangement.Family!.Value, arrangement.Members, arrangement.Modules[0]);
+            PlaceRun(spots[i].Face, spots[i].Cells, spots[i].Along, family, arrangement.Members, arrangement.Modules[0]);
         }
 
         _isForced = false;
@@ -517,9 +466,11 @@ internal sealed class RoomFurnisher
 
                 float weight = walls.Min(wall => MathF.Pow((float)shortest / GetSideSpan(wall, cell), 4));
                 spots.AddRange(dirs
-                    .Select(pair => (Direction: pair.Key, Share: pair.Value, First: GetModules(id).GetValueOrDefault(pair.Key, []).FirstOrDefault(piece => piece.Id == lining.Id && piece.Slot == 0)))
-                    .Where(entry => entry.First is not null)
-                    .Select(entry => new LinedSpot(new PointF(at.X - entry.First!.U, at.Y - entry.First.V), entry.Direction, entry.Share * weight, cell, mask, along)));
+                    .SelectMany(pair => GetModules(id)
+                        .GetValueOrDefault(pair.Key, [])
+                        .Where(piece => piece.Id == lining.Id && piece.Slot == 0)
+                        .Take(1)
+                        .Select(first => new LinedSpot(new PointF(at.X - first.U, at.Y - first.V), pair.Key, pair.Value * weight, cell, mask, along))));
             }
         }
 
@@ -565,16 +516,7 @@ internal sealed class RoomFurnisher
         int rows = rule.IsSymmetricGroup ? (modules >= 4 && modules % 2 == 0 ? 2 : 1) : modules >= 4 ? 2 : 1;
         float extent = GetExtent(id.Value);
         float step = rule.IsSymmetricGroup && rows == 1 && modules >= LongRow ? extent : MathF.Max(extent, rule.GridStep), across = MathF.Max(extent, rule.GridAcross);
-        int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
-        foreach (var cell in _room.Cells)
-        {
-            minX = Math.Min(minX, cell.X);
-            maxX = Math.Max(maxX, cell.X);
-            minY = Math.Min(minY, cell.Y);
-            maxY = Math.Max(maxY, cell.Y);
-        }
-
-        bool alongU = maxX - minX >= maxY - minY;
+        bool alongU = _room.Bounds.Width >= _room.Bounds.Height;
         var seeds = modules == 1 ? GetOpenCells() : _room.Interior;
         if (_order.Length < seeds.Length)
         {
@@ -657,7 +599,7 @@ internal sealed class RoomFurnisher
         return _openCells.Count > 0 ? CollectionsMarshal.AsSpan(_openCells) : _room.Interior;
     }
 
-    private void PlaceHeap(float openShare, float nearShare, WallFace? at)
+    private void PlaceHeap(float openShare, float nearShare, WallLine? at)
     {
         var heap = _grammar.Heap;
         var coreFamily = _rng.NextWeighted(heap.Core);
@@ -698,8 +640,9 @@ internal sealed class RoomFurnisher
                 .SelectMany(member => GetHeapOffsets(member.Id, piece).OrderBy(_ => _rng.Next()).Select(offset => new PointF(member.Point.X + offset.X, member.Point.Y + offset.Y)))
                 .Where(spot => _room.WallSteps.GetValueOrDefault(_room.GetCell(spot)) == 0 == byWall)
                 .Concat(along)
+                .Where(spot => PlaceModule(piece, spot, GetDirection(piece, spot)))
                 .Cast<PointF?>()
-                .FirstOrDefault(spot => PlaceModule(piece, spot!.Value, GetDirection(piece, spot.Value)));
+                .FirstOrDefault();
 
             if (landed is not null)
             {
@@ -742,7 +685,7 @@ internal sealed class RoomFurnisher
         }
     }
 
-    private PointF? GetHeapSpot(KnownObject id, float openShare, float nearShare, WallFace? at)
+    private PointF? GetHeapSpot(KnownObject id, float openShare, float nearShare, WallLine? at)
     {
         float distance = GetRule(id)?.WallDistance ?? 0;
         if (at is null && _room.Walls.Count == 0)
@@ -752,7 +695,7 @@ internal sealed class RoomFurnisher
 
         if (at is not null)
         {
-            return FromWall(at.Value.Wall, at.Value.Face, distance, GetCoordinateAlongFace(at.Value.Wall, at.Value.Face) + 0.5f);
+            return FromWall(at.Value.Cells[0], at.Value.Face, distance, GetCoordinateAlongFace(at.Value.Cells[0], at.Value.Face) + 0.5f);
         }
 
         if (_rng.NextSingle() < openShare && _room.Interior.Length > 0)
@@ -762,8 +705,8 @@ internal sealed class RoomFurnisher
         }
 
         bool near = _rng.NextSingle() < nearShare;
-        var sides = _room.Walls
-            .Where(line => (line.Face & WallSides.Far) == 0 == near)
+        var sides = _room
+            .GetWalls(!near)
             .DefaultIfEmpty(_room.Walls[0])
             .ToArray();
 
@@ -784,16 +727,19 @@ internal sealed class RoomFurnisher
                 PlaceArrangement(arrangement, true);
             }
 
+            if (arrangement.Family is null)
+                return _anchors > before;
+
             if (_anchors == before && arrangement.Kind is ArrangementKind.Far or ArrangementKind.Near)
             {
-                PlaceAlongEveryWall(arrangement);
+                PlaceAlongEveryWall(arrangement, arrangement.Family.Value);
             }
 
             if (_anchors != before || !first || _room.Interior.Length <= 0)
                 return _anchors > before;
 
             _isForced = true;
-            PlaceGrid(arrangement.Family!.Value, 1);
+            PlaceGrid(arrangement.Family.Value, 1);
             _isForced = false;
 
             return _anchors > before;
@@ -853,11 +799,6 @@ internal sealed class RoomFurnisher
         var near = _room.ToWorld(front);
         var far = _room.ToWorld(behind);
         return near.Y > far.Y && MathF.Abs(near.X - far.X) < FrontSpan && front.DistanceTo(behind) < _grammar.Splatter.FrontReach;
-    }
-
-    private float GetWallReach(PointF point, WallSides side)
-    {
-        return _occupancy.Walls.CastRay(point.ToVector2(), side, _occupancy.Cells, 3);
     }
 
     private bool IsFree(RectangleF box)
@@ -953,7 +894,7 @@ internal sealed class RoomFurnisher
         _footprint.IntersectWith(_room.Cells);
         bool standing = IsStanding(id, z);
         if (_grammar.AddOnOnly.Contains(id) || !_room.Cells.Contains(cell) || standing && !isModule && !IsInside(id, point, direction, WallSides.None) || _reserved.Contains(cell) && (standing || !_isInScene)
-            || _footprint.Overlaps(_room.Openings))
+            || _footprint.Overlaps(_room.Kept))
         {
             return false;
         }
@@ -967,11 +908,6 @@ internal sealed class RoomFurnisher
                     return false;
                 }
             }
-        }
-
-        if (!IsJoinedWithoutFootprint())
-        {
-            return false;
         }
 
         if (standing)
@@ -989,7 +925,9 @@ internal sealed class RoomFurnisher
     }
 
     private bool IsCorpseCramped(PointF point) =>
-        GetWallReach(point, WallSides.LowerBack) < _grammar.Splatter.NearWallReach || GetWallReach(point, WallSides.LowerSlash) < _grammar.Splatter.NearWallReach || _floor.Any(piece => IsInFront(piece.Point, point));
+        _occupancy.WallGrid.CastRay(point.ToVector2(), WallSides.LowerBack, _occupancy.Cells, 3) < _grammar.Splatter.NearWallReach
+        || _occupancy.WallGrid.CastRay(point.ToVector2(), WallSides.LowerSlash, _occupancy.Cells, 3) < _grammar.Splatter.NearWallReach
+        || _floor.Any(piece => IsInFront(piece.Point, point));
 
     private bool IsStanding(KnownObject id, float z) => z <= 0 && !id.IsAttached && (id.Family is not null || _objects.GetBlocking(id) == BlockingClass.Solid);
 
@@ -1004,11 +942,6 @@ internal sealed class RoomFurnisher
         var world = _room.ToWorld(point);
         var cell = _room.GetCell(point);
         _blocked.UnionWith(_footprint);
-        Blocked.UnionWith(_footprint);
-        if (_footprint.Count > 0)
-        {
-            _reachable.Clear();
-        }
 
         if (IsStanding(id, z))
         {
@@ -1118,7 +1051,7 @@ internal sealed class RoomFurnisher
         }
     }
 
-    private SeatSpot? GetSeat(CorpsePose pose, Seat seat)
+    private (PointF Point, int Partner)? GetSeat(CorpsePose pose, Seat seat)
     {
         int[] pieces = Enumerable.Range(0, _floor.Count)
             .Where(index => GetFaceOffsets(pose, seat, _floor[index].Id, _floor[index].Direction).Length > 0)
@@ -1129,7 +1062,7 @@ internal sealed class RoomFurnisher
             int i = pieces[_rng.Next(pieces.Length)];
             var piece = _floor[i];
             var offsets = GetFaceOffsets(pose, seat, piece.Id, piece.Direction);
-            return new SeatSpot(FromPartner(piece.Point, seat, offsets[_rng.Next(offsets.Length)]), i);
+            return (FromPartner(piece.Point, seat, offsets[_rng.Next(offsets.Length)]), i);
         }
 
         var walls = _room.Walls.Where(wall => wall.Face == seat.Face).ToArray();
@@ -1140,7 +1073,7 @@ internal sealed class RoomFurnisher
 
         var cells = walls[_rng.Next(walls.Length)].Cells;
         var cell = cells[_rng.Next(cells.Length)];
-        return new SeatSpot(FromWall(cell, seat.Face, seat.WallDistance[_wallSet], GetCoordinateAlongFace(cell, seat.Face) + _rng.NextSingle()), -1);
+        return (FromWall(cell, seat.Face, seat.WallDistance[_wallSet], GetCoordinateAlongFace(cell, seat.Face) + _rng.NextSingle()), -1);
     }
 
     private PointF[] GetFaceOffsets(CorpsePose pose, Seat seat, KnownObject id, Angle direction)
@@ -1158,7 +1091,7 @@ internal sealed class RoomFurnisher
 
     private bool IsSeated(CorpsePose pose, Seat seat, PointF point)
     {
-        var wall = _occupancy.Walls.FindNearestWall(point.ToVector2());
+        var wall = _occupancy.WallGrid.FindNearestWall(point.ToVector2());
         var normal = GetNormal(seat.Face);
         bool between = wall is not null && _floor.Any(piece =>
         {
@@ -1189,89 +1122,6 @@ internal sealed class RoomFurnisher
     }
 
     private bool IsFloor(PointF point) => _room.Cells.Contains(_room.GetCell(point)) && !_reserved.Contains(_room.GetCell(point));
-
-    private void AddGibs()
-    {
-        var splatter = _grammar.Splatter;
-        var left = _placed
-            .Where(piece => piece.Id == KnownObject.SmallBloodPool)
-            .Select(piece => piece.Point)
-            .ToList();
-
-        while (left.Count > 0)
-        {
-            var cluster = new List<PointF> { left[^1] };
-            left.RemoveAt(left.Count - 1);
-            for (int i = 0; i < cluster.Count; i++)
-            {
-                var seed = cluster[i];
-                cluster.AddRange(left.Where(point => point.DistanceTo(seed) < splatter.GibReach));
-                left.RemoveAll(point => point.DistanceTo(seed) < splatter.GibReach);
-            }
-
-            for (int gib = cluster.Count >= splatter.GibBlood ? cluster.Count / splatter.BloodPerGib : 0; gib > 0; gib--)
-            {
-                AddObject(KnownObject.FlyingGibs, cluster[_rng.Next(cluster.Count)], 0, _rng.NextAngle());
-            }
-        }
-    }
-
-    private bool IsJoinedWithoutFootprint()
-    {
-        var kept = _room.Kept;
-        if (_footprint.Count == 0 || kept.Count == 0)
-        {
-            return true;
-        }
-
-        if (_reachable.Count == 0)
-        {
-            FindReachableCells(false, _reachable);
-        }
-
-        FindReachableCells(true, _reached);
-        foreach (var cell in kept)
-        {
-            if (!_reached.Contains(cell))
-            {
-                return false;
-            }
-        }
-
-        foreach (var cell in _reachable)
-        {
-            if (!_footprint.Contains(cell) && !_reached.Contains(cell))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private void FindReachableCells(bool excludeFootprint, HashSet<Point> reached)
-    {
-        reached.Clear();
-        foreach (var first in _room.Kept)
-        {
-            reached.Add(first);
-            _reachQueue.Enqueue(first);
-            break;
-        }
-
-        while (_reachQueue.TryDequeue(out var cell))
-        {
-            for (int index = 0; index < 4; index++)
-            {
-                var (next, edge) = GetNeighbor(cell, index);
-                if (_room.Cells.Contains(next) && !_blocked.Contains(next) && !(excludeFootprint && _footprint.Contains(next)) && !_occupancy.Walls.IsShut(edge)
-                    && reached.Add(next))
-                {
-                    _reachQueue.Enqueue(next);
-                }
-            }
-        }
-    }
 
     private bool IsTooClose(FloorPiece other, KnownObject id, PointF point, Angle direction, bool anchor)
     {
@@ -1308,7 +1158,7 @@ internal sealed class RoomFurnisher
             }
         }
 
-        return _room.Cells.Contains(_room.GetCell(point)) && (!_clearance.TryGetClearance(id, out float least, out _) || _occupancy.Walls.MeasureClearance(_room.ToWorld(point)) >= least - 0.01f);
+        return _room.Cells.Contains(_room.GetCell(point)) && (!_clearance.TryGetClearance(id, out float least, out _) || _occupancy.WallGrid.MeasureClearance(_room.ToWorld(point)) >= least - 0.01f);
     }
 
     private FurnitureFamily? GetRule(KnownObject id)
@@ -1320,10 +1170,8 @@ internal sealed class RoomFurnisher
     private float GetExtent(KnownObject id)
     {
         float extent = GetRule(id)?.Extent ?? 0;
-        return extent > 0 ? extent : MathF.Max(MinStep, _sizeShare * GetSizeSteps(id));
+        return extent > 0 ? extent : MathF.Max(MinStep, _sizeShare * LevelFurnisher.GetSizeSteps(_objects, _grid, id));
     }
-
-    private float GetSizeSteps(KnownObject id) => _objects.Contains(id) ? MathF.Max(_objects[id].Size.X / _grid.Step.X, _objects[id].Size.Y / _grid.Step.Y) : 1;
 
     private int GetBand(int[] bands) => Array.FindLastIndex(bands, band => band <= _room.HalfCells);
 
@@ -1353,7 +1201,7 @@ internal sealed class RoomFurnisher
             var weights = rule is null ? [] : rule.Ids;
             var main = DrawRandom(weights);
             var second = rule is null || _rng.NextSingle() >= rule.MixShare ? null : DrawRandom(weights.Where(pair => pair.Key != main).ToDictionary(pair => pair.Key, pair => pair.Value));
-            _palette[family.Value] = palette = (main, second, rule?.MinorityShare ?? 0);
+            _palette[family.Value] = palette = new FamilyPalette(main, second, rule?.MinorityShare ?? 0);
         }
 
         return palette.Second is not null && _rng.NextSingle() < palette.Share ? palette.Second : palette.Main;

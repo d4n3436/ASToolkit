@@ -7,8 +7,7 @@ internal readonly record struct FamilyPair
 {
     public FamilyPair(PieceFamily first, PieceFamily second)
     {
-        First = first <= second ? first : second;
-        Second = first <= second ? second : first;
+        (First, Second) = first <= second ? (first, second) : (second, first);
     }
 
     public PieceFamily First { get; }

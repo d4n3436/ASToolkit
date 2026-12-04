@@ -2,7 +2,7 @@ using ASToolkit.Formats;
 
 namespace ASToolkit.Generation.Placement;
 
-internal static partial class RaisedFootprints
+internal sealed partial class Occupancy
 {
     private static readonly Dictionary<KnownObject, Box[][]> Footprints = new()
     {

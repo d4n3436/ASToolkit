@@ -11,32 +11,54 @@ internal sealed partial class ContentStage
     private const float HallRatio = 2.5f;
     private const float BlastReach = 500;
 
-    private void FurnishLevel()
+    private int _furnished;
+
+    private LevelFurnisher CreateFurnisher()
     {
         var wallSet = _brief.WallSet;
         bool rubble = _structure.Grid.IsBasement && _rng.NextSingle() < Grammar.RubbleShare;
-        var furnisher = new RoomFurnisher(FurnitureGrammar.For(wallSet), _objects, new Random(_rng.Next()), _structure.Grid, _occupancy, wallSet, _model.GetWallClearance(wallSet), rubble);
-        furnisher.FurnishRooms(GetFurnishedRooms(), GetSceneRequests());
-        foreach (var piece in furnisher.Furnished)
+        return new LevelFurnisher(FurnitureGrammar.For(wallSet), _objects, new Random(_rng.Next()), _structure.Grid, _occupancy, wallSet, _model.GetWallClearance(wallSet), rubble);
+    }
+
+    private void StandWarehouseSites(LevelFurnisher furnisher)
+    {
+        var rooms = GetFurnishedRooms()
+            .Select(room => room with { IsDressed = false })
+            .ToArray();
+
+        furnisher.StandScenes(rooms, _planned.Select(site => new SceneRequest(site.Room.Id, KnownObject.DynamiteSite, null, default, site.Fallbacks)).ToArray());
+        foreach (var piece in WriteFurnished(furnisher))
         {
-            var world = _structure.Grid.ToWorld(piece.Point.ToVector2());
-            _structure.Writer.Add(piece.Id, world, piece.Z, piece.Direction, false, piece.Payload.Length == 0 ? null : piece.Payload);
             if (piece.Id == KnownObject.DynamiteSite)
             {
+                var world = _structure.Grid.ToWorld(piece.Point.ToVector2());
                 _sites.Add(new StoodSite(world, _level[_structure.Cells.GetValueOrDefault(_structure.Grid.GetCell(world), _flow.Start)]));
             }
         }
 
-        _occupancy.Taken.UnionWith(furnisher.Blocked);
         if (_sites.Count < _brief.DynamiteSites)
         {
             StandFloorSites(_planned.Take(_brief.DynamiteSites - _sites.Count));
         }
+    }
 
-        if (_sites.Count < _brief.DynamiteSites)
+    private void FurnishLevel(LevelFurnisher furnisher)
+    {
+        furnisher.FurnishRooms(GetFurnishedRooms(), GetSceneRequests());
+        WriteFurnished(furnisher);
+    }
+
+    private ReadOnlySpan<Decor> WriteFurnished(LevelFurnisher furnisher)
+    {
+        var added = furnisher.Furnished.Skip(_furnished).ToArray();
+        foreach (var piece in added)
         {
-            _level.Fail($"Only {_sites.Count} of {_brief.DynamiteSites} sites fit.");
+            _structure.Writer.Add(piece.Id, _structure.Grid.ToWorld(piece.Point.ToVector2()), piece.Z, piece.Direction, false, piece.Payload.Length == 0 ? null : piece.Payload);
         }
+
+        _furnished = furnisher.Furnished.Count;
+        _occupancy.Taken.UnionWith(furnisher.Blocked);
+        return added;
     }
 
     private FurnishedRoom[] GetFurnishedRooms()
@@ -48,9 +70,8 @@ internal sealed partial class ContentStage
         {
             var cells = _roomCells[room.Id];
             int width = cells.Max(cell => cell.X) - cells.Min(cell => cell.X) + 1, length = cells.Max(cell => cell.Y) - cells.Min(cell => cell.Y) + 1;
-            bool isCloset = (room.Role & RoomRole.Closet) != 0;
             return new FurnishedRoom(room.Id, cells, floor, room.Type, room.Kind == RoomKind.Hall, Math.Max(width, length) >= HallRatio * Math.Min(width, length),
-                room.Kind == RoomKind.Room && room.Type != RoomType.Passage && !isCloset);
+                room.Kind == RoomKind.Room && room.Type != RoomType.Passage && (room.Role & RoomRole.Closet) == 0);
         })
             .ToArray();
     }
@@ -63,8 +84,7 @@ internal sealed partial class ContentStage
         {
             var rooms = _level.Rooms.Where(room => room.Role.HasFlag(RoomRole.GateRoom) && _roomCells.ContainsKey(room.Id)).ToArray();
             rooms = rooms.Length > 0 ? rooms : [key];
-            int count = Math.Max(rooms.Length, (int)MathF.Round(rooms.Length * _model.Encounters.GeneratorsPerRoom));
-            requests.AddRange(Enumerable.Range(0, count).Select(index => new SceneRequest(rooms[index % rooms.Length].Id, KnownObject.Generator, null, default, [])));
+            requests.AddRange(Enumerable.Range(0, Math.Max(rooms.Length, (int)MathF.Round(rooms.Length * _model.Encounters.GeneratorsPerRoom))).Select(index => new SceneRequest(rooms[index % rooms.Length].Id, KnownObject.Generator, null, default, [])));
         }
 
         if (!_structure.Grid.IsBasement)
@@ -72,7 +92,6 @@ internal sealed partial class ContentStage
             var big = _level.Rooms.Where(room => room.Kind == RoomKind.Room && room.Type != RoomType.Passage && (room.Role & RoomRole.Closet) == 0 && _roomCells.TryGetValue(room.Id, out var cells) && cells.Length >= Grammar.RackCells).ToArray();
             _rng.Shuffle(big);
             requests.AddRange(big.Take(Grammar.Racks[_rng.Next(Grammar.Racks.Length)]).Select(room => new SceneRequest(room.Id, KnownObject.Missile, null, default, [])));
-            requests.AddRange(_planned.Select(site => new SceneRequest(site.Room.Id, KnownObject.DynamiteSite, null, default, site.Fallbacks)));
         }
 
         if (_breaker is not null && _breaker.Value.Room >= 0)

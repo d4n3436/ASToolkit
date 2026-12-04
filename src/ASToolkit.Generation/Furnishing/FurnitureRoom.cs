@@ -8,13 +8,15 @@ internal sealed class FurnitureRoom
 {
     public static readonly NeighborStep[] Neighbors = [new(new Size(1, 0), WallSides.UpperBack), new(new Size(0, -1), WallSides.UpperSlash), new(new Size(-1, 0), WallSides.LowerBack), new(new Size(0, 1), WallSides.LowerSlash)];
 
-    private readonly Grid _grid;
-    private readonly Walls _walls;
+    public static readonly WallSides[] Sides = [WallSides.UpperBack, WallSides.UpperSlash, WallSides.LowerBack, WallSides.LowerSlash];
 
-    public FurnitureRoom(Grid grid, Walls walls, IReadOnlySet<Point> floor, IEnumerable<Point> cells, IReadOnlySet<Point> reserved)
+    private readonly Grid _grid;
+    private readonly WallGrid _wallGrid;
+
+    public FurnitureRoom(Grid grid, WallGrid wallGrid, IReadOnlySet<Point> floor, IEnumerable<Point> cells, IReadOnlySet<Point> reserved)
     {
         _grid = grid;
-        _walls = walls;
+        _wallGrid = wallGrid;
         Cells = cells.ToHashSet();
         Faces = Cells.ToDictionary(cell => cell, GetFaces);
         Kept = Cells.Where(reserved.Contains).ToHashSet();
@@ -23,7 +25,7 @@ internal sealed class FurnitureRoom
             for (int index = 0; index < Neighbors.Length; index++)
             {
                 var (next, edge) = GetNeighbor(cell, index);
-                if (Cells.Contains(next) || !floor.Contains(next) || _walls.IsClosed(edge))
+                if (Cells.Contains(next) || !floor.Contains(next) || _wallGrid.IsClosed(edge))
                 {
                     continue;
                 }
@@ -56,7 +58,8 @@ internal sealed class FurnitureRoom
             }
         }
 
-        int minU = Cells.Min(cell => cell.X) - 1, maxU = Cells.Max(cell => cell.X) + 1, minV = Cells.Min(cell => cell.Y) - 1, maxV = Cells.Max(cell => cell.Y) + 1;
+        Bounds = GetBounds(Cells);
+        int minU = Bounds.Left - 1, maxU = Bounds.Right, minV = Bounds.Top - 1, maxV = Bounds.Bottom;
         var outside = new HashSet<Point> { new(minU, minV) };
         var open = new Queue<Point>(outside);
         while (open.TryDequeue(out var cell))
@@ -76,8 +79,8 @@ internal sealed class FurnitureRoom
             .Where(cell => !Cells.Contains(cell) && !outside.Contains(cell))
             .ToHashSet();
 
-        Interior = Cells.Where(cell => Faces[cell] == 0 && IsSurrounded(cell)).ToArray();
-        foreach (var face in new[] { WallSides.UpperBack, WallSides.UpperSlash, WallSides.LowerBack, WallSides.LowerSlash })
+        Interior = Cells.Where(cell => Faces[cell] == 0 && Neighbors.All(neighbor => Cells.Contains(cell + neighbor.Step))).ToArray();
+        foreach (var face in Sides)
         {
             var run = new List<Point>();
             foreach (var cell in Cells.Where(cell => (Faces[cell] & face) != 0).OrderBy(cell => GetCoordinateAcrossFace(cell, face)).ThenBy(cell => GetCoordinateAlongFace(cell, face)))
@@ -99,6 +102,8 @@ internal sealed class FurnitureRoom
     }
 
     public HashSet<Point> Cells { get; }
+
+    public Rectangle Bounds { get; }
 
     public int HalfCells => Cells.Count * 4;
 
@@ -147,31 +152,23 @@ internal sealed class FurnitureRoom
         return (next, GridEdge.Between(cell, next));
     }
 
+    public WallLine[] GetWalls(bool far) => Walls.Where(wall => (wall.Face & WallSides.Far) != 0 == far).ToArray();
+
     public Point GetCell(PointF point) => _grid.GetCell(ToWorld(point));
 
     public PointF ToLattice(Vector2 world) => new(_grid.ToGrid(world));
 
     public Vector2 ToWorld(PointF point) => _grid.ToWorld(point.ToVector2());
 
-    private bool IsSurrounded(Point cell)
-    {
-        for (int index = 0; index < Neighbors.Length; index++)
-        {
-            if (!Cells.Contains(GetNeighbor(cell, index).Cell))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static Rectangle GetBounds(HashSet<Point> cells) =>
+        Rectangle.FromLTRB(cells.Min(cell => cell.X), cells.Min(cell => cell.Y), cells.Max(cell => cell.X) + 1, cells.Max(cell => cell.Y) + 1);
 
     private WallSides GetFaces(Point cell)
     {
         var faces = WallSides.None;
         foreach (var (step, face) in Neighbors)
         {
-            faces |= _walls.IsClosed(GridEdge.Between(cell, cell + step)) ? face : WallSides.None;
+            faces |= _wallGrid.IsClosed(GridEdge.Between(cell, cell + step)) ? face : WallSides.None;
         }
 
         return faces;

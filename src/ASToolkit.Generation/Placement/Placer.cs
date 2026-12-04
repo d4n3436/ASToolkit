@@ -9,46 +9,28 @@ internal sealed class Placer
 {
     private const int MaxTries = 25;
 
-    private readonly Occupancy _occupancy;
-    private readonly MapWriter _map;
-
     public Placer(Occupancy occupancy, MapWriter map, Random rng)
     {
-        _occupancy = occupancy;
-        _map = map;
+        Occupancy = occupancy;
+        Map = map;
         Rng = rng;
     }
 
     public Random Rng { get; }
 
-    public Occupancy Occupancy => _occupancy;
+    public Occupancy Occupancy { get; }
 
-    public MapWriter Map => _map;
+    public MapWriter Map { get; }
 
-    public Vector2[] GetSpots(IEnumerable<Point> cells)
-    {
-        var spots = new List<Vector2>();
-        foreach (var cell in cells)
-        {
-            var spot = _occupancy.FindSpot(cell, Rng);
-            if (spot is not null)
-            {
-                spots.Add(spot.Value);
-            }
-        }
-
-        return spots.ToArray();
-    }
+    public Vector2[] GetSpots(IEnumerable<Point> cells) => cells
+        .Select(cell => Occupancy.FindSpot(cell, Rng))
+        .OfType<Vector2>()
+        .ToArray();
 
     public bool TryPlace(KnownObject id, IReadOnlyList<Vector2> candidates, out Vector2 placed, Angle? direction = null, ReadOnlyMemory<byte> payload = default, Army? army = null,
         float z = 0, bool shouldTake = true)
     {
-        int[] order = new int[candidates.Count];
-        for (int index = 0; index < order.Length; index++)
-        {
-            order[index] = index;
-        }
-
+        int[] order = Enumerable.Range(0, candidates.Count).ToArray();
         Rng.Shuffle(order);
         int tried = 0;
         foreach (int index in order)
@@ -59,13 +41,13 @@ internal sealed class Placer
             }
 
             var facing = direction ?? new Angle((byte)Rng.Next(Angle.FullTurn));
-            if (_occupancy.CanPlace(id, candidates[index], z == 0 ? _occupancy.GetRestingHeight(id) : z, direction: facing))
+            if (Occupancy.CanPlace(id, candidates[index], z == 0 ? Occupancy.GetRestingHeight(id) : z, direction: facing))
             {
                 placed = candidates[index];
                 CommitObject(id, placed, z, facing, payload, army);
                 if (shouldTake)
                 {
-                    _occupancy.Taken.Add(_occupancy.Grid.GetCell(placed));
+                    Occupancy.Taken.Add(Occupancy.Grid.GetCell(placed));
                 }
 
                 return true;
@@ -78,9 +60,9 @@ internal sealed class Placer
 
     public void CommitObject(KnownObject id, Vector2 point, float z, Angle? direction, ReadOnlyMemory<byte> payload, Army? army)
     {
-        z = z == 0 ? _occupancy.GetRestingHeight(id) : z;
+        z = z == 0 ? Occupancy.GetRestingHeight(id) : z;
         var facing = direction ?? new Angle((byte)Rng.Next(Angle.FullTurn));
-        _occupancy.AddObject(id, point, z, facing);
-        _map.Add(id, point, z, facing, false, payload, army);
+        Occupancy.AddObject(id, point, z, facing);
+        Map.Add(id, point, z, facing, false, payload, army);
     }
 }
