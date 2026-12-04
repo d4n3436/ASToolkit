@@ -52,7 +52,5 @@ internal sealed partial class StructureBuilder
         }
 
         _edges.Clear();
-        _closets.Clear();
-        _fakeDoors.Clear();
     }
 }

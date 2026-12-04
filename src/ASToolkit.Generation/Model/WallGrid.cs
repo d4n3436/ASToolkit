@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace ASToolkit.Generation.Model;
 
-internal sealed class Walls
+internal sealed class WallGrid
 {
     private const int ClearanceSearch = 3;
     private const int NearSearch = 2;
@@ -12,7 +12,7 @@ internal sealed class Walls
     private readonly Grid _grid;
     private readonly IReadOnlyDictionary<GridEdge, EdgeKind> _edges;
 
-    public Walls(Grid grid, IReadOnlyDictionary<GridEdge, EdgeKind> edges)
+    public WallGrid(Grid grid, IReadOnlyDictionary<GridEdge, EdgeKind> edges)
     {
         _grid = grid;
         _edges = edges;
@@ -84,8 +84,6 @@ internal sealed class Walls
 
     public bool IsClosed(GridEdge edge) => _edges.TryGetValue(edge, out var kind) && kind is EdgeKind.Wall or EdgeKind.ShutDoor or EdgeKind.SecretWall;
 
-    public bool IsShut(GridEdge edge) => _edges.TryGetValue(edge, out var kind) && kind is EdgeKind.Wall or EdgeKind.ShutDoor;
-
     public NearestWall? FindNearestWall(Vector2 position)
     {
         float u = position.X;
@@ -148,11 +146,5 @@ internal sealed class Walls
         return float.PositiveInfinity;
     }
 
-    private bool IsBlocked(Point from, Point to)
-    {
-        if (Math.Abs(from.X - to.X) + Math.Abs(from.Y - to.Y) != 1)
-            return false;
-
-        return IsBlocking(GridEdge.Between(from, to));
-    }
+    private bool IsBlocked(Point from, Point to) => IsBlocking(GridEdge.Between(from, to));
 }

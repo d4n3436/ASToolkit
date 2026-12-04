@@ -83,6 +83,6 @@ public class EffectTests
     {
         var sprite = new Sprite(owner, position, direction, null, map);
         sprite.CreateChildFor(state);
-        map.DeleteSprite(sprite);
+        Map.DeleteSprite(sprite);
     }
 }

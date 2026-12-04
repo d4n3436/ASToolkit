@@ -15,17 +15,5 @@ public enum Building
     Warehouse,
 
     /// <summary>A prison.</summary>
-    Prison,
-
-    /// <summary>An office block.</summary>
-    OfficeBlock,
-
-    /// <summary>A conference building with central halls and open spaces.</summary>
-    ConferenceBuilding,
-
-    /// <summary>A school.</summary>
-    School,
-
-    /// <summary>A training complex with gyms.</summary>
-    TrainingComplex
+    Prison
 }

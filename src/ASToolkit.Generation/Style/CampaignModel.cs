@@ -65,11 +65,6 @@ public sealed class CampaignModel
     public required LinearFit EndMoney { get; init; }
 
     /// <summary>
-    /// Gets the buildings of the levels after the first in campaign order, with their shares and wall sets.
-    /// </summary>
-    public required IReadOnlyList<BuildingShare> Buildings { get; init; }
-
-    /// <summary>
     /// Gets the gate styles of the levels of each wall set in the order the campaigns introduce them.
     /// </summary>
     public required IReadOnlyDictionary<WallSet, IReadOnlyList<GateShare>> Gates { get; init; }

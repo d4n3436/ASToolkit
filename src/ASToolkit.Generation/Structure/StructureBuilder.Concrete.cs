@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
@@ -62,16 +63,10 @@ internal sealed partial class StructureBuilder
         int lastColumn = (int)MathF.Floor((centers.Max(center => center.X) + 2 * FloorStepX) / FloorStepX);
         int firstRow = (int)MathF.Floor((centers.Min(center => center.Y) - 2 * FloorStepY) / FloorStepY);
         int lastRow = (int)MathF.Floor((centers.Max(center => center.Y) + 2 * FloorStepY) / FloorStepY);
-        for (int column = firstColumn; column <= lastColumn; column++)
+        var floor = GetCheckerSpots(new Vector2(FloorStepX, FloorStepY), 0, new Point(firstColumn, firstRow), new Point(lastColumn, lastRow));
+        foreach (var spot in floor.Where(spot => near.ContainsKey(_grid.GetCell(spot))))
         {
-            for (int row = firstRow; row <= lastRow; row++)
-            {
-                var spot = new Vector2(FloorStepX * column, FloorStepY * row);
-                if (((column + row) & 1) == 0 && near.ContainsKey(_grid.GetCell(spot)))
-                {
-                    _map.Add(KnownObject.MilitaryBaseFloor, spot, 0, _rng.NextAngle());
-                }
-            }
+            _map.Add(KnownObject.MilitaryBaseFloor, spot, 0, _rng.NextAngle());
         }
     }
 

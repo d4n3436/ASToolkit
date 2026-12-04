@@ -111,7 +111,6 @@ public sealed class CampaignPlanner
         float[] logHitPoints = DrawRisingValues(rng, _model.HitPoints, FirstIndoorLevel, Enumerable.Range(FirstIndoorLevel, count - 1).Select(level => (float)level).ToArray());
         float[] logEndMoney = DrawRisingValues(rng, _model.EndMoney, 1, Enumerable.Range(1, count - 1).Select(level => MathF.Log(level)).ToArray());
         var drafts = new LevelDraft[count + 1];
-        drafts[1] = new LevelDraft();
         for (int level = FirstIndoorLevel; level <= count; level++)
         {
             drafts[level] = DrawDraft(rng, level, wallSets[level], gates[level], wings[level]);
@@ -185,21 +184,8 @@ public sealed class CampaignPlanner
         Building = Building.Grounds,
         WallSet = WallSet.Outdoor,
         GateStyle = LevelStyle.Ungated,
-        IsIntro = false,
         HitPoints = first.HitPoints,
-        SpawnedShare = 0,
-        FloorPixels = 0,
-        Rooms = 0,
-        SecretClosets = 0,
-        DynamiteSites = 0,
-        NewWeapons = [],
-        Weapons = [],
-        Pickups = new Dictionary<KnownObject, int>(),
-        Monsters = new Dictionary<KnownObject, float>(),
-        NewMonsters = [],
-        Bosses = [],
         EndMoney = endMoney,
-        MountedCannons = 0,
         OutdoorKind = first.Kind
     };
 
@@ -222,23 +208,20 @@ public sealed class CampaignPlanner
     private static float[] DrawRisingValues(Random rng, LinearFit line, int firstPoint, ReadOnlySpan<float> points)
     {
         float[] values = new float[firstPoint + points.Length];
-        float[] drawn = new float[points.Length];
         for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
         {
-            drawn[pointIndex] = DrawValue(rng, line, points[pointIndex]);
+            values[firstPoint + pointIndex] = DrawValue(rng, line, points[pointIndex]);
         }
 
-        Array.Sort(drawn);
-        drawn.CopyTo(values, firstPoint);
+        Array.Sort(values, firstPoint, points.Length);
         return values;
     }
 
     private static WallSet GetWallSet(Building building) => building switch
     {
         Building.Grounds => WallSet.Outdoor,
-        Building.UndergroundLab or Building.OfficeBlock or Building.ConferenceBuilding or Building.School or Building.TrainingComplex => WallSet.Basement,
         Building.Warehouse or Building.Prison => WallSet.Concrete,
-        _ => throw new ArgumentOutOfRangeException(nameof(building), building, "The building does not have a wall set.")
+        _ => WallSet.Basement
     };
 
     private static bool IsIntro(int level, LevelStyle gate) => level == FirstIndoorLevel && gate != LevelStyle.Ungated;
@@ -246,29 +229,26 @@ public sealed class CampaignPlanner
     private static LabWing?[] DrawLabWings(Random rng, Building[] buildings, LevelStyle[] gates)
     {
         var wings = new LabWing?[buildings.Length];
-        var used = new HashSet<LabWing>();
         int lastLab = buildings.LastIndexOf(Building.UndergroundLab);
+        var choices = Enumerable.Range(0, buildings.Length)
+            .Select(level => buildings[level] == Building.UndergroundLab ? GetSecondWings(gates[level], IsIntro(level, gates[level]), level == lastLab) : [])
+            .ToArray();
+
         var levels = Enumerable.Range(0, buildings.Length)
-            .Where(level => GetChoices(level).Count > 0)
-            .OrderBy(level => GetChoices(level).Count)
+            .Where(level => choices[level].Length > 0)
+            .OrderBy(level => choices[level].Length)
             .ThenBy(level => level);
 
         foreach (int level in levels)
         {
-            var free = GetChoices(level).Where(wing => !used.Contains(wing)).ToArray();
+            var free = choices[level].Except(wings.OfType<LabWing>()).ToArray();
             if (free.Length > 0)
             {
-                var wing = free[rng.Next(free.Length)];
-                wings[level] = wing;
-                used.Add(wing);
+                wings[level] = free[rng.Next(free.Length)];
             }
         }
 
         return wings;
-
-        IReadOnlyList<LabWing> GetChoices(int level) => buildings[level] == Building.UndergroundLab
-            ? GetSecondWings(gates[level], IsIntro(level, gates[level]), level == lastLab)
-            : [];
     }
 
     private static LabWing[] GetSecondWings(LevelStyle gate, bool isIntro, bool isLastLab) => gate switch
@@ -456,7 +436,12 @@ public sealed class CampaignPlanner
             }
         }
 
-        var byAge = (next is null ? [] : new[] { next.Value }).Concat(arsenal.Reverse()).ToArray();
+        var byAge = (next is null ? [] : new[] { next.Value })
+            .Concat(arsenal.Reverse())
+            .Select(weapon => weapon.WeaponAmmo)
+            .OfType<KnownObject>()
+            .ToArray();
+
         int firstAge = next is null ? 1 : 0;
         var ages = _model.AmmoAges;
         float[] weights = Enumerable.Range(0, byAge.Length)
@@ -467,7 +452,7 @@ public sealed class CampaignPlanner
         {
             for (int pickup = 0; pickup < counts.GetValueOrDefault(ItemCategory.Ammo); pickup++)
             {
-                var ammo = byAge[rng.NextWeighted(weights)].WeaponAmmo!.Value;
+                var ammo = byAge[rng.NextWeighted(weights)];
                 pickups[ammo] = pickups.GetValueOrDefault(ammo) + 1;
             }
         }

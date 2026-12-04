@@ -52,7 +52,7 @@ public sealed class PipelineLevel
 
     internal Level Model { get; init; } = new();
 
-    internal Walls? Walls { get; init; }
+    internal WallGrid? WallGrid { get; init; }
 
     internal LevelBudget? Budget { get; init; }
 
@@ -65,6 +65,6 @@ public sealed class PipelineLevel
     public void Write(string mapPath)
     {
         File.WriteAllBytes(mapPath, Map.ToBytes());
-        LevelScriptWriter.Write(Path.ChangeExtension(mapPath, ".lgc"), Script);
+        File.WriteAllBytes(Path.ChangeExtension(mapPath, ".lgc"), LevelScriptWriter.Format(Script));
     }
 }

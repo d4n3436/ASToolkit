@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Style;
@@ -37,7 +38,7 @@ public sealed record LevelBrief
     /// <summary>
     /// Gets a value indicating whether the level is the first gated indoor level of its campaign, built small.
     /// </summary>
-    public required bool IsIntro { get; init; }
+    public bool IsIntro { get; init; }
 
     /// <summary>
     /// Gets the hit points of the placed and spawned monsters of the level.
@@ -47,52 +48,52 @@ public sealed record LevelBrief
     /// <summary>
     /// Gets the share of the level's hit points in spawned monsters.
     /// </summary>
-    public required float SpawnedShare { get; init; }
+    public float SpawnedShare { get; init; }
 
     /// <summary>
     /// Gets the floor area of the level in square pixels.
     /// </summary>
-    public required int FloorPixels { get; init; }
+    public int FloorPixels { get; init; }
 
     /// <summary>
     /// Gets the number of rooms of the level.
     /// </summary>
-    public required int Rooms { get; init; }
+    public int Rooms { get; init; }
 
     /// <summary>
     /// Gets the number of secret closets of the level.
     /// </summary>
-    public required int SecretClosets { get; init; }
+    public int SecretClosets { get; init; }
 
     /// <summary>
     /// Gets the weapons that no earlier level of the campaign has.
     /// </summary>
-    public required IReadOnlyList<KnownObject> NewWeapons { get; init; }
+    public IReadOnlyList<KnownObject> NewWeapons { get; init; } = [];
 
     /// <summary>
     /// Gets the weapon pickups of the level.
     /// </summary>
-    public required IReadOnlyList<KnownObject> Weapons { get; init; }
+    public IReadOnlyList<KnownObject> Weapons { get; init; } = [];
 
     /// <summary>
     /// Gets the health, armor, ammunition, cash, implant and bonus pickups of the level.
     /// </summary>
-    public required IReadOnlyDictionary<KnownObject, int> Pickups { get; init; }
+    public IReadOnlyDictionary<KnownObject, int> Pickups { get; init; } = ReadOnlyDictionary<KnownObject, int>.Empty;
 
     /// <summary>
     /// Gets the monster kinds of the level's stationary groups and ambushes, each with its weight in a draw of one monster.
     /// </summary>
-    public required IReadOnlyDictionary<KnownObject, float> Monsters { get; init; }
+    public IReadOnlyDictionary<KnownObject, float> Monsters { get; init; } = ReadOnlyDictionary<KnownObject, float>.Empty;
 
     /// <summary>
     /// Gets the monster kinds that first appear on the level.
     /// </summary>
-    public required IReadOnlyList<KnownObject> NewMonsters { get; init; }
+    public IReadOnlyList<KnownObject> NewMonsters { get; init; } = [];
 
     /// <summary>
     /// Gets the bosses of the level.
     /// </summary>
-    public required IReadOnlyList<KnownObject> Bosses { get; init; }
+    public IReadOnlyList<KnownObject> Bosses { get; init; } = [];
 
     /// <summary>
     /// Gets the money paid by the game at the end of the level.
@@ -102,12 +103,12 @@ public sealed record LevelBrief
     /// <summary>
     /// Gets the mounted cannons of the level.
     /// </summary>
-    public required int MountedCannons { get; init; }
+    public int MountedCannons { get; init; }
 
     /// <summary>
     /// Gets the dynamite sites of the level.
     /// </summary>
-    public required int DynamiteSites { get; init; }
+    public int DynamiteSites { get; init; }
 
     /// <summary>
     /// Gets the second wing of a lab level.

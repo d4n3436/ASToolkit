@@ -74,10 +74,10 @@ internal sealed partial class ContentStage
             .SelectMany(pair => Enumerable.Repeat(pair.Key, pair.Value))
             .ToList();
 
-        var quotas = items
-            .Concat(_brief.Weapons)
-            .CountBy(item => item.PickupCategory!.Value)
-            .ToDictionary(pair => pair.Key, pair => (int)MathF.Round(pair.Value * _model.Economy.CrateShares[pair.Key]));
+        var stocked = items.Concat(_brief.Weapons).ToArray();
+        var quotas = Categories
+            .Where(category => stocked.Any(item => item.PickupCategory == category))
+            .ToDictionary(category => category, category => (int)MathF.Round(stocked.Count(item => item.PickupCategory == category) * _model.Economy.CrateShares[category]));
 
         foreach (var weapon in _brief.Weapons)
         {
@@ -87,8 +87,7 @@ internal sealed partial class ContentStage
             }
         }
 
-        var closets = _level.Rooms.Where(room => (room.Role.HasFlag(RoomRole.Secret) || room.Role.HasFlag(RoomRole.Closet) && _rng.NextSingle() < _model.Economy.StockedSpawnClosets) && _roomCells.ContainsKey(room.Id));
-        foreach (var closet in closets.ToArray())
+        foreach (var closet in _level.Rooms.Where(room => (room.Role.HasFlag(RoomRole.Secret) || room.Role.HasFlag(RoomRole.Closet) && _rng.NextSingle() < _model.Economy.StockedSpawnClosets) && _roomCells.ContainsKey(room.Id)).ToArray())
         {
             StockCloset(closet, items);
         }
@@ -101,7 +100,7 @@ internal sealed partial class ContentStage
             for (int taken = 0; taken < heap.Length;)
             {
                 int size = Math.Min(heap.Length - taken, _rng.NextWeighted(PileSizes.GetValueOrDefault(category, PooledPileSizes)));
-                LayPile(heap.AsSpan(taken, size).ToArray(), _pickupRooms, _pickupWeights);
+                LayPile(category, heap.AsSpan(taken, size).ToArray(), _pickupRooms, _pickupWeights);
                 taken += size;
             }
         }
@@ -115,7 +114,7 @@ internal sealed partial class ContentStage
         var others = _pickupRooms.Where(room => room.Id != _flow.Start && !hiding.Contains(room)).ToArray();
         _rng.Shuffle(hiding);
         _rng.Shuffle(others);
-        int ammo = items.IndexOf(weapon.WeaponAmmo!.Value);
+        int ammo = items.FindIndex(item => item == weapon.WeaponAmmo);
         foreach (var room in hiding.Concat(others))
         {
             var cells = GetFree(room);
@@ -123,7 +122,6 @@ internal sealed partial class ContentStage
             int branch = GetBranchOrder(room, walk);
             var before = walk.Where(cell => IsOnTourBefore(cell, branch) && _occupancy.IsFree(cell)).ToArray();
             before = before.Length > 0 ? before : _onTour.Where(id => _flow.Order.GetValueOrDefault(id, int.MaxValue) < branch && _roomCells.ContainsKey(id)).SelectMany(id => _roomCells[id]).Where(_occupancy.IsFree).ToArray();
-            var earlier = before.Skip(before.Length / 2).ToArray();
             var open = cells.Where(cell => IsOpenFor(weapon, cell)).ToArray();
             if (open.Length == 0 || ammo >= 0 && before.Length == 0)
             {
@@ -132,7 +130,7 @@ internal sealed partial class ContentStage
 
             if (ammo >= 0)
             {
-                if (!PlaceIn(items[ammo], earlier) && !PlaceIn(items[ammo], before))
+                if (!PlaceIn(items[ammo], before.Skip(before.Length / 2)) && !PlaceIn(items[ammo], before))
                 {
                     continue;
                 }
@@ -251,9 +249,9 @@ internal sealed partial class ContentStage
         }
     }
 
-    private bool LayPile(KnownObject[] heap, Room[] rooms, float[] weights)
+    private bool LayPile(ItemCategory category, KnownObject[] heap, Room[] rooms, float[] weights)
     {
-        var spot = DrawRandom(_model.Economy.PileSpots[heap[0].PickupCategory!.Value]);
+        var spot = DrawRandom(_model.Economy.PileSpots[category]);
         float scale = DrawScale(heap.Length);
         for (int tries = 0; tries < PileRoomTries; tries++)
         {
@@ -288,7 +286,7 @@ internal sealed partial class ContentStage
         foreach (var cell in order)
         {
             var point = FindPileSpot(cell);
-            if (point is null || !CanPileAt(point.Value, isCloset, isCash) || !CanPlaceAll(heap, point.Value))
+            if (point is null || !CanPileAt(point.Value, isCloset, isCash) || !heap.All(id => _occupancy.CanPlace(id, point.Value, 0)))
             {
                 continue;
             }
@@ -323,19 +321,6 @@ internal sealed partial class ContentStage
     }
 
     private bool CanPileAt(Vector2 at, bool isCloset, bool isCash) => (isCloset || _occupancy.IsVisible(at)) && (!isCash || IsBySolid(at));
-
-    private bool CanPlaceAll(ReadOnlySpan<KnownObject> heap, Vector2 point)
-    {
-        foreach (var id in heap)
-        {
-            if (!_occupancy.CanPlace(id, point, 0))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     private Vector2? FindPileOffset(KnownObject id, Vector2 origin, float scale, PartSpot? spot, List<Vector2> laid, bool isCloset, bool isCash)
     {
@@ -383,18 +368,7 @@ internal sealed partial class ContentStage
     private bool IsBySolid(Vector2 point)
     {
         var bucket = GetBucket(point);
-        for (int dx = -1; dx <= 1; dx++)
-        {
-            for (int dy = -1; dy <= 1; dy++)
-            {
-                if (_solids[new Point(bucket.X + dx, bucket.Y + dy)].Any(solid => Vector2.Distance(solid, point) <= CashReach))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return Enumerable.Range(-1, 3).Any(dx => Enumerable.Range(-1, 3).Any(dy => _solids[new Point(bucket.X + dx, bucket.Y + dy)].Any(solid => Vector2.Distance(solid, point) <= CashReach)));
     }
 
     private PartSpot GetSpot(Point cell)

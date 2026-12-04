@@ -124,16 +124,12 @@ public sealed class DirectionTable
             }
         }
 
-        Angle[] dirs = [];
-        if (_objects.GetValueOrDefault(id).Directions > 0)
-        {
-            int directions = _objects[id].Directions;
-            dirs = Enumerable.Range(0, directions)
-                .Select(i => new Angle((byte)(i * 256 / directions)))
-                .Where(d => IsDirectionAllowed(id, d, wall))
-                .ToArray();
-        }
+        int directions = _objects.GetValueOrDefault(id).Directions;
+        var allowed = Enumerable.Range(0, directions)
+            .Select(i => new Angle((byte)(i * 256 / directions)))
+            .Where(direction => IsDirectionAllowed(id, direction, wall))
+            .ToArray();
 
-        return dirs.Length > 0 ? dirs[rng.Next(dirs.Length)] : rng.NextAngle();
+        return allowed.Length > 0 ? allowed[rng.Next(allowed.Length)] : rng.NextAngle();
     }
 }

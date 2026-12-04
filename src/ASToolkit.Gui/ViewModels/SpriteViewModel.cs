@@ -89,7 +89,7 @@ public partial class SpriteViewModel : ViewModelBase
         var vid = _map?.FindVid(id);
         if (_sprite is not null)
         {
-            _map?.DeleteSprite(_sprite);
+            Map.DeleteSprite(_sprite);
         }
 
         _sprite = vid is null ? null : _map?.CreateSprite(vid, Vector3.Zero, direction);

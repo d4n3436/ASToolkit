@@ -842,11 +842,6 @@ public sealed partial class StyleModel
             },
             MaxRooms = new Dictionary<WallSet, int>{ [WallSet.Basement] = 24, [WallSet.Concrete] = 13 },
             EndMoney = new LinearFit(4.1958275f, 2.7894413f, 0.2685671f, 10.373491f),
-            Buildings = new BuildingShare[]
-            {
-                new BuildingShare(Building.UndergroundLab, 0.5f, 0.1875f, 4, true),
-                new BuildingShare(Building.Warehouse, 0.5f, 0.6875f, 4, true)
-            },
             Gates = new Dictionary<WallSet, IReadOnlyList<GateShare>>
             {
                 [WallSet.Basement] = new GateShare[]

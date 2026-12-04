@@ -34,6 +34,9 @@ internal sealed partial class StructureBuilder
         return steps;
     }
 
+    private static IEnumerable<Vector2> GetCheckerSpots(Vector2 step, int parity, Point first, Point last) => Enumerable.Range(first.X, last.X - first.X + 1)
+        .SelectMany(column => Enumerable.Range(first.Y, last.Y - first.Y + 1).Where(row => ((column + row) & 1) == parity).Select(row => new Vector2(step.X * column, step.Y * row)));
+
     private void AddTiles(KnownObject id, float z, IEnumerable<Vector2> spots)
     {
         foreach (var spot in spots)
@@ -55,19 +58,10 @@ internal sealed partial class StructureBuilder
 
         int minX = corners.Min(corner => corner.X);
         int minY = corners.Min(corner => corner.Y);
-        var hidden = new List<Point>();
-        for (int x = minX; x <= corners.Max(corner => corner.X); x++)
-        {
-            for (int y = minY; y <= corners.Max(corner => corner.Y); y++)
-            {
-                var cell = new Point(x, y);
-                var center = _grid.GetCenter(cell);
-                if (!_floor.Contains(cell) && area.Contains(center.X, center.Y))
-                {
-                    hidden.Add(cell);
-                }
-            }
-        }
+        var hidden = Enumerable.Range(minX, corners.Max(corner => corner.X) - minX + 1)
+            .SelectMany(x => Enumerable.Range(minY, corners.Max(corner => corner.Y) - minY + 1).Select(y => new Point(x, y)))
+            .Where(cell => !_floor.Contains(cell) && area.Contains(new PointF(_grid.GetCenter(cell))))
+            .ToArray();
 
         if (_grid.IsBasement)
         {
@@ -78,22 +72,9 @@ internal sealed partial class StructureBuilder
         var steps = GetCellsWithin(_floor, ConcreteEdgingSteps);
         var edging = hidden.Where(steps.ContainsKey).SelectMany(cell => ConcreteCellFill.Select(offset => _grid.GetCenter(cell) + offset));
         var step = Grid.Basement.Step;
-        int left = (int)MathF.Floor(area.Left / step.X);
-        int right = (int)MathF.Ceiling(area.Right / step.X);
-        int top = (int)MathF.Floor(area.Top / step.Y);
-        int bottom = (int)MathF.Ceiling(area.Bottom / step.Y);
-        var far = new List<Vector2>();
-        for (int column = left; column <= right; column++)
-        {
-            for (int row = top; row <= bottom; row++)
-            {
-                var spot = new Vector2(step.X * column, step.Y * row);
-                if (((column + row) & 1) == 1 && (!steps.TryGetValue(_grid.GetCell(spot), out int ring) || ring == ConcreteEdgingSteps))
-                {
-                    far.Add(spot);
-                }
-            }
-        }
+        var first = new Point((int)MathF.Floor(area.Left / step.X), (int)MathF.Floor(area.Top / step.Y));
+        var last = new Point((int)MathF.Ceiling(area.Right / step.X), (int)MathF.Ceiling(area.Bottom / step.Y));
+        var far = GetCheckerSpots(step, 1, first, last).Where(spot => !steps.TryGetValue(_grid.GetCell(spot), out int ring) || ring == ConcreteEdgingSteps);
 
         AddTiles(KnownObject.Earth, z, edging.Concat(far));
     }

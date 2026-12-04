@@ -48,17 +48,9 @@ internal readonly record struct Grid(bool IsBasement, Vector2 Origin)
     {
         var probe = this with { Origin = default };
         var step = Step;
-        float minX = float.MaxValue;
-        float minY = float.MaxValue;
-        foreach (var cell in cells)
-        {
-            var world = probe.ToWorld(cell);
-            minX = MathF.Min(minX, world.X);
-            minY = MathF.Min(minY, world.Y);
-        }
-
-        float x = -minX + FloorMargin;
-        float y = -minY + FloorMargin;
+        var worlds = cells.Select(probe.ToWorld).ToArray();
+        float x = -worlds.Min(world => world.X) + FloorMargin;
+        float y = -worlds.Min(world => world.Y) + FloorMargin;
         if (IsBasement)
         {
             x = step.X * MathF.Ceiling(x / step.X);

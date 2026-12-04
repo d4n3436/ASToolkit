@@ -7,20 +7,7 @@ namespace ASToolkit.Generation.Output;
 /// </summary>
 public sealed partial class ArmyTable
 {
-    private readonly Dictionary<KnownObject, Army> _armies;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ArmyTable"/> class.
-    /// </summary>
-    public ArmyTable()
-        : this(CreateArmies())
-    {
-    }
-
-    private ArmyTable(Dictionary<KnownObject, Army> armies)
-    {
-        _armies = armies;
-    }
+    private readonly Dictionary<KnownObject, Army> _armies = CreateArmies();
 
     /// <summary>
     /// Returns the army for an object ID.

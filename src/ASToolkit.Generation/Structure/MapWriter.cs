@@ -41,12 +41,10 @@ internal sealed class MapWriter
 
     public MapResourceBuilder ToMap(Vector2 scroll, Gamma ambient)
     {
-        float maxX = Sprites.Max(sprite => sprite.Position.X);
-        float maxY = Sprites.Max(sprite => sprite.Position.Y);
         return new MapResourceBuilder
         {
             Sprites = Sprites,
-            Size = new SizeF(MathF.Ceiling((maxX + MapMargin) / 100) * 100, MathF.Ceiling((maxY + MapMargin) / 100) * 100),
+            Size = new SizeF(MathF.Ceiling((Sprites.Max(sprite => sprite.Position.X) + MapMargin) / 100) * 100, MathF.Ceiling((Sprites.Max(sprite => sprite.Position.Y) + MapMargin) / 100) * 100),
             Scroll = scroll,
             Graphics = new MapGraphics(MapEnvironment.None, ambient, Angle.East, LightLength),
             Version = MapVersion,

@@ -40,7 +40,7 @@ internal sealed class GeneratedCase
 
     public Level Rooms => Level.Model;
 
-    public Walls Walls => Level.Walls!;
+    public WallGrid WallGrid => Level.WallGrid!;
 
     public Dictionary<Point, int> Owners
     {

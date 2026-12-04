@@ -138,30 +138,16 @@ internal sealed partial class StructureBuilder
 
     private IEnumerable<ArchPiece> GetArchPieces()
     {
-        var arches = _visible
-            .Where(edge => _shown[edge] == EdgeKind.Doorway)
-            .OrderBy(edge => edge.Axis)
-            .ThenBy(edge => edge.Line)
-            .ThenBy(edge => edge.Along)
-            .ToArray();
-
-        int runStart = 0;
-        for (int i = 1; i <= arches.Length; i++)
+        var arches = _visible.Where(edge => _shown[edge] == EdgeKind.Doorway);
+        foreach (var run in GridEdge.SplitIntoRuns(arches))
         {
-            if (i < arches.Length && arches[i].Axis == arches[i - 1].Axis && arches[i].Line == arches[i - 1].Line && arches[i].Along == arches[i - 1].Along + 1)
+            for (int piece = 0; piece < run.Length; piece += 2)
             {
-                continue;
+                yield return piece + 1 < run.Length ? new ArchPiece(run[piece + 1], true) : new ArchPiece(run[piece], false);
             }
-
-            for (int piece = runStart; piece < i; piece += 2)
-            {
-                yield return piece + 1 < i ? new ArchPiece(arches[piece + 1], true) : new ArchPiece(arches[piece], false);
-            }
-
-            runStart = i;
         }
     }
 
     private bool IsDropKept(KnownObject id, Vector2 point) =>
-        DropClearance is null || !DropClearance.TryGetDrop(id, out float drop, out float side) || new Walls(_grid, Edges).MeasureDrop(point, side, drop) >= drop;
+        DropClearance is null || !DropClearance.TryGetDrop(id, out float drop, out float side) || new WallGrid(_grid, Edges).MeasureDrop(point, side, drop) >= drop;
 }

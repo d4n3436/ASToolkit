@@ -26,7 +26,7 @@ public class MapLoadTests
         {
             var sprite = map.CreateSprite(vid, new Vector3(1000, 1000, 0), default)!;
             map.GetSpriteHandle(sprite);
-            map.DeleteSprite(sprite);
+            Map.DeleteSprite(sprite);
         }
 
         Assert.Same(map.Mouse, map.FindSprite(mouseHandle));

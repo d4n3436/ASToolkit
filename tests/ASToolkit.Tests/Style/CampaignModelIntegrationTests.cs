@@ -33,15 +33,6 @@ public class CampaignModelIntegrationTests
     }
 
     [Fact]
-    public void Create_Campaign_DrawsOnlyLabsAndWarehouses()
-    {
-        var campaign = Create(GenerationStyle.Campaign).Buildings;
-
-        Assert.Equal([Building.UndergroundLab, Building.Warehouse], campaign.Select(share => share.Building));
-        Assert.All(campaign, share => Assert.True(share.IsRequired));
-    }
-
-    [Fact]
     public void PlanAddOn_Seeds_OpenWithAnAddOnLevelOneAndPlayEverySecondCampaignLevel()
     {
         var campaign = new CampaignPlanner(Create(GenerationStyle.Campaign));

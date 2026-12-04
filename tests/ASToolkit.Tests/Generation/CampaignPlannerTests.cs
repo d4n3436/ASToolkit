@@ -71,9 +71,7 @@ public class CampaignPlannerTests
     {
         var model = CreateModel();
         var planner = new CampaignPlanner(model);
-        var buildingOrder = model.Buildings
-            .Select(share => share.Building)
-            .ToArray();
+        Building[] buildingOrder = [Building.UndergroundLab, Building.Warehouse];
 
         var basementOrder = new[] { LevelStyle.LockedDoors, LevelStyle.Blackout, LevelStyle.Ungated };
         foreach (var levels in Enumerable.Range(1, Seeds).Select(seed => planner.PlanCampaign(new Random(seed)).Levels))
@@ -205,10 +203,6 @@ public class CampaignPlannerTests
         RoomRates = new Dictionary<WallSet, ValueRange<float>> { [WallSet.Basement] = new(1.2f, 2.2f), [WallSet.Concrete] = new(0.3f, 1.6f) },
         MaxRooms = new Dictionary<WallSet, int> { [WallSet.Basement] = 38, [WallSet.Concrete] = 29 },
         EndMoney = Line(4.2f, 0.75f, 0.45f),
-        Buildings = [
-            new BuildingShare(Building.UndergroundLab, 0.5f, 0.19f, 4, IsRequired: true),
-            new BuildingShare(Building.Warehouse, 0.5f, 0.69f, 4, IsRequired: true)
-        ],
         Gates = new Dictionary<WallSet, IReadOnlyList<GateShare>>
         {
             [WallSet.Basement] = [new GateShare(LevelStyle.LockedDoors, 0.5f), new GateShare(LevelStyle.Blackout, 0.25f), new GateShare(LevelStyle.Ungated, 0.25f)],
