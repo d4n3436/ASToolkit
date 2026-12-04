@@ -7,17 +7,16 @@ namespace ASToolkit.Generation.Stages;
 
 internal sealed class Flow
 {
+    public const float LongAspect = 2.5f;
     private static readonly Dictionary<int, float> TriggerRadii = new() { [50] = 1, [100] = 5, [150] = 10, [200] = 3, [250] = 6, [300] = 4, [350] = 5, [400] = 4, [450] = 1, [500] = 2, [600] = 3 };
 
-    public Flow(Level level, Grid grid, Dictionary<int, Point[]> cells, Random? rng = null, Vector2? player = null)
+    public Flow(Level level, Grid grid, Dictionary<int, Point[]> cells, Random rng, Vector2 player)
     {
         int start = level.TryFindRoom(RoomRole.Start, out int found) ? found : 0;
-        var doors = level.Doors.Where(door => door.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall)).ToArray();
+        var doors = level.Doors.Where(door => door.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall or DoorStyle.Jammed)).ToArray();
         var hops = Level.MeasureHops([start], doors.Select(door => new RoomPair(door.A, door.B)));
         Start = start;
-        Order = hops.ToDictionary(pair => pair.Key, pair => pair.Value);
-        int end = level.TryFindRoom(RoomRole.End, out int last) ? last : FindFarthestRoom(level);
-        End = end;
+        End = level.TryFindRoom(RoomRole.End, out int last) ? last : FindFarthestRoom(level, hops);
         Order = NumberRoute(level, doors.Select(door => new RoomPair(door.A, door.B)).ToArray(), hops);
         foreach (var door in level.Doors.Where(door => door.Style == DoorStyle.SpawnWall))
         {
@@ -43,12 +42,13 @@ internal sealed class Flow
                 .Max(cell => Vector2.Distance(grid.GetCenter(cell), point));
 
             int cover = (int)MathF.Ceiling(reach + grid.CellSide) + 1;
-            int radius = rng is null ? cover : Math.Clamp(rng.NextWeighted(TriggerRadii), cover, Math.Max(cover, (int)Vector2.Distance(point, player ?? point)));
+            int radius = Math.Clamp(rng.NextWeighted(TriggerRadii), cover, Math.Max(cover, (int)Vector2.Distance(point, player)));
             links.Add(new Link(links.Count, forward ? door.A : door.B, to, door, false, point, radius, cover));
         }
 
-        Links = links.ToArray();
-        Links = Links.Select(link => link with { IsChoke = !MeasureSteps(start, link).ContainsKey(end) }).ToArray();
+        Links = links
+            .Select(link => link with { IsChoke = !Level.MeasureHops([start], links.Where(other => other.Id != link.Id).Select(other => new RoomPair(other.From, other.To))).ContainsKey(End) })
+            .ToArray();
     }
 
     public int Start { get; }
@@ -57,42 +57,15 @@ internal sealed class Flow
 
     public Dictionary<int, int> Order { get; }
 
-    public Link[] Links { get; }
+    public IReadOnlyList<Link> Links { get; }
 
-    public int GetEnteredOrder(Link link) => Order[link.To];
-
-    public Dictionary<int, int> MeasureSteps(int start, Link? skipped)
-    {
-        var steps = new Dictionary<int, int> { [start] = 0 };
-        var queue = new Queue<int>([start]);
-        while (queue.TryDequeue(out int room))
-        {
-            foreach (var link in Links.Where(link => link != skipped && (link.From == room || link.To == room)))
-            {
-                int next = link.From == room ? link.To : link.From;
-                if (steps.TryAdd(next, steps[room] + 1))
-                {
-                    queue.Enqueue(next);
-                }
-            }
-        }
-
-        return steps;
-    }
-
-    public HashSet<int> GetAhead(Link link)
-    {
-        var through = MeasureSteps(Start, null);
-        var around = MeasureSteps(Start, link);
-        var beyond = MeasureSteps(link.To, null);
-        return beyond.Keys.Where(room => through.ContainsKey(link.From) && (!around.TryGetValue(room, out int detour) || detour >= through[link.From] + 1 + beyond[room])).ToHashSet();
-    }
-
-    public bool IsLong(Room room)
+    public static bool IsLong(Room room)
     {
         var bounds = room.Bounds;
-        return Math.Max(bounds.Width, bounds.Height) >= 2.5f * Math.Min(bounds.Width, bounds.Height);
+        return Math.Max(bounds.Width, bounds.Height) >= LongAspect * Math.Min(bounds.Width, bounds.Height);
     }
+
+    public int GetEnteredOrder(Link link) => Order[link.To];
 
     private static List<int> FindWay(Dictionary<int, List<int>> neighbors, int from, int to)
     {
@@ -169,15 +142,15 @@ internal sealed class Flow
             .ToDictionary();
     }
 
-    private int FindFarthestRoom(Level level)
+    private int FindFarthestRoom(Level level, Dictionary<int, int> hops)
     {
-        int lastPhase = Order.Keys.Max(room => level[room].Phase);
-        int[] rooms = Order.Keys
+        int lastPhase = hops.Keys.Max(room => level[room].Phase);
+        int[] rooms = hops.Keys
             .Where(room => level[room].Phase == lastPhase && room != Start)
             .ToArray();
 
         int[] kept = rooms.Where(room => level[room].Kind == RoomKind.Room && level[room].Type != RoomType.Passage && (level[room].Role & (RoomRole.Closet | RoomRole.Secret)) == 0).ToArray();
         int[] pool = kept.Length > 0 ? kept : rooms;
-        return pool.Length == 0 ? Start : pool.OrderByDescending(room => Order[room]).ThenBy(room => room).First();
+        return pool.Length == 0 ? Start : pool.OrderByDescending(room => hops[room]).ThenBy(room => room).First();
     }
 }

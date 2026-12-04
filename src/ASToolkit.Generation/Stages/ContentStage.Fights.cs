@@ -16,7 +16,6 @@ internal sealed partial class ContentStage
     private const int AnchorTries = 12;
     private const float GoldenAngle = 2.39996f;
     private const int MaxClustered = 47;
-    private static readonly float[] SpotShares = [0.25f, 0.5f, 0.75f];
     private static readonly Dictionary<int, float> SpawnerDistances = new() { [900] = 1, [1000] = 6, [1100] = 2, [1200] = 2, [1300] = 5, [1400] = 5, [1500] = 1, [1700] = 1, [1900] = 1, [2000] = 3 };
 
     private readonly List<Vector2> _spawners = [];
@@ -26,6 +25,8 @@ internal sealed partial class ContentStage
     private readonly Flow _flow;
     private Vector2[] _cannons = [];
 
+    private static byte[] CreateSpawnerPayload(IEnumerable<KnownObject> group, Vector2 center, int radius) => SpawnerProgram.Create(group, new TriggerArea(Point.Truncate(new PointF(center)), radius), [new PointF(center)]).ToPayload();
+
     private void ReleaseFights(IReadOnlyList<PlannedFight> fights)
     {
         _cannons = _structure.Writer.Sprites
@@ -33,9 +34,13 @@ internal sealed partial class ContentStage
             .Select(sprite => sprite.Position.AsVector2())
             .ToArray();
 
-        foreach (var fight in fights.Where(fight => fight.Trigger is not null))
+        foreach (var fight in fights)
         {
-            ReleaseFight(fight);
+            var trigger = fight.Trigger;
+            if (trigger is not null)
+            {
+                ReleaseFight(fight, trigger.Value);
+            }
         }
     }
 
@@ -51,23 +56,10 @@ internal sealed partial class ContentStage
         }
     }
 
-    private bool IsMarked(int room) => _level[room].FightShare > 0;
-
-    private float GetHalfSize(KnownObject id) => Math.Max(_objects.GetValueOrDefault(id).Size.X, _objects.GetValueOrDefault(id).Size.Y) / 2;
-
-    private int[] GetSpawnRooms(PlannedFight fight)
-    {
-        int phase = _level[fight.Room].Phase;
-        var phaseRooms = _level.Rooms
-            .Where(room => room.Phase == phase && _planner.IsFightRoom(room))
-            .OrderByDescending(room => _roomCells[room.Id].Length)
-            .Select(room => room.Id);
-
-        return fight.Rooms
-            .Concat(phaseRooms)
-            .Distinct()
-            .ToArray();
-    }
+    private int[] GetSpawnRooms(PlannedFight fight) => fight.Rooms
+        .Concat(_planner.GetPhaseRooms(_level[fight.Room].Phase))
+        .Distinct()
+        .ToArray();
 
     private void PlaceGroup(IReadOnlyList<KnownObject> group, int[] rooms)
     {
@@ -107,7 +99,7 @@ internal sealed partial class ContentStage
     private int GetCrowd(int room, bool densest)
     {
         float area = _level[room].Cells.Count * _structure.Grid.UnitPixels;
-        var densities = _model.Encounters.GetStandingDensities(_brief.WallSet, _flow.IsLong(_level[room]), area);
+        var densities = _model.Encounters.GetStandingDensities(_brief.WallSet, Flow.IsLong(_level[room]), area);
         if (!_crowds.TryGetValue(room, out float density))
         {
             density = _crowds[room] = densities[_rng.Next(densities.Count)];
@@ -124,8 +116,7 @@ internal sealed partial class ContentStage
         }
 
         var cells = GetFree(_level[room]);
-        var start = GetCenter(_start);
-        var clear = cells.Where(cell => Vector2.Distance(GetCenter(cell), start) >= StartGap && _cannons.All(cannon => Vector2.Distance(GetCenter(cell), cannon) >= CannonGap)).ToArray();
+        var clear = cells.Where(cell => Vector2.Distance(GetCenter(cell), GetCenter(_start)) >= StartGap && _cannons.All(cannon => Vector2.Distance(GetCenter(cell), cannon) >= CannonGap)).ToArray();
         return _floors[room] = clear.Length > 0 ? clear : cells;
     }
 
@@ -142,7 +133,7 @@ internal sealed partial class ContentStage
                 var point = anchor + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
                 var cell = _structure.Grid.GetCell(point);
                 if (_structure.Cells.GetValueOrDefault(cell, -1) == room && _occupancy.Distance.ContainsKey(cell) && placed.TrueForAll(other => Vector2.DistanceSquared(other.Point, point) >= Occupancy.UnitGap * Occupancy.UnitGap)
-                    && _occupancy.IsVisible(point) && !_occupancy.IsInWall(point, GetHalfSize(group[i])) && _occupancy.CanPlace(group[i], point, 0))
+                    && _occupancy.IsVisible(point) && !_occupancy.IsInWall(point, _occupancy.GetSize(group[i]) / 2) && _occupancy.CanPlace(group[i], point, 0))
                 {
                     placed.Add(new ClusterSpot(i, point));
                 }
@@ -159,88 +150,48 @@ internal sealed partial class ContentStage
         return best.Select(member => member.Index).ToHashSet();
     }
 
-    private void ReleaseFight(PlannedFight fight)
+    private void ReleaseFight(PlannedFight fight, FightTrigger trigger)
     {
-        var link = _flow.Links[fight.Trigger!.Value.Link];
-        if (fight.Closet is not null)
+        var link = _flow.Links[trigger.Link];
+        var closetDoor = fight.ClosetDoor;
+        if (closetDoor is not null)
         {
-            ReleaseFromCloset(fight, link.Point, link.Radius);
+            ReleaseFromCloset(fight, closetDoor.Value, link.Point, trigger.Radius);
             return;
         }
 
-        var spots = GetSpotsAhead(fight, link.Point, link.Radius);
-        if (spots.Length == 0)
-        {
-            _level.Fail($"The fight of room {fight.Room} has no spawner spots.");
-            return;
-        }
-
-        PlaceSpawners(fight, spots, link.Point, link.Radius);
+        PlaceSpawners(fight, _planner.GetSpotsAhead(GetSpawnRooms(fight), link.Point, trigger.Radius), link.Point, trigger.Radius);
     }
 
-    private void PlaceSpawners(PlannedFight fight, SpawnSpot[] spots, Vector2 center, int radius)
+    private void PlaceSpawners(PlannedFight fight, Point[] spots, Vector2 center, int radius)
     {
-        var arena = spots.Where(spot => _cannons.All(cannon => _structure.Cells.GetValueOrDefault(spot.Cell, -1) != _structure.Cells.GetValueOrDefault(_structure.Grid.GetCell(cannon), -2) || Vector2.Distance(spot.Point, cannon) >= KillZoneReach)).ToArray();
+        var arena = spots.Where(spot => _cannons.All(cannon => _structure.Cells.GetValueOrDefault(spot, -1) != _structure.Cells.GetValueOrDefault(_structure.Grid.GetCell(cannon), -2) || Vector2.Distance(GetCenter(spot), cannon) >= KillZoneReach)).ToArray();
         float distance = Math.Min(_model.Encounters.SpawnerReach, _rng.NextWeighted(SpawnerDistances));
-        var near = (arena.Length > 0 ? arena : spots).OrderBy(spot => MathF.Abs(Vector2.Distance(spot.Point, center) - distance)).ToArray();
+        var near = (arena.Length > 0 ? arena : spots).OrderBy(spot => MathF.Abs(Vector2.Distance(GetCenter(spot), center) - distance)).ToArray();
         foreach (var group in fight.Groups)
         {
-            byte[] payload = SpawnerProgram.Create(group, new TriggerArea(Point.Truncate(new PointF(center)), radius), [new PointF(center)]).ToPayload();
+            byte[] payload = CreateSpawnerPayload(group, center, radius);
             var spot = near
-                .Where(other => _spawners.TrueForAll(placed => Vector2.Distance(placed, other.Point) >= _model.Encounters.SpawnerSpacing))
+                .Where(other => _spawners.TrueForAll(placed => Vector2.Distance(placed, GetCenter(other)) >= _model.Encounters.SpawnerSpacing))
                 .Concat(near)
                 .First();
 
-            _placer.CommitObject(KnownObject.Spawner, spot.Point, 0, default(Angle), payload, Army.Monsters);
-            _occupancy.KeepClear(spot.Point, GeneratorClearance);
-            _spawners.Add(spot.Point);
+            var point = GetCenter(spot);
+            _placer.CommitObject(KnownObject.Spawner, point, 0, default(Angle), payload, Army.Monsters);
+            _occupancy.KeepClear(point, GeneratorClearance);
+            _spawners.Add(point);
         }
     }
 
-    private SpawnSpot[] GetSpotsAhead(PlannedFight fight, Vector2 center, int radius)
+    private void ReleaseFromCloset(PlannedFight fight, Door door, Vector2 center, int radius)
     {
-        var inside = _structure.Cells.Keys.Where(cell => Vector2.Distance(GetCenter(cell), center) < radius).ToHashSet();
-        var around = _occupancy.MeasureDistances(_start, inside);
-        var trigger = _structure.Grid.GetCell(center);
-        int reached = _occupancy.Distance.GetValueOrDefault(trigger, 0);
-        var through = _occupancy.MeasureDistances(trigger);
-        return GetSpawnRooms(fight)
-            .SelectMany(room => GetFree(_level[room], true))
-            .Select(free => new SpawnSpot(free, GetCenter(free)))
-            .Where(spot => FightPlanner.IsOffScreen(spot.Point, center, radius, _structure.Grid.CellSide) && !inside.Contains(spot.Cell) && through.TryGetValue(spot.Cell, out int walk) && (!around.TryGetValue(spot.Cell, out int detour) || detour > reached + walk))
-            .OrderBy(spot => Vector2.Distance(spot.Point, center))
-            .ToArray();
-    }
-
-    private void ReleaseFromCloset(PlannedFight fight, Vector2 center, int radius)
-    {
-        int closet = fight.Closet!.Value;
-        var door = _level.Doors.FirstOrDefault(other => other.Style == DoorStyle.SpawnWall && (other.A == closet || other.B == closet));
-        if (door.Length == 0 || !_structure.SpawnWalls.TryGetValue(door.Origin, out int wallIndex))
-        {
-            _level.Fail($"The closet {closet} has no spawn wall.");
-            return;
-        }
-
-        var middle = _structure.Grid.GetEdgeCenter(door.Origin);
-        float margin = fight.Groups.SelectMany(group => group).Max(GetHalfSize);
-        var spots = _roomCells[closet]
-            .SelectMany(cell => SpotShares.SelectMany(u => SpotShares.Select(v => _structure.Grid.ToWorld(new Vector2(cell.X + u, cell.Y + v)))))
-            .Where(spot => !_occupancy.IsInWall(spot, margin))
-            .OrderBy(spot => Vector2.Distance(spot, middle))
-            .ToArray();
-
-        if (spots.Length == 0)
-        {
-            _level.Fail($"The closet {closet} has no spawner spot.");
-            return;
-        }
-
+        int wallIndex = _structure.SpawnWalls[door.Origin];
+        var spots = _planner.ListClosetSpots(door, fight.Groups.SelectMany(group => group).Max(_occupancy.GetSize) / 2);
         for (int i = 0; i < fight.Groups.Count; i++)
         {
             var point = spots[i % spots.Length];
             _spawners.Add(point);
-            _structure.Writer.Add(KnownObject.Spawner, point, 0, default, false, SpawnerProgram.Create(fight.Groups[i], new TriggerArea(Point.Truncate(new PointF(center)), radius), [new PointF(center)]).ToPayload(), Army.Monsters);
+            _structure.Writer.Add(KnownObject.Spawner, point, 0, default, false, CreateSpawnerPayload(fight.Groups[i], center, radius), Army.Monsters);
         }
 
         var wall = new SpawnerProgram
