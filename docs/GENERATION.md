@@ -91,7 +91,7 @@ The economy model has the share of each pickup category that goes in crates, pil
 
 ## Campaign plan
 
-The campaign model fits a line over the level number for hit points, the share of monsters that spawn, floor area, rooms per floor area, end money, weapon prices, pickups per floor area, ammo by weapon age, secret closets and sites per floor area, and the boss share. It also has the share of each gate style, the level where each monster kind first shows up, and the average hit points of a level's monsters.
+The campaign model fits a line over the level number for hit points, the share of monsters that spawn, floor area, rooms per floor area, end money, weapon prices, pickups per floor area, ammo by the age of the player's weapons, the share of ammo for the next level's weapon in levels that don't bring a new weapon, secret closets and sites per floor area, and the boss share. It also has the share of each gate style, the level where each monster kind first shows up, and the average hit points of a level's monsters.
 
 `CampaignPlanner.PlanCampaign` plans one `LevelBrief` for each of the 10 levels.
 
@@ -143,16 +143,16 @@ The campaign model fits a line over the level number for hit points, the share o
 | `Island` | puts a small room inside a hall |
 | `Pillar` | puts a row of pillar blocks down the middle of a hub |
 | `Jam` | marks a join as a jammed door |
-| `Trim` | removes the parts of a room that no join reaches |
+| `Trim` | removes the parts of a room that aren't reached by any join |
 | `HoleWall` | reserves a stretch of wall in a second-wing room for a monster hole |
 
-Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Every edge added to a room's own outline by a grown arm, a notch or a bite lines up with the nearby edges or is at least two units away from them, and an attached room keeps its edges at least two cells from its neighbors' edges. Sizes and spots are picked to follow that rule. Notches and bites keep each room at least as big as the smallest original room of its type.
+Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Every edge added to a room's own outline by a grown arm, a notch or a bite lines up with the nearby edges or is at least two units away from them, and an attached room's edges are at least two cells from its neighbors' edges. Sizes and spots are picked to follow that rule. Notches and bites keep each room at least as big as the smallest original room of its type.
 
 ### Underground lab
 
-`LabLayout.Build` lays out a lab as two wings, the hub with its pods and a second wing behind the gate, with a joint room between them that holds the gate. The wing rows are in `Grammar/GrammarBuilder.Data.cs`.
+`LabLayout.Build` lays out a lab as two wings, the hub with its pods and a second wing behind the gate, with the gate in a joint room between them. The joint is at the middle of the hub's far end and runs along the hub's axis, 4 units across and 6 to 7 long, and the second wing's first room is centered on it. In blackout labs the entry depot is the joint, and the first depot of the run has a whole side against it. Doorways into the joint and from the first wing into the second are 2 units wide. Notches, tabs and grown arms leave the walls facing a joint whole. The wing rows are in `Grammar/GrammarBuilder.Data.cs`.
 
-- **Hub and pods.** The hub is a long hall that widens by 2 units on each side over its middle third, and pod blocks sit against whichever part of the hall is next to them. The hub is lined with rings (rooms around a small court) and clumps (rooms packed around one office). On locked levels, the key clump goes on the hub right after the start room and the joint, while both long sides of the hub are still empty. Its block holds the front office, an office behind it and the key room behind that, three doors from the hub.
+- **Hub and pods.** The hub is a long hall that widens by 2 units on each side over its middle third, and pod blocks are placed against whichever part of the hall is next to them. The hub is lined with rings (rooms around a small court) and clumps (rooms packed around one office). On locked levels, the key clump goes on the hub right after the start room and the joint, while both long sides of the hub are still empty. Its block has the front office, an office behind it and the key room behind that, three doors from the hub.
 - **Breaker wall.** The breaker room is always a box with a stretch of at least 4 cells on its east wall and at least 3 cells of floor in front. Its east wall is on the outer edge of its block, and the strip of void outside the wall's middle is reserved when the box is placed.
 - **Bumps.** Rooms get bumps, small extensions of the outline. Their widths along the wall follow the bump widths in the originals, 2 to 6 cells and mostly 3 or 4.
 - **Locked doors.** The start opens onto the hub, the breaker is in a pod, and the locked joint at the hub's far end leads to the second wing.
@@ -209,8 +209,8 @@ If the wing rows don't mark an end room, the end is the room in the last phase t
 - **Charges.** Each phase's charges go down together, at least 588 px from any site when the room allows, and earlier on the walk than the site they're for.
 - **Fights.** `FightPlanner.PlanFights` plans the fights ([Fights](#fights)). Each ambush gets its trigger on a doorway that every walk goes through (`Flow`), with trigger radii measured on the originals, and its spawners go just off the game's 1280 by 720 screen around the trigger. Ambushes use a spawn closet when the closet's floor has room for its monsters. Standing groups go in clusters on open floor the player can see.
 - **Bosses.** The brief's bosses go in a dead-end room past 65% of the walk.
-- **Pickups.** New weapons go in rooms off the main walk or in a secret closet, and some of their ammo goes just before the last doorway that every walk crosses on the way to the weapon, in the room the player passes first. Secret closets and some spawn closets get their stashes, crates get each category's share, and the rest go in small piles in rooms picked by floor area.
-- **Checkpoint.** On the fitted share of levels that aren't blackouts, the checkpoint goes next to a door that every walk from the start to the biggest fight goes through. It's close enough to that door that the player enters its 120 px radius before reaching the fight's room. If no door works, the level doesn't get one.
+- **Pickups.** New weapons go in rooms off the main walk or in a secret closet, and their ammo goes in with the other pickups. Secret closets and some spawn closets get their stashes, crates get each category's share, and the rest go in small piles in rooms picked by floor area.
+- **Checkpoint.** On the fitted share of levels that aren't blackouts, the checkpoint goes next to a door that every walk from the start to the biggest fight goes through. It's close enough to that door that the player enters its 120 px radius before reaching the fight's room. If none of the doors work, the level doesn't get one.
 
 ### Fights
 
@@ -237,7 +237,7 @@ If the wing rows don't mark an end room, the end is the room in the last phase t
 
 `ExteriorBuilder` is the base class for every level 1. The brief's kind of outdoor level (`OutdoorKind`) is picked from the style's level 1s, and each kind is built from an `ExteriorTemplate`.
 
-- **Campaign.** `CampaignBuilder` lays out a fenced yard with a shut gate by the start, two or three small buildings, the exit behind a breakable wall, storage piles, lamps and money. It has no monsters.
+- **Campaign.** `CampaignBuilder` lays out a fenced yard with a shut gate by the start, two or three small buildings, the exit behind a breakable wall, storage piles, lamps and money. It doesn't have any monsters.
 - **Compound (first add-on).** The same builder lays out a bigger yard with rows of buildings, a dynamite site at the exit, a charge outside, a shotgun in a crate, packs of monsters and spawners.
 - **City (second add-on).** `CityBuilder` lays out avenues and streets around blocks. Each block lines up its buildings along the side facing the map's center, with a fenced yard behind them used for parking, junk, storage or a playground. Spawners are on the streets.
 
