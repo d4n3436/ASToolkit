@@ -192,6 +192,22 @@ internal sealed partial class GrammarBuilder
 
     private static bool IsSpaced(int line, int edge, int step) => line == edge || Math.Abs(line - edge) >= step;
 
+    private static (int Low, int High) GetFaceExtent(ReadOnlySpan<Rectangle> rects, Rectangle extra, int side, int line)
+    {
+        int low = int.MaxValue, high = int.MinValue;
+        for (int i = 0; i <= rects.Length; i++)
+        {
+            var rect = i < rects.Length ? rects[i] : extra;
+            if (!rect.IsEmpty && GetSideLine(rect, side) == line)
+            {
+                low = Math.Min(low, side < 2 ? rect.Top : rect.Left);
+                high = Math.Max(high, side < 2 ? rect.Bottom : rect.Right);
+            }
+        }
+
+        return (low, high);
+    }
+
     private bool AreEdgesSpaced(Rectangle rect, int skip, int step)
     {
         var near = Rectangle.Inflate(rect, 1, 1);
@@ -216,7 +232,33 @@ internal sealed partial class GrammarBuilder
 
     private bool IsShapeKept(int index, List<Rectangle> rects, int taker, List<Rectangle> takerRects) =>
         !HasShortJoin(index, rects, taker, takerRects) && !HasShortNeck(index, CollectionsMarshal.AsSpan(rects)) && KeepsHoleFront(index, CollectionsMarshal.AsSpan(rects)) && !IsSmallZigzag(GetOutline(index, CollectionsMarshal.AsSpan(rects)))
-        && GetArea(CollectionsMarshal.AsSpan(rects)) * _unitCells * _unitCells >= SmallestRoomCells.GetValueOrDefault(_parts[index].Rule.Type);
+        && GetArea(CollectionsMarshal.AsSpan(rects)) * _unitCells * _unitCells >= SmallestRoomCells.GetValueOrDefault(_parts[index].Rule.Type) && KeepsJointWalls(index, CollectionsMarshal.AsSpan(rects));
+
+    private bool KeepsJointWalls(int index, ReadOnlySpan<Rectangle> rects, Rectangle extra = default)
+    {
+        var before = _parts[index].RectSpan;
+        for (int other = 0; other < _parts.Count; other++)
+        {
+            if (other == index || !_parts[other].Rule.Role.HasFlag(RoomRole.Joint))
+                continue;
+
+            foreach (var joint in _parts[other].RectSpan)
+            {
+                foreach (var room in before)
+                {
+                    if (GetWall(room, joint) == 0)
+                        continue;
+
+                    int side = room.Right == joint.Left ? 0 : room.Left == joint.Right ? 1 : room.Bottom == joint.Top ? 2 : 3;
+                    int line = GetSideLine(room, side);
+                    if (GetFaceExtent(before, default, side, line) != GetFaceExtent(rects, extra, side, line))
+                        return false;
+                }
+            }
+        }
+
+        return true;
+    }
 
     private ReadOnlySpan<Rectangle> GetOutline(int index, ReadOnlySpan<Rectangle> rects, Rectangle extra = default)
     {
@@ -300,7 +342,7 @@ internal sealed partial class GrammarBuilder
         bool? firstAcross = null;
         for (int i = 0; i < rects.Count; i++)
         {
-            if (!DivideRegion(rects[i], quotas[i]))
+            if (!DivideRegion(rects[i], quotas[i], rule.Depth))
             {
                 return;
             }
@@ -316,7 +358,7 @@ internal sealed partial class GrammarBuilder
 
         return;
 
-        bool DivideRegion(Rectangle region, int pieces)
+        bool DivideRegion(Rectangle region, int pieces, int lead)
         {
             if (pieces == 1)
             {
@@ -324,13 +366,13 @@ internal sealed partial class GrammarBuilder
                 return true;
             }
 
-            bool isWide = (region.Width >= region.Height) != (_random.Next(5) == 0);
+            bool isWide = lead > 0 || (region.Width >= region.Height) != (_random.Next(5) == 0);
             isWide = pieces == 2 && crosses > 0 && firstAcross is not null ? !firstAcross.Value : isWide;
             foreach (bool isAcross in new[] { isWide, !isWide })
             {
                 int length = isAcross ? region.Width : region.Height;
                 int rows = Math.Max(1, (isAcross ? region.Height : region.Width) / minSide);
-                int first = pieces / 2;
+                int first = lead > 0 && lead < pieces ? lead : pieces / 2;
                 int low = minSide * ((first + rows - 1) / rows);
                 int high = length - (minSide * ((pieces - first + rows - 1) / rows));
                 if (low > high)
@@ -345,7 +387,7 @@ internal sealed partial class GrammarBuilder
                 var across = isAcross ? new Size(0, region.Height) : new Size(region.Width, 0);
                 crosses -= pieces == 2 && firstAcross is not null && isAcross != firstAcross ? 1 : 0;
                 firstAcross ??= isAcross;
-                return DivideRegion(new Rectangle(region.Location, step * cut + across), first) && DivideRegion(new Rectangle(region.Location + step * cut, step * (length - cut) + across), pieces - first);
+                return DivideRegion(new Rectangle(region.Location, step * cut + across), first, 0) && DivideRegion(new Rectangle(region.Location + step * cut, step * (length - cut) + across), pieces - first, 0);
             }
 
             return false;
@@ -375,7 +417,7 @@ internal sealed partial class GrammarBuilder
 
             var cut = SubtractRectangles(rect, CollectionsMarshal.AsSpan(bites));
             var grown = taker < 0 ? [] : _parts[taker].Rects.Concat(bites).ToList();
-            if (!IsShapeKept(index, cut, taker, grown) || (taker >= 0 && (!KeepsHoleFront(taker, CollectionsMarshal.AsSpan(grown)) || IsSmallZigzag(GetOutline(taker, CollectionsMarshal.AsSpan(grown))))))
+            if (!IsShapeKept(index, cut, taker, grown) || (taker >= 0 && (!KeepsHoleFront(taker, CollectionsMarshal.AsSpan(grown)) || IsSmallZigzag(GetOutline(taker, CollectionsMarshal.AsSpan(grown))) || !KeepsJointWalls(taker, CollectionsMarshal.AsSpan(grown)))))
             {
                 continue;
             }

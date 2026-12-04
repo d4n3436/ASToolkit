@@ -66,6 +66,8 @@ internal sealed partial class GrammarBuilder
         _ => pick.Labels.Span.Contains(part.Id) && (pick.Number is null || pick.Number == part.Number)
     };
 
+    private static int GetSideLine(Rectangle rect, int side) => side switch { 0 => rect.Right, 1 => rect.Left, 2 => rect.Bottom, _ => rect.Top };
+
     private static Rectangle GetRectangleBeside(Rectangle host, int side, int gap, int offset, Size size) => side switch
     {
         0 => new Rectangle(host.Right + gap, host.Top + offset, size.Width, size.Height),
@@ -222,7 +224,7 @@ internal sealed partial class GrammarBuilder
     private int PackOffset(int side, int length, int extent)
     {
         int start = side < 2 ? _host.Top : _host.Left;
-        int edge = side switch { 0 => _host.Right, 1 => _host.Left, 2 => _host.Bottom, _ => _host.Top };
+        int edge = GetSideLine(_host, side);
         var taken = new List<Point>();
         for (int i = 0; i < _scope; i++)
         {
@@ -606,7 +608,8 @@ internal sealed partial class GrammarBuilder
             {
                 var rect = GetRectangleBeside(at, side, gap, offset, size);
                 var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-                if (!IsFree(rect, index, rule.Clear) || !AreEdgesSpaced(rect, -1, rule.IsGrown ? MinStep : (MinGapCells + _unitCells - 1) / _unitCells) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+                if (!IsFree(rect, index, rule.Clear) || !AreEdgesSpaced(rect, -1, rule.IsGrown ? MinStep : (MinGapCells + _unitCells - 1) / _unitCells) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0)))
+                    || (rule.IsGrown && !KeepsJointWalls(index, _parts[index].RectSpan, rect)))
                 {
                     continue;
                 }

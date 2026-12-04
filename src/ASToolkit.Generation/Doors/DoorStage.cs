@@ -10,6 +10,7 @@ internal sealed partial class DoorStage
     public const int PillarDepth = 4;
     private const int MaxNeckStub = 4;
     private const float WideDoorShare = 0.47f;
+    private const int JointDoorWidth = 2;
     private const float LockedPhaseDoorShare = 0.28f;
     private static readonly ValueRange<int> ArchWidth = (1, 2);
 
@@ -170,6 +171,11 @@ internal sealed partial class DoorStage
         doorway.Width = doorway.Style == DoorStyle.Arch
             ? Math.Min(_rng.NextInclusive(ArchWidth), isBasement ? inner.Length : Math.Max(1, inner.Length - 1))
             : inner.Length >= 2 && _rng.NextSingle() < WideDoorShare ? 2 : 1;
+        if (inner.Length >= JointDoorWidth && doorway.Style != DoorStyle.Jammed && ((_level[doorway.A].Role | _level[doorway.B].Role).HasFlag(RoomRole.Joint) || _level[doorway.A].Role.HasFlag(RoomRole.SecondWing) != _level[doorway.B].Role.HasFlag(RoomRole.SecondWing)))
+        {
+            doorway.Width = JointDoorWidth;
+        }
+
         if (isBasement && boundary.Length <= MaxNeckStub && inner.Length >= 2 && _level[doorway.A].Type == RoomType.Depot)
         {
             doorway.Width = 2;

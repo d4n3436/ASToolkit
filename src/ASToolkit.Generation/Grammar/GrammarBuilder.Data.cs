@@ -51,7 +51,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Research =
     [
-        new(Operation.Frame, Label.Joint, Min: new(0, -3), Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, IsSealed: true),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1, IsSealed: true),
         MakeEdge(X, 0, 0), MakeEdge(X, 3, 4), MakeEdge(X, 6, 7), MakeEdge(X, 4, 5), MakeEdge(X, 3, 4), MakeEdge(X, 6, 9), MakeEdge(X, 4, 6), MakeEdge(X, 7, 9), MakeEdge(X, 6, 7),
         MakeEdge(Y, 0, 0), MakeEdge(Y, 6, 8), MakeEdge(Y, 3, 4), MakeEdge(Y, 3, 4), MakeEdge(Y, 3, 3), MakeEdge(Y, 10, 10), MakeEdge(Y, 4, 6), MakeEdge(Y, 3, 4), MakeEdge(Y, 6, 8),
         MakeEdge(Y, 5, 6), MakeEdge(Y, 5, 6),
@@ -72,10 +72,10 @@ internal sealed partial class GrammarBuilder
     [
         new(Operation.Frame, Label.Hub, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1, IsSealed: true),
         MakeEdge(X, 0, 0), MakeEdge(X, 9, 11), MakeEdge(X, 4, 4), MakeEdge(X, 4, 4), MakeEdge(X, 10, 12), MakeEdge(X, 16, 18),
-        MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 5), MakeEdge(Y, 8, 9), MakeEdge(Y, 4, 5), MakeEdge(Y, 4, 5), MakeEdge(Y, 5, 6), MakeEdge(Y, 14, 16), MakeEdge(Y, 6, 7),
-        MakeBox(Label.Entry, Depot, 0, 1, 1, 2) with { Role = RoomRole.Trigger }, MakeBox(Label.A, Depot, 1, 0, 5, 3), MakeBox(Label.B, Depot, 4, 3, 5, 5), MakeBox(Label.B, Depot, 1, 5, 5, 6), MakeBox(Label.Breaker, MachineRoom, 1, 6, 3, 7) with { Role = RoomRole.Key },
+        MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 5), MakeEdge(Y, 8, 9), MakeEdge(Y, 4, 5) with { Count = 1 }, MakeEdge(Y, 4, 5), MakeEdge(Y, 5, 6), MakeEdge(Y, 14, 16), MakeEdge(Y, 6, 7),
+        MakeBox(Label.Entry, Depot, 0, 1, 1, 2) with { Role = RoomRole.Trigger | RoomRole.Joint }, MakeBox(Label.A, Depot, 1, 0, 5, 3), MakeBox(Label.B, Depot, 4, 3, 5, 5), MakeBox(Label.B, Depot, 1, 5, 5, 6), MakeBox(Label.Breaker, MachineRoom, 1, 6, 3, 7) with { Role = RoomRole.Key },
         MakeSite(Label.Office, Office, 1, 3, 2, 4), MakeSite(Label.Link, Passage, 1, 4, 2, 5), MakeVoid(2, 3, 3, 4), MakeVoid(2, 4, 3, 5), MakeVoid(3, 3, 4, 5),
-        MakeDoor(Label.Entry, Label.Hub), new(Operation.Split, Label.A, Min: new(4, 8), Max: new(4, 0), Chance: 20, Count: 2), new(Operation.Split, Label.B, Min: new(3, 8), Max: new(3, 0), Chance: 10),
+        MakeDoor(Label.Entry, Label.Hub), new(Operation.Split, Label.A, Min: new(4, 8), Max: new(4, 0), Chance: 20, Count: 2, Depth: 1), new(Operation.Split, Label.B, Min: new(3, 8), Max: new(3, 0), Chance: 10),
         new(Operation.Walk, Pick.Of(Label.A, Label.B), Label.Entry, Label.Breaker, Role: RoomRole.End), MakeDoor(Label.Breaker, Label.B, 1), MakeDoor(Label.Link, Label.B, 1), MakeDoor(Label.Link, Label.Office), MakeDoor(Label.Office, Label.A, 1),
         MakeNecks(Pick.Of(Label.A, Label.B)), new(Operation.Jam, Pick.Of(Label.Entry, Label.A, Label.B), Count: 3), MakeIsland(Pick.Of(Label.A, Label.B)), MakeSiteStore(Pick.Of(Label.A, Label.B)), HoleWalls, MakeCut(Pick.Of(Label.A, Label.B), new(3, 4), new(5, 6)), MakeBite(Pick.Of(Label.A, Label.B)),
         MakeStore(Pick.Last(Label.B), default, 100), MakeStore(Pick.Of(Label.A, Label.B), new(1, 2), 100), new(Operation.Slit, Pick.Of(Label.A, Label.B), Chance: 23, Count: 100)
@@ -86,7 +86,7 @@ internal sealed partial class GrammarBuilder
         new(Operation.Frame, Label.Hub, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1, IsSealed: true),
         MakeEdge(X, 0, 0), MakeEdge(X, 9, 11), MakeEdge(X, 9, 11), MakeEdge(X, 9, 11), MakeEdge(X, 9, 11), MakeEdge(X, 9, 11),
         MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 4), MakeEdge(Y, 1, 1), MakeEdge(Y, 5, 5), MakeEdge(Y, 1, 1), MakeEdge(Y, 13, 14), MakeEdge(Y, 3, 4), MakeEdge(Y, 3, 3), MakeEdge(Y, 10, 10), MakeEdge(Y, 6, 7),
-        MakeBox(Label.Entry, Depot, 0, 2, 1, 3) with { Role = RoomRole.Trigger }, MakeBox(Label.Dock, Depot, 1, 1, 4, 4), MakeBox(Label.Dock, Depot, 1, 0, 2, 1) with { Odds = 40 }, MakeBox(Label.Dock, Depot, 3, 0, 4, 1) with { Odds = 40 },
+        MakeBox(Label.Entry, Depot, 0, 2, 1, 3) with { Role = RoomRole.Trigger | RoomRole.Joint }, MakeBox(Label.Dock, Depot, 1, 1, 4, 4), MakeBox(Label.Dock, Depot, 2, 0, 3, 1) with { Odds = 40 }, MakeBox(Label.Dock, Depot, 3, 0, 4, 1) with { Odds = 40 },
         MakeBox(Label.Depot, Depot, 1, 4, 2, 7) with { Number = 0 }, MakeBox(Label.Depot, Depot, 2, 4, 3, 5) with { Number = 1 }, MakeBox(Label.Depot, Depot, 3, 4, 4, 6) with { Number = 2 }, MakeBox(Label.Depot, Depot, 4, 1, 5, 7) with { Number = 3 }, MakeBox(Label.Depot, Depot, 1, 7, 4, 8) with { Number = 4 }, MakeBox(Label.Breaker, MachineRoom, 1, 8, 2, 9) with { Role = RoomRole.Key }, MakeVoid(3, 6, 4, 7),
         MakeSite(Label.Link, Passage, 2, 5, 3, 6), MakeSite(Label.Office, Office, 2, 6, 3, 7),
         MakeDoor(Label.Entry, Label.Hub), MakeDoor(Label.Entry, Label.Dock),
@@ -97,7 +97,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Gallery =
     [
-        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2)),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
         MakeEdge(X, 0, 0), MakeEdge(X, 3, 3), MakeEdge(X, 4, 5), MakeEdge(X, 3, 3), MakeEdge(X, 6, 7), MakeEdge(Y, 0, 0), MakeEdge(Y, 3, 4), MakeEdge(Y, 14, 20),
         MakeEdge(Y, 3, 4), MakeEdge(Y, 6, 7), MakeBox(Label.Hall, Passage, 0, 0, 1, 3) with { Kind = RoomKind.Hall }, MakeBox(Label.PassA, Passage, 1, 0, 2, 1),
         MakeBox(Label.PassB, Passage, 1, 2, 2, 3), MakeBox(Label.Service, Passage, 2, 0, 3, 3), MakeBox(Label.Cells, Storage, 3, 0, 4, 3), MakeBox(Label.Control, Lab, 2, 3, 4, 4) with { Role = RoomRole.End },
@@ -110,7 +110,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Echelon =
     [
-        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2)),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
         MakeEdge(X, 0, 0), MakeEdge(X, 3, 3), MakeEdge(Y, 0, 0), MakeEdge(Y, 10, 14), MakeBox(Label.Hall, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.Hall, Label.Joint),
         MakeLab(Label.LabA, Label.Hall, 100), MakeLab(Label.LabB, Pick.Of(Label.LabA, Label.Hall), 100), MakeLab(Label.LabC, Labs, 100), MakeLab(Label.LabD, Labs, 85), MakeLab(Label.LabE, Labs, 45), HoleWalls,
         new(Operation.Attach, Label.Nook, Labs, Min: new(4, 4), Max: new(7, 6), Times: new(1, 3), Type: Storage, Clear: 2, Odds: 90, Via: new(50, 3)),
@@ -119,7 +119,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Airlock =
     [
-        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2)),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
         MakeEdge(X, 0, 0), MakeEdge(X, 2, 3), MakeEdge(X, 4, 5), MakeEdge(X, 8, 10), MakeEdge(Y, 0, 0), MakeEdge(Y, 3, 3), MakeEdge(Y, 3, 4), MakeEdge(Y, 3, 3), MakeEdge(Y, 10, 10),
         MakeBox(Label.Hall, Passage, 0, 0, 1, 3) with { Kind = RoomKind.Hall }, MakeBox(Label.LegA, Passage, 1, 0, 2, 1), MakeBox(Label.LegB, Passage, 1, 2, 2, 3),
         MakeBox(Label.Core, Lab, 2, 0, 3, 3) with { Role = RoomRole.End }, MakeDoor(Label.Hall, Label.Joint), MakeDoor(Label.Hall, Label.LegA), MakeDoor(Label.LegA, Label.Core),
@@ -129,7 +129,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] Suite =
     [
-        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2)),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
         MakeEdge(X, 0, 0), MakeEdge(X, 9, 11), MakeEdge(Y, 0, 0), MakeEdge(Y, 10, 10), MakeBox(Label.Office, Office, 0, 0, 1, 1), MakeDoor(Label.Office, Label.Joint),
         new(Operation.Notch, Label.Office, Chance: 100),
         new(Operation.Attach, Label.Side, Label.Office, Min: new(5, 5), Max: new(8, 7), Times: new(2, 3), Type: Storage, Clear: 2, Via: new(15, 4), Depth: 2),
@@ -140,7 +140,7 @@ internal sealed partial class GrammarBuilder
 
     public static readonly Rule[] BigRoomHalls =
     [
-        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Min: new(0, -2), Max: new(0, -2)),
+        new(Operation.Frame, Label.Joint, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3, Count: 1),
         MakeEdge(X, 0, 0), MakeEdge(X, 24, 30), MakeEdge(Y, 0, 0), MakeEdge(Y, 5, 6), MakeBox(Label.H1, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Hall }, MakeDoor(Label.H1, Label.Joint),
         new(Operation.Frame, Label.H1, Role: RoomRole.SecondWing, Sides: Sides.East, Clear: 3), MakeEdge(X, 0, 0), MakeEdge(X, 6, 6), MakeEdge(Y, 0, 0), MakeEdge(Y, 6, 6), MakeBox(Label.Cross, Passage, 0, 0, 1, 1), MakeDoor(Label.Cross, Label.H1),
         new(Operation.Frame, Label.Cross, Role: RoomRole.SecondWing, Sides: Sides.North | Sides.South), MakeEdge(X, 0, 0), MakeEdge(X, 56, 64), MakeEdge(Y, 0, 0), MakeEdge(Y, 7, 8),
@@ -187,8 +187,8 @@ internal sealed partial class GrammarBuilder
 
     public static Rule[] MakeJoint(int phase, RoomRole role) =>
     [
-        new(Operation.Frame, Label.Hub, Min: new(4, 0), Sides: Sides.East, Phase: phase), MakeEdge(X, 0, 0), MakeEdge(X, 4, 4), MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 4),
-        MakeBox(Label.Joint, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Joint, Role = role }, MakeDoor(Label.Joint, Label.Hub)
+        new(Operation.Frame, Label.Hub, Min: new(4, 0), Sides: Sides.East, Phase: phase, Count: 1), MakeEdge(X, 0, 0), MakeEdge(X, 6, 7), MakeEdge(Y, 0, 0), MakeEdge(Y, 4, 4),
+        MakeBox(Label.Joint, Passage, 0, 0, 1, 1) with { Kind = RoomKind.Joint, Role = role | RoomRole.Joint }, MakeDoor(Label.Joint, Label.Hub)
     ];
 
     public static Rule[] MakeRing(int phase, bool isJammed, int neck) =>

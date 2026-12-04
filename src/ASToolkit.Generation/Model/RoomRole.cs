@@ -15,5 +15,6 @@ internal enum RoomRole
     SecondWing = 1 << 8,
     LockedSite = 1 << 9,
     PodWing = 1 << 10,
-    Run = 1 << 11
+    Run = 1 << 11,
+    Joint = 1 << 12
 }
