@@ -60,7 +60,7 @@ internal sealed partial class GrammarBuilder
         int[] group = GetGroup(rule.Name);
         var jams = group
             .SelectMany(a => group.Where(b => b > a && !_joins.Exists(join => join.A == a && join.B == b)).Select(b => new RoomPair(a, b)))
-            .Where(pair => HasDoorway(pair.A, pair.B))
+            .Where(pair => HasDoorway(_parts[pair.A].Rects, _parts[pair.B].Rects))
             .OrderBy(_ => _random.Next())
             .Take(rule.Count)
             .ToArray();
@@ -71,14 +71,14 @@ internal sealed partial class GrammarBuilder
         }
     }
 
-    private bool HasDoorway(int a, int b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
+    private static bool HasDoorway(List<Rectangle> a, List<Rectangle> b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
     {
         return Holds(a, Math.Min(run.Line, run.Line - run.Shift)) && Holds(b, Math.Min(run.Line + run.Shift, run.Line + (2 * run.Shift)));
 
-        bool Holds(int room, int x)
+        bool Holds(List<Rectangle> room, int x)
         {
             var front = new Rectangle(x, at - 1, 2, 3);
-            return IsCovered(_parts[room].RectSpan, run.IsFlipped ? FlipRectangle(front) : front);
+            return IsCovered(CollectionsMarshal.AsSpan(room), run.IsFlipped ? FlipRectangle(front) : front);
         }
     }));
 
@@ -90,7 +90,7 @@ internal sealed partial class GrammarBuilder
             .SelectMany(part => part.Rects)
             .ToArray();
 
-        var runs = FindRuns(a, b);
+        var runs = FindRuns(_parts[a].Rects, _parts[b].Rects);
         foreach (var run in runs.Where(run => runs.TrueForAll(other => other.IsFlipped == run.IsFlipped && other.Line == run.Line && other.Shift == run.Shift)
             && !courts.Any(court => (run.IsFlipped ? FlipRectangle(court) : court).IntersectsWith(new Rectangle(Math.Min(run.Line, run.Line + run.Shift), run.Span.X - 1, 2, run.Span.Y - run.Span.X + 2)))).ToArray())
         {
@@ -122,12 +122,12 @@ internal sealed partial class GrammarBuilder
         return isCut;
     }
 
-    private List<WallRun> FindRuns(int a, int b)
+    private static List<WallRun> FindRuns(List<Rectangle> a, List<Rectangle> b)
     {
         var runs = new List<WallRun>();
         foreach (bool flip in new[] { false, true })
         {
-            var contacts = from x in _parts[a].Rects.Select(rect => flip ? FlipRectangle(rect) : rect) from y in _parts[b].Rects.Select(rect => flip ? FlipRectangle(rect) : rect) where x.Right == y.Left || x.Left == y.Right
+            var contacts = from x in a.Select(rect => flip ? FlipRectangle(rect) : rect) from y in b.Select(rect => flip ? FlipRectangle(rect) : rect) where x.Right == y.Left || x.Left == y.Right
                            let overlap = new Point(Math.Max(x.Top, y.Top), Math.Min(x.Bottom, y.Bottom)) where overlap.Y > overlap.X
                            select (Line: x.Right == y.Left ? x.Right - 1 : x.Left, Shift: x.Right == y.Left ? 1 : -1, Span: overlap);
             foreach (var group in contacts.GroupBy(contact => (contact.Line, contact.Shift)))
@@ -175,15 +175,14 @@ internal sealed partial class GrammarBuilder
                 .Select(piece => Orient(new Rectangle(x, piece.X, width, piece.Y - piece.X)))
                 .ToArray();
 
-            _parts[source].Rects = before.SelectMany(rect => SubtractRectangles(rect, holes.Where(rect.IntersectsWith).Select(hole => Rectangle.Intersect(rect, hole)).ToArray())).ToList();
+            var cut = before.SelectMany(rect => SubtractRectangles(rect, holes.Where(rect.IntersectsWith).Select(hole => Rectangle.Intersect(rect, hole)).ToArray())).ToList();
             var beyond = Orient(new Rectangle(x, at == run.Span.X ? run.Span.X - 1 : run.Span.Y, 1, 1));
             bool isThroat = holes.Length == 2 || !before.Exists(rect => rect.Contains(beyond));
-            if ((isThroat || !requireThroat) && !HasShortJoin(source) && !HasShortNeck(source) && KeepsHoleFront(source))
+            if ((isThroat || !requireThroat) && !HasShortJoin(source, cut, -1, []) && !HasShortNeck(source, CollectionsMarshal.AsSpan(cut)) && KeepsHoleFront(source, CollectionsMarshal.AsSpan(cut)))
             {
+                _parts[source].Rects = cut;
                 return true;
             }
-
-            _parts[source].Rects = before;
         }
 
         return false;
@@ -332,7 +331,7 @@ internal sealed partial class GrammarBuilder
         }
     }
 
-    private bool KeepsHoleFront(int room) => !_holeFronts.TryGetValue(room, out var front) || IsCovered(_parts[room].RectSpan, front);
+    private bool KeepsHoleFront(int room, ReadOnlySpan<Rectangle> rects) => !_holeFronts.TryGetValue(room, out var front) || IsCovered(rects, front);
 
     private List<Rectangle> FindHoleFronts(int room)
     {

@@ -6,6 +6,7 @@ namespace ASToolkit.Generation.Grammar;
 internal sealed partial class GrammarBuilder
 {
     private const int MinWall = 3;
+    private const int MinTabSpan = 3;
     private const int MinOpenCells = 2;
     private const int IslandArea = 25;
     private const int SiteStoreSide = 6;
@@ -96,6 +97,20 @@ internal sealed partial class GrammarBuilder
 
         int spot = spots.MinBy(at => Math.Abs((at * 2) + MinWall - lo - hi));
         return isAcross ? new Rectangle(Math.Min(host.Right, room.Right), spot, dx, MinWall) : new Rectangle(spot, Math.Min(host.Bottom, room.Bottom), MinWall, dy);
+    }
+
+    private static int GetWall(ReadOnlySpan<Rectangle> a, ReadOnlySpan<Rectangle> b)
+    {
+        int wall = 0;
+        foreach (var x in a)
+        {
+            foreach (var y in b)
+            {
+                wall += GetWall(x, y);
+            }
+        }
+
+        return wall;
     }
 
     private void RunRules(ReadOnlySpan<Rule> rules)
@@ -361,19 +376,7 @@ internal sealed partial class GrammarBuilder
 
     private int[] FindParts(Pick pick, int from) => Enumerable.Range(from, _parts.Count - from).Where(i => Matches(_parts[i], pick)).ToArray();
 
-    private int GetWall(int a, int b)
-    {
-        int wall = 0;
-        foreach (var x in _parts[a].Rects)
-        {
-            foreach (var y in _parts[b].Rects)
-            {
-                wall += GetWall(x, y);
-            }
-        }
-
-        return wall;
-    }
+    private int GetWall(int a, int b) => GetWall(_parts[a].RectSpan, _parts[b].RectSpan);
 
     private bool IsFree(Rectangle rect, int host, int clear)
     {
@@ -447,6 +450,7 @@ internal sealed partial class GrammarBuilder
         var labels = rule.Name.Labels.ToArray();
         int[][] stages = labels.Select(label => GetGroup(Pick.Of(label))).ToArray();
         int[] from = GetGroup(rule.Host);
+        int[] ends = GetGroup(rule.To);
         int total = stages.Sum(stage => stage.Length);
         var path = new List<int>();
         int[] starts = stages[0].Where(room => _parts[room].Rule.Type != RoomType.Passage && (from.Length == 0 || from.Any(other => GetWall(room, other) >= MinWall))).ToArray();
@@ -478,7 +482,7 @@ internal sealed partial class GrammarBuilder
             int[] stage = stages.FirstOrDefault(rooms => rooms.Any(other => !path.Contains(other))) ?? [];
             int[] next = stage.Where(other => !path.Contains(other) && GetWall(room, other) >= MinWall).ToArray();
             _random.Shuffle(next);
-            if (path.Count == total || next.Any(ExtendPath))
+            if ((path.Count == total && (ends.Length == 0 || ends.Any(end => GetWall(room, end) >= MinWall))) || next.Any(ExtendPath))
             {
                 return true;
             }
@@ -524,7 +528,7 @@ internal sealed partial class GrammarBuilder
                 foreach (var y in _parts[room].Rects)
                 {
                     var neck = GetNeck(x, y);
-                    if (!neck.IsEmpty && IsFree(neck, host, 0) && !HasZigzag(GetOutline(room, neck)))
+                    if (!neck.IsEmpty && IsFree(neck, host, 0) && !HasZigzag(GetOutline(room, _parts[room].RectSpan, neck)))
                     {
                         AddLinked(host, room, neck, mark);
                         return true;

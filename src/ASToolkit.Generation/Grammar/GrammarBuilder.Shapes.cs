@@ -214,12 +214,14 @@ internal sealed partial class GrammarBuilder
 
     private bool IsSpaced(int line, int edge) => line == edge || Math.Abs(line - edge) * _unitCells >= MinOpenCells;
 
-    private bool IsBelowSmallestOfType(int index) => GetArea(_parts[index].RectSpan) * _unitCells * _unitCells < SmallestRoomCells.GetValueOrDefault(_parts[index].Rule.Type);
+    private bool IsShapeKept(int index, List<Rectangle> rects, int taker, List<Rectangle> takerRects) =>
+        !HasShortJoin(index, rects, taker, takerRects) && !HasShortNeck(index, CollectionsMarshal.AsSpan(rects)) && KeepsHoleFront(index, CollectionsMarshal.AsSpan(rects)) && !IsSmallZigzag(GetOutline(index, CollectionsMarshal.AsSpan(rects)))
+        && GetArea(CollectionsMarshal.AsSpan(rects)) * _unitCells * _unitCells >= SmallestRoomCells.GetValueOrDefault(_parts[index].Rule.Type);
 
-    private ReadOnlySpan<Rectangle> GetOutline(int index, Rectangle extra = default)
+    private ReadOnlySpan<Rectangle> GetOutline(int index, ReadOnlySpan<Rectangle> rects, Rectangle extra = default)
     {
         _outline.Clear();
-        _outline.AddRange(_parts[index].Rects);
+        _outline.AddRange(rects);
         foreach (var neck in _necks)
         {
             if (neck.Value == index)
@@ -236,11 +238,18 @@ internal sealed partial class GrammarBuilder
         return CollectionsMarshal.AsSpan(_outline);
     }
 
-    private bool HasShortJoin(int index)
+    private bool HasShortJoin(int index, List<Rectangle> rects, int taker, List<Rectangle> takerRects)
     {
         foreach (var join in _joins)
         {
-            if ((join.A == index || join.B == index) && (GetWall(join.A, join.B) < MinWall || (join.Mark == JoinMark.Jammed && !HasDoorway(join.A, join.B))))
+            int other = join.A == index ? join.B : join.B == index ? join.A : -1;
+            if (other < 0)
+            {
+                continue;
+            }
+
+            var otherRects = other == taker ? takerRects : _parts[other].Rects;
+            if (GetWall(CollectionsMarshal.AsSpan(rects), CollectionsMarshal.AsSpan(otherRects)) < MinWall || (join.Mark == JoinMark.Jammed && !HasDoorway(join.A == index ? rects : otherRects, join.A == index ? otherRects : rects)))
             {
                 return true;
             }
@@ -249,11 +258,11 @@ internal sealed partial class GrammarBuilder
         return false;
     }
 
-    private bool HasShortNeck(int index)
+    private bool HasShortNeck(int index, ReadOnlySpan<Rectangle> rects)
     {
         foreach (var neck in _necks)
         {
-            if (neck.Value == index && GetWall(neck.Key, index) < MinWall)
+            if (neck.Value == index && GetWall(rects, _parts[neck.Key].RectSpan) < MinWall)
             {
                 return true;
             }
@@ -362,12 +371,17 @@ internal sealed partial class GrammarBuilder
                 continue;
             }
 
-            part.Rects = SubtractRectangles(rect, CollectionsMarshal.AsSpan(bites));
-            _parts[taker < 0 ? index : taker].Rects.AddRange(taker < 0 ? [] : bites);
-            if (HasShortJoin(index) || HasShortNeck(index) || !KeepsHoleFront(index) || (taker >= 0 && !KeepsHoleFront(taker)) || IsSmallZigzag(GetOutline(index)) || (taker >= 0 && IsSmallZigzag(GetOutline(taker))) || IsBelowSmallestOfType(index))
+            var cut = SubtractRectangles(rect, CollectionsMarshal.AsSpan(bites));
+            var grown = taker < 0 ? [] : _parts[taker].Rects.Concat(bites).ToList();
+            if (!IsShapeKept(index, cut, taker, grown) || (taker >= 0 && (!KeepsHoleFront(taker, CollectionsMarshal.AsSpan(grown)) || IsSmallZigzag(GetOutline(taker, CollectionsMarshal.AsSpan(grown))))))
             {
-                _parts[taker < 0 ? index : taker].Rects.RemoveAll(bites.Contains);
-                part.Rects = [rect];
+                continue;
+            }
+
+            part.Rects = cut;
+            if (taker >= 0)
+            {
+                _parts[taker].Rects = grown;
             }
         }
     }
@@ -417,12 +431,13 @@ internal sealed partial class GrammarBuilder
                     }
                 }
 
-                _parts[index].Rects = _cut;
                 bool isAligned = isCorner || (HasLine(side < 2, side < 2 ? bite.Top : bite.Left) && HasLine(side < 2, side < 2 ? bite.Bottom : bite.Right));
                 bool isKept = isOutside && (isAligned || (!rule.To.IsEmpty && Math.Max(bite.Width, bite.Height) * 3 <= Math.Min(bite.Width, bite.Height) * 5 && bite.Width * bite.Height <= IslandArea && FindParts(rule.To, _scope).Length < 2 && before.Exists(rect => rect.Contains(bite)))) && (isCorner || (side < 2 ? bite.Height <= box.Height - 6 && bite.Width <= box.Width - 4 : bite.Width <= box.Width - 6 && bite.Height <= box.Height - 4))
-                    && IsWhole(CutSpan) && GetArea(CutSpan) * 100 >= box.Width * box.Height * MinFill && !IsSmallZigzag(GetOutline(index)) && !HasShortJoin(index) && KeepsHoleFront(index)
-                    && !IsBelowSmallestOfType(index) && isSpaced;
-                _parts[index].Rects = isKept ? _cut.ToList() : before;
+                    && IsWhole(CutSpan) && GetArea(CutSpan) * 100 >= box.Width * box.Height * MinFill && IsShapeKept(index, _cut, -1, []) && isSpaced;
+                if (isKept)
+                {
+                    _parts[index].Rects = _cut.ToList();
+                }
                 if (isKept && !isAligned)
                 {
                     AddJoin(index, AddPart(rule.To.Label, _parts.Count, rule with { IsSealed = true }, rule.Phase, [bite]), rule.Mark);
