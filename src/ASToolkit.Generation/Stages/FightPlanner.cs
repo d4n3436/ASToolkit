@@ -38,10 +38,10 @@ internal sealed class FightPlanner
     private readonly List<int> _climaxes = [];
     private readonly List<PlannedFight> _fights = [];
     private readonly Dictionary<int, float> _spawnedRest = [];
+    private readonly Dictionary<int, List<Link>> _doors = [];
     private Room[] _rooms = [];
     private Dictionary<KnownObject, float> _monsters = [];
     private Dictionary<int, Link> _triggers = [];
-    private ILookup<int, Link> _doors = Array.Empty<Link>().ToLookup(link => link.To);
     private float[] _targets = [];
     private int[] _openings = [];
     private HashSet<int> _ambushes = [];
@@ -164,7 +164,18 @@ internal sealed class FightPlanner
     private void FindTriggers()
     {
         bool isBlackout = _level.TryFindRoom(RoomRole.Trigger, out int trigger);
-        _doors = _flow.Links.Where(link => link.IsChoke && !(isBlackout && link.To == trigger)).ToLookup(link => link.To);
+        _doors.Clear();
+        foreach (var link in _flow.Links.Where(link => link.IsChoke && !(isBlackout && link.To == trigger)))
+        {
+            if (!_doors.TryGetValue(link.To, out var links))
+            {
+                links = [];
+                _doors.Add(link.To, links);
+            }
+
+            links.Add(link);
+        }
+
         var lastMarked = _rooms.Where(IsMarked).MaxBy(room => _flow.Order[room.Id]);
         _triggers = [];
         foreach (var room in _rooms)
@@ -328,13 +339,9 @@ internal sealed class FightPlanner
             var offered = GetOpenedKinds(index);
             bool isAmbush = _ambushes.Contains(index);
             float target = _targets[index] + carry + (isAmbush ? TakeRestOfBudget(index) : 0);
-            if (!isAmbush && opening < 0)
-            {
-                offered = KeepSturdyKinds(offered, (phaseLeft[room.Phase] + carry) / Math.Max(1, _standing[room.Phase]));
-            }
-
             if (!isAmbush)
             {
+                offered = opening < 0 ? KeepSturdyKinds(offered, (phaseLeft[room.Phase] + carry) / Math.Max(1, _standing[room.Phase])) : offered;
                 phaseLeft[room.Phase] -= _targets[index];
             }
 
@@ -352,18 +359,14 @@ internal sealed class FightPlanner
                 }
             }
 
-            if (group.Count == 0)
-            {
-                continue;
-            }
-
-            if (!isAmbush)
+            if (group.Count > 0 && !isAmbush)
             {
                 _fights.Add(new PlannedFight(_flow.Order[room.Id], room.Id, fightHitPoints, SplitEncounters(group), GetNearest(room), null, null));
-                continue;
             }
-
-            AddAmbushFight(room, group);
+            else if (group.Count > 0)
+            {
+                AddAmbushFight(room, group);
+            }
         }
 
         if (carry > 0 && _chosen.Count > 0)
@@ -616,7 +619,7 @@ internal sealed class FightPlanner
         bool IsOpen(int i) => counts[i] < MixedVariantMax * (size + 1);
     }
 
-    private Link? FindTrigger(Room room) => _doors.Contains(room.Id) ? _doors[room.Id].First() : GetTriggerChokes(room).LastOrDefault();
+    private Link? FindTrigger(Room room) => _doors.TryGetValue(room.Id, out var links) ? links[0] : GetTriggerChokes(room).LastOrDefault();
 
     private Link? FindAnyChoke(Room room) => _flow.Links
         .Where(link => link.IsChoke)
@@ -627,7 +630,7 @@ internal sealed class FightPlanner
 
     private IEnumerable<Link> GetEarlierChokes(Room room) => _doors
         .Where(door => IsEarlierFightRoom(door.Key, room))
-        .SelectMany(door => door);
+        .SelectMany(door => door.Value);
 
     private bool IsEarlierFightRoom(int id, Room room) => _level[id].Phase == room.Phase && _flow.Order[id] <= _flow.Order[room.Id] && IsFightRoom(_level[id]);
 

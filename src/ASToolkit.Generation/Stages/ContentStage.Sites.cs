@@ -49,8 +49,6 @@ internal sealed partial class ContentStage
 
     private Vector2 GetHoleSite(GridEdge edge) => _structure.Grid.GetPiecePosition(edge) + Grammar.Site with { X = Grammar.Site.X * (edge.IsSlash ? 1 : -1) };
 
-    private bool IsDropClear(Vector2 point) => _occupancy.IsDropClear(KnownObject.DynamiteSite, point);
-
     private void PlanSites()
     {
         _unitLeavingGenerators = Enumerable.Sequence((int)KnownObject.EndlessGenerator1, (int)KnownObject.RedEndlessGenerator6, 1)
@@ -81,7 +79,12 @@ internal sealed partial class ContentStage
 
             if (isBasement)
             {
-                ReserveHole(candidates);
+                var hole = candidates.FirstOrDefault(room => !_holes.ContainsValue(room));
+                if (hole is not null)
+                {
+                    _holes[GetHoleWall(_level.HoleSpaces[hole.Id])] = hole;
+                }
+
                 continue;
             }
 
@@ -89,18 +92,6 @@ internal sealed partial class ContentStage
             if (open.Length > 0)
             {
                 _planned.Add(new PlannedSite(open[0], open.Skip(1).Select(room => room.Id).ToArray()));
-            }
-        }
-    }
-
-    private void ReserveHole(ReadOnlySpan<Room> candidates)
-    {
-        foreach (var room in candidates)
-        {
-            if (!_holes.ContainsValue(room))
-            {
-                _holes[GetHoleWall(_level.HoleSpaces[room.Id])] = room;
-                return;
             }
         }
     }
@@ -134,9 +125,9 @@ internal sealed partial class ContentStage
             var spot = fallbacks
                 .Prepend(room.Id)
                 .Select(id => _roomCells[id])
-                .Select(cells => cells.Select(GetCenter).Where(point => IsDropClear(point) && HasClearFront(point) && !_occupancy.IsInDoorFront(point, 0.5f * _occupancy.GetSize(KnownObject.DynamiteSite)) && _sites.TrueForAll(other => Vector2.Distance(other.Point, point) >= Occupancy.SiteGap))
-                    .OrderBy(point => Vector2.Distance(point, GetCenter(cells[cells.Length / 2]))).Cast<Vector2?>().FirstOrDefault())
-                .FirstOrDefault(point => point is not null);
+                .SelectMany(cells => cells.Select(GetCenter).Where(point => _occupancy.IsDropClear(KnownObject.DynamiteSite, point) && HasClearFront(point) && !_occupancy.IsInDoorFront(point, 0.5f * _occupancy.GetSize(KnownObject.DynamiteSite)) && _sites.TrueForAll(other => Vector2.Distance(other.Point, point) >= Occupancy.SiteGap)).OrderBy(point => Vector2.Distance(point, GetCenter(cells[cells.Length / 2]))))
+                .Cast<Vector2?>()
+                .FirstOrDefault();
 
             if (spot is not null)
             {
@@ -147,7 +138,7 @@ internal sealed partial class ContentStage
 
     private void StandSite(Vector2 point, Room room)
     {
-        _placer.CommitObject(KnownObject.DynamiteSite, point, 0, default(Angle), default, null);
+        _placer.Place(KnownObject.DynamiteSite, point, default);
         _sites.Add(new StoodSite(point, room));
     }
 
@@ -175,16 +166,14 @@ internal sealed partial class ContentStage
 
         int scale = _level.Grid.UnitCells;
         var pick = reserved.Value.ScaleCoordinates(scale).MoveAlong(_rng.Next(scale));
-        _structure.Writer.Add(KnownObject.BreakerOff, _structure.Grid.GetPiecePosition(pick) + BreakerOffset, 0, default, false);
+        var point = _structure.Grid.GetPiecePosition(pick) + BreakerOffset;
+        _structure.Writer.Add(KnownObject.BreakerOff, point, 0, default, false);
         _occupancy.Taken.Add(pick.First);
-        _occupancy.AddSwitch(_structure.Grid.GetPiecePosition(pick) + BreakerOffset);
-        _breaker = new BreakerSpot(_structure.Cells.GetValueOrDefault(pick.First, -1), _structure.Grid.GetPiecePosition(pick) + BreakerOffset);
+        _occupancy.AddSwitch(point);
+        _breaker = new BreakerSpot(_structure.Cells.GetValueOrDefault(pick.First, -1), point);
         var trigger = FindRoom(RoomRole.Trigger);
         _script.DoorsOpen = trigger is not null;
-        if (trigger is not null)
-        {
-            _script.Blackout = CreateBlackout(trigger);
-        }
+        _script.Blackout = trigger is null ? null : CreateBlackout(trigger);
     }
 
     private void PlaceCharges()
@@ -235,7 +224,7 @@ internal sealed partial class ContentStage
     private int PlaceChargeCluster(Point origin, int count, StoodSite[] sites)
     {
         var room = GetFree(_level[_structure.Cells[origin]])
-            .Where(cell => _occupancy.FindSpot(cell, _rng) is not null && sites.All(site => Vector2.Distance(GetCenter(cell), site.Point) >= ChargeSiteGap))
+            .Where(cell => _placer.FindSpot(cell) is not null && sites.All(site => Vector2.Distance(GetCenter(cell), site.Point) >= ChargeSiteGap))
             .Prepend(origin)
             .Distinct()
             .ToArray();
@@ -248,7 +237,7 @@ internal sealed partial class ContentStage
         int placed = 0;
         foreach (var cell in cluster)
         {
-            if (PlaceIn(KnownObject.Dynamite, [cell], false) || PlaceIn(KnownObject.Dynamite, room, false))
+            if (_placer.PlaceInAnyCell(KnownObject.Dynamite, [cell], PlacementOptions.None) || _placer.PlaceInAnyCell(KnownObject.Dynamite, room, PlacementOptions.None))
             {
                 placed++;
             }
@@ -259,12 +248,10 @@ internal sealed partial class ContentStage
         return placed;
     }
 
-    private Point FindChargeSpot(Point[][] options, StoodSite[] sites) => ListChargeSpots(options, sites, ChargeSiteGap)
-        .Concat(ListChargeSpots(options, sites, 0))
-        .First();
+    private Point FindChargeSpot(Point[][] options, StoodSite[] sites) => new[] { ChargeSiteGap, 0 }.SelectMany(gap => ListChargeSpots(options, sites, gap)).First();
 
     private IEnumerable<Point> ListChargeSpots(Point[][] options, StoodSite[] sites, float siteGap) => options
-        .Select(cells => cells.Where(cell => !_occupancy.Taken.Contains(cell) && _occupancy.FindSpot(cell, _rng) is not null && sites.All(site => Vector2.Distance(GetCenter(cell), site.Point) >= siteGap)).ToArray())
+        .Select(cells => cells.Where(cell => !_occupancy.Taken.Contains(cell) && _placer.FindSpot(cell) is not null && sites.All(site => Vector2.Distance(GetCenter(cell), site.Point) >= siteGap)).ToArray())
         .SelectMany(free => free.Where(_occupancy.IsClearAround).Concat(free));
 
     private void PlaceCannons()
@@ -283,32 +270,30 @@ internal sealed partial class ContentStage
             .ThenByDescending(room => _roomCells[room.Id].Length)
             .ToArray();
 
-        foreach (bool isStrict in new[] { true, false })
+        foreach ((var point, var far, int hall, var ring) in new[] { true, false }.SelectMany(isStrict => halls.SelectMany(room => ListCannonSpots(room, room == arena, isStrict))))
         {
-            float clear = isStrict ? CannonClearance : CannonClearance / 2;
-            foreach (var hall in halls)
-            {
-                var axis = new HallAxis(_structure.Grid, _roomCells[hall.Id], _occupancy.Distance);
-                var far = axis.GetFarPoint(FarEnd);
-                var cells = GetFree(hall, true).Where(cell => _occupancy.Distance.GetValueOrDefault(cell) * _structure.Grid.CellSide >= CannonWalk && (hall == arena || _occupancy.GetProgress(cell) <= CannonLatest) && (!isStrict || axis.GetEntryShare(cell) >= CannonNearEnd)).ToArray();
-                _rng.Shuffle(cells);
-                foreach (var cell in cells.OrderBy(cell => _occupancy.GetClearance(GetCenter(cell))).ThenBy(cell => MathF.Abs(axis.GetEntryShare(cell) - CannonEnd)))
-                {
-                    var point = GetCenter(cell);
-                    var ring = RingSteps.SelectMany(dx => RingSteps.Select(dy => point + new Vector2(dx * clear, dy * clear * 0.7f))).ToArray();
-                    if (isStrict && Vector2.Distance(point, far) < KillZoneDistance || !ring.All(spot => _structure.Cells.ContainsKey(_structure.Grid.GetCell(spot)) && _occupancy.IsFree(_structure.Grid.GetCell(spot)) && !_occupancy.IsInWall(spot, 8)))
-                    {
-                        continue;
-                    }
-
-                    var facing = _rng.Next(2) == 0 ? Angle.North : Angle.South;
-                    _placer.CommitObject(KnownObject.MountedCannon, point, 0, facing, default, null);
-                    _occupancy.Taken.UnionWith(ring.Select(_structure.Grid.GetCell));
-                    (_cannon, _cannonFar, _cannonHall, _cannonDirection) = (point, far, hall.Id, facing);
-                    return;
-                }
-            }
+            var facing = _rng.Next(2) == 0 ? Angle.North : Angle.South;
+            _placer.Place(KnownObject.MountedCannon, point, facing);
+            _occupancy.Taken.UnionWith(ring.Select(_structure.Grid.GetCell));
+            (_cannon, _cannonFar, _cannonHall, _cannonDirection) = (point, far, hall, facing);
+            return;
         }
+    }
+
+    private IEnumerable<(Vector2 Point, Vector2 Far, int Hall, Vector2[] Ring)> ListCannonSpots(Room hall, bool isArena, bool isStrict)
+    {
+        float clear = isStrict ? CannonClearance : CannonClearance / 2;
+        var axis = new HallAxis(_structure.Grid, _roomCells[hall.Id], _occupancy.Distance);
+        var far = axis.GetFarPoint(FarEnd);
+        var cells = GetFree(hall, true).Where(cell => _occupancy.Distance.GetValueOrDefault(cell) * _structure.Grid.CellSide >= CannonWalk && (isArena || _occupancy.GetProgress(cell) <= CannonLatest) && (!isStrict || axis.GetEntryShare(cell) >= CannonNearEnd)).ToArray();
+        _rng.Shuffle(cells);
+        return cells
+            .OrderBy(cell => _occupancy.GetClearance(GetCenter(cell)))
+            .ThenBy(cell => MathF.Abs(axis.GetEntryShare(cell) - CannonEnd))
+            .Select(GetCenter)
+            .Where(point => !isStrict || Vector2.Distance(point, far) >= KillZoneDistance)
+            .Select(point => (point, far, hall.Id, Ring: RingSteps.SelectMany(dx => RingSteps.Select(dy => point + new Vector2(dx * clear, dy * clear * 0.7f))).ToArray()))
+            .Where(spot => spot.Ring.All(around => _structure.Cells.ContainsKey(_structure.Grid.GetCell(around)) && _occupancy.IsFree(_structure.Grid.GetCell(around)) && !_occupancy.IsInWall(around, 8)));
     }
 
     private void ReserveSiteSpots()

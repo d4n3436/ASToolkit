@@ -5,7 +5,7 @@ using ASToolkit.Formats;
 using ASToolkit.Generation.Furnishing;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Output;
-using ASToolkit.Generation.Structure;
+using ASToolkit.Generation.Placement;
 
 namespace ASToolkit.Generation.Stages;
 
@@ -81,7 +81,7 @@ internal sealed partial class ContentStage
         var far = GetFree(final, true).OrderByDescending(cell => Math.Abs(cell.X - entrance.X) + Math.Abs(cell.Y - entrance.Y)).ToArray();
         foreach (var id in _brief.Bosses)
         {
-            if (!_placer.TryPlace(id, _placer.GetSpots(far.Take(Math.Max(1, far.Length / 5))), out var boss, default(Angle), MapWriter.MonsterPayload, Army.Monsters))
+            if (!_placer.TryPlace(id, _placer.GetSpots(far.Take(Math.Max(1, far.Length / 5))), PlacementOptions.Monster | PlacementOptions.TakeCell, out var boss))
             {
                 continue;
             }
@@ -114,44 +114,18 @@ internal sealed partial class ContentStage
         }
     }
 
-    private bool TryFindCheckpointSpot(int[] entered, Point[] fightCells, out Vector2 spot)
-    {
-        foreach (var door in _level.Doors.OrderBy(door => fightCells.Min(cell => Vector2.Distance(GetCenter(cell), _structure.Grid.GetEdgeCenter(door.Origin)))))
-        {
-            if (TryFindSpotAtDoor(door, entered, fightCells, out spot) && !fightCells.Any(_occupancy.MeasureDistances(_start, door.GetEdges().ToHashSet()).ContainsKey))
-            {
-                return true;
-            }
-        }
-
-        spot = default;
-        return false;
-    }
-
-    private bool TryFindSpotAtDoor(Door door, int[] entered, Point[] fightCells, out Vector2 spot)
+    private Vector2? FindCheckpointSpot(Door door, int[] entered, Point[] fightCells)
     {
         var edges = door.GetEdges();
         var edgeCenters = edges.Select(edge => _structure.Grid.GetEdgeCenter(edge)).ToArray();
         var doorCenter = _structure.Grid.GetEdgeCenter(door.Origin);
         var across = Vector2.Normalize(GetCenter(edges[0].Second) - GetCenter(edges[0].First));
-        for (int step = 1; step <= CheckpointOffsets; step++)
-        {
-            foreach (float side in CheckpointSides)
-            {
-                spot = doorCenter + across * (side * step * CheckpointOffsetStep);
-                if (IsInReachOfDoor(spot, edgeCenters) && IsCheckpointSpot(spot, door, entered, fightCells))
-                {
-                    return true;
-                }
-            }
-        }
-
-        spot = default;
-        return false;
+        return Enumerable.Range(1, CheckpointOffsets)
+            .SelectMany(step => CheckpointSides.Select(side => doorCenter + across * (side * step * CheckpointOffsetStep)))
+            .Where(spot => edgeCenters.All(center => Vector2.Distance(spot, center) + _structure.Grid.CellSide / 2 + CheckpointWalkerMargin < LevelScript.CheckpointRadius) && IsCheckpointSpot(spot, door, entered, fightCells))
+            .Cast<Vector2?>()
+            .FirstOrDefault();
     }
-
-    private bool IsInReachOfDoor(Vector2 point, Vector2[] edgeCenters) =>
-        edgeCenters.All(center => Vector2.Distance(point, center) + _structure.Grid.CellSide / 2 + CheckpointWalkerMargin < LevelScript.CheckpointRadius);
 
     private bool IsCheckpointSpot(Vector2 point, Door door, int[] entered, Point[] fightCells)
     {
@@ -174,9 +148,12 @@ internal sealed partial class ContentStage
             .Where(_occupancy.Distance.ContainsKey)
             .ToArray();
 
-        if (TryFindCheckpointSpot(entered, cells, out var spot))
-        {
-            _script.Checkpoint = new PointF(spot);
-        }
+        var spot = _level.Doors
+            .OrderBy(door => cells.Min(cell => Vector2.Distance(GetCenter(cell), _structure.Grid.GetEdgeCenter(door.Origin))))
+            .Select(door => (Door: door, Spot: FindCheckpointSpot(door, entered, cells)))
+            .FirstOrDefault(pair => pair.Spot is not null && !cells.Any(_occupancy.MeasureDistances(_start, pair.Door.GetEdges().ToHashSet()).ContainsKey))
+            .Spot;
+
+        _script.Checkpoint = spot is null ? null : new PointF(spot.Value);
     }
 }

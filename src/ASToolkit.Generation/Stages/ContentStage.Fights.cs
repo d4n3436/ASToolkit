@@ -4,7 +4,6 @@ using ASToolkit.Core;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Placement;
-using ASToolkit.Generation.Structure;
 
 namespace ASToolkit.Generation.Stages;
 
@@ -86,7 +85,7 @@ internal sealed partial class ContentStage
         foreach (int room in rooms)
         {
             var floor = GetFree(_level[room]);
-            while (left.Count > 0 && GetRoomLeft(room, true) > 0 && _placer.TryPlace(left[^1], _placer.GetSpots(floor), out _, null, MapWriter.MonsterPayload, Army.Monsters, shouldTake: false))
+            while (left.Count > 0 && GetRoomLeft(room, true) > 0 && _placer.PlaceInAnyCell(left[^1], floor, PlacementOptions.Monster | PlacementOptions.Turned))
             {
                 left.RemoveAt(left.Count - 1);
                 _stood[room] = _stood.GetValueOrDefault(room) + 1;
@@ -142,11 +141,7 @@ internal sealed partial class ContentStage
             best = placed.Count > best.Count ? placed : best;
         }
 
-        foreach ((int i, var point) in best)
-        {
-            _placer.CommitObject(group[i], point, 0, null, MapWriter.MonsterPayload, Army.Monsters);
-        }
-
+        _placer.PlaceGroup(best.Select(member => group[member.Index]).ToArray(), best.Select(member => member.Point).ToArray(), PlacementOptions.Monster | PlacementOptions.Turned);
         return best.Select(member => member.Index).ToHashSet();
     }
 
@@ -177,7 +172,7 @@ internal sealed partial class ContentStage
                 .First();
 
             var point = GetCenter(spot);
-            _placer.CommitObject(KnownObject.Spawner, point, 0, default(Angle), payload, Army.Monsters);
+            _placer.Place(KnownObject.Spawner, point, default, PlacementOptions.Monster, payload);
             _occupancy.KeepClear(point, GeneratorClearance);
             _spawners.Add(point);
         }

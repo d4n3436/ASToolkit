@@ -384,20 +384,6 @@ internal sealed partial class Occupancy
         }
     }
 
-    public Vector2? FindSpot(Point cell, Random rng)
-    {
-        for (int i = 0; i < 12; i++)
-        {
-            var point = Grid.ToWorld(new Vector2(cell.X + 0.3f + 0.4f * rng.NextSingle(), cell.Y + 0.3f + 0.4f * rng.NextSingle()));
-            if (!IsInWall(point))
-            {
-                return point;
-            }
-        }
-
-        return null;
-    }
-
     public Point[] TraceWalk(Point from)
     {
         var path = new List<Point>();

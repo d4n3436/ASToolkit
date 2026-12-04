@@ -20,7 +20,6 @@ internal sealed partial class ContentStage
     private readonly StyleModel _model;
     private readonly ObjectTable _objects;
     private readonly List<Point> _pileCells = [];
-    private readonly List<Vector2> _laid = [];
     private readonly Random _rng;
     private readonly LevelScript _script;
     private readonly Dictionary<int, Point[]> _roomCells;
