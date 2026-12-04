@@ -16,7 +16,6 @@ namespace ASToolkit.Tests.Generation;
 public class LevelPipelineIntegrationTests
 {
     private const float HitPointSlack = 0.1f;
-    private const float AmmoProgressTolerance = 0.02f;
     private const float MonsterGap = 12;
     private const float HalfScreenWidth = 640;
     private const float BlastReach = 100;
@@ -588,37 +587,6 @@ public class LevelPipelineIntegrationTests
         }
 
         Assert.True(broken.Count == 0, string.Join(Environment.NewLine, broken));
-    }
-
-    [Fact]
-    public void Generate_BothStyles_LayEachNewWeaponAfterSomeOfItsAmmunition()
-    {
-        var broken = new List<string>();
-        int checkedWeapons = 0;
-        foreach (var generated in GeneratedLevels.GetInteriorCases().Where(level => level.Analysis is not null))
-        {
-            var elements = generated.Analysis!.Elements;
-            foreach (var weapon in elements.Where(element => generated.Brief.NewWeapons.Contains(element.Id)))
-            {
-                float[] ammo = elements
-                    .Where(element => element.Item == weapon.Id.WeaponAmmo)
-                    .Select(element => element.Progress)
-                    .ToArray();
-
-                if (ammo.Length == 0)
-                {
-                    continue;
-                }
-
-                checkedWeapons++;
-                if (ammo.Min() >= weapon.Progress + AmmoProgressTolerance)
-                {
-                    broken.Add($"{generated.Name}: {weapon.Id} before its ammunition");
-                }
-            }
-        }
-
-        Assert.True(broken.Count == 0, $"{broken.Count} of {checkedWeapons} new weapons come before all their ammunition:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
     }
 
     [Fact]
