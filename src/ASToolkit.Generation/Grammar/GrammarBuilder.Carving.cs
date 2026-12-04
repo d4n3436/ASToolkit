@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using ASToolkit.Generation.Model;
 
 namespace ASToolkit.Generation.Grammar;
@@ -14,38 +15,60 @@ internal sealed partial class GrammarBuilder
     {
         foreach (var part in parts)
         {
-            part.Rects = part.Rects.Select(rect => new Rectangle(rect.Left + dx, rect.Top, rect.Width, rect.Height)).ToList();
+            part.Rects = part.Rects.Select(rect => rect with { X = rect.Left + dx, Y = rect.Top }).ToList();
         }
     }
 
-    private bool SlitWalls(Rule rule)
+    private static Rectangle GetHoleStrip(Rectangle front) => front.Width == Level.HoleWallRun
+        ? new Rectangle(front.X, front.Y - Level.HoleAlcoveDepth, Level.HoleWallRun, Level.HoleAlcoveDepth)
+        : new Rectangle(front.Right, front.Y, Level.HoleAlcoveDepth, Level.HoleWallRun);
+
+    private void SlitWalls(Rule rule)
     {
         int[] group = GetGroup(rule.Name).Where(room => _parts[room].Rule.Type != RoomType.Passage).ToArray();
+        var pairs = group
+            .SelectMany(a => group.Where(b => b > a && !_joins.Contains(new RoomJoin(a, b, JoinMark.Jammed))).Select(b => new RoomPair(a, b)))
+            .ToList();
+
+        var throats = pairs
+            .Where(pair => IsJoined(pair) && CountJoins(pair.A) > 1 && CountJoins(pair.B) > 1)
+            .OrderBy(_ => _random.Next())
+            .ToArray();
+
         int necks = 0;
-        foreach ((int a, int b, bool isJoined) in group.SelectMany(a => group.Where(b => b > a && !_joins.Contains(new RoomJoin(a, b, JoinMark.Jammed))).Select(b => (a, b, _joins.Exists(join => (join.A == a && join.B == b) || (join.A == b && join.B == a))))).Where(pair => _random.Next(100) < (pair.Item3 ? rule.Count : rule.Chance)))
+        foreach (var pair in throats.TakeWhile(_ => necks < rule.Min.Width))
         {
-            _isThroat = false;
-            necks += SlitPair(a, b, isJoined) && isJoined && _isThroat && new[] { a, b }.All(room => _joins.Count(join => join.A == room || join.B == room) > 1) ? 1 : 0;
+            if (SlitPair(pair.A, pair.B, true, true))
+            {
+                necks++;
+                pairs.Remove(pair);
+            }
         }
 
-        return necks >= MinNecks;
+        foreach (var pair in pairs.Where(pair => _random.Next(100) < (IsJoined(pair) ? rule.Count : rule.Chance)))
+        {
+            SlitPair(pair.A, pair.B, IsJoined(pair), false);
+        }
     }
 
-    private bool JamWalls(Rule rule)
+    private bool IsJoined(RoomPair pair) => _joins.Exists(join => (join.A == pair.A && join.B == pair.B) || (join.A == pair.B && join.B == pair.A));
+
+    private int CountJoins(int room) => _joins.Count(join => join.A == room || join.B == room);
+
+    private void JamWalls(Rule rule)
     {
         int[] group = GetGroup(rule.Name);
-        var pairs = group.SelectMany(a => group.Where(b => b > a && !_joins.Exists(join => join.A == a && join.B == b)).Select(b => (a, b))).Where(pair => HasDoorway(pair.a, pair.b));
-        var jams = pairs
+        var jams = group
+            .SelectMany(a => group.Where(b => b > a && !_joins.Exists(join => join.A == a && join.B == b)).Select(b => new RoomPair(a, b)))
+            .Where(pair => HasDoorway(pair.A, pair.B))
             .OrderBy(_ => _random.Next())
             .Take(rule.Count)
             .ToArray();
 
-        foreach ((int a, int b) in jams)
+        foreach (var jam in jams)
         {
-            AddJoin(a, b, JoinMark.Jammed);
+            AddJoin(jam.A, jam.B, JoinMark.Jammed);
         }
-
-        return jams.Length > 0;
     }
 
     private bool HasDoorway(int a, int b) => FindRuns(a, b).Exists(run => Enumerable.Range(run.Span.X + 2, Math.Max(0, run.Span.Y - run.Span.X - 4)).Any(at =>
@@ -55,11 +78,11 @@ internal sealed partial class GrammarBuilder
         bool Holds(int room, int x)
         {
             var front = new Rectangle(x, at - 1, 2, 3);
-            return _parts[room].Rects.Exists(rect => rect.Contains(run.IsFlipped ? FlipRectangle(front) : front));
+            return IsCovered(_parts[room].RectSpan, run.IsFlipped ? FlipRectangle(front) : front);
         }
     }));
 
-    private bool SlitPair(int a, int b, bool isJoined)
+    private bool SlitPair(int a, int b, bool isJoined, bool requireThroat)
     {
         bool isCut = false;
         var courts = _parts
@@ -71,7 +94,29 @@ internal sealed partial class GrammarBuilder
         foreach (var run in runs.Where(run => runs.TrueForAll(other => other.IsFlipped == run.IsFlipped && other.Line == run.Line && other.Shift == run.Shift)
             && !courts.Any(court => (run.IsFlipped ? FlipRectangle(court) : court).IntersectsWith(new Rectangle(Math.Min(run.Line, run.Line + run.Shift), run.Span.X - 1, 2, run.Span.Y - run.Span.X + 2)))).ToArray())
         {
-            isCut |= CutSlit(a, b, isJoined, run.IsFlipped, run.Line, run.Shift, run.Span);
+            if (!requireThroat)
+            {
+                int width = _random.Next(100) < SlitWide ? 2 : 1;
+                int stub = isJoined ? NeckWidths[_random.Next(NeckWidths.Length)] : 0;
+                int room = run.Span.Y - run.Span.X - stub - (2 * MinWall);
+                int at = stub == 0 ? run.Span.Y : _random.Next(100) < NeckMiddle && room >= 0 ? run.Span.X + MinWall + _random.Next(room + 1) : _random.Next(2) == 0 ? run.Span.X : run.Span.Y - stub;
+                isCut |= CutSlit(a, b, run, width, stub, at, false);
+                continue;
+            }
+
+            int neck = NeckWidths[_random.Next(NeckWidths.Length)];
+            int[] spots = Enumerable.Range(run.Span.X, Math.Max(0, run.Span.Y - run.Span.X - neck + 1))
+                .Where(at => at == run.Span.X || at == run.Span.Y - neck || (at >= run.Span.X + MinWall && at <= run.Span.Y - neck - MinWall))
+                .OrderBy(_ => _random.Next())
+                .ToArray();
+
+            foreach (int width in _random.Next(100) < SlitWide ? new[] { 2, 1 } : [1, 2])
+            {
+                if (spots.Any(at => CutSlit(a, b, run, width, neck, at, true)))
+                {
+                    return true;
+                }
+            }
         }
 
         return isCut;
@@ -108,43 +153,45 @@ internal sealed partial class GrammarBuilder
         return runs;
     }
 
-    private bool CutSlit(int a, int b, bool isJoined, bool isFlipped, int line, int shift, Point span)
+    private bool CutSlit(int a, int b, WallRun run, int width, int stub, int at, bool requireThroat)
     {
-        int width = _random.Next(100) < SlitWide ? 2 : 1;
-        int stub = isJoined ? NeckWidths[_random.Next(NeckWidths.Length)] : 0;
-        int room = span.Y - span.X - stub - (2 * MinWall);
-        int at = stub == 0 ? span.Y : _random.Next(100) < NeckMiddle && room >= 0 ? span.X + MinWall + _random.Next(room + 1) : _random.Next(2) == 0 ? span.X : span.Y - stub;
         foreach (int source in _random.Next(2) == 0 ? new[] { a, b } : new[] { b, a })
         {
-            int x = (source == a ? line : line + shift) - ((source == a) == (shift == 1) ? width - 1 : 0);
-            var holes = new[] { new Point(span.X, at), new Point(at + stub, span.Y) }
+            int toward = source == a ? run.Shift : -run.Shift;
+            int x = (source == a ? run.Line : run.Line + run.Shift) - ((source == a) == (run.Shift == 1) ? width - 1 : 0);
+            int depth = 5 + width;
+            var pieces = new[] { run.Span with { Y = at }, run.Span with { X = at + stub } }
                 .Where(piece => piece.Y - piece.X >= MinWall)
-                .Select(piece => new Rectangle(x, piece.X, width, piece.Y - piece.X))
-                .Select(hole => isFlipped ? FlipRectangle(hole) : hole)
                 .ToArray();
 
             var before = _parts[source].Rects;
-            if (holes.Length == 0 || holes.Any(hole => !_parts[source == a ? b : a].Rects.Exists(rect => rect.Contains(Across(hole)))) || before.Where(rect => holes.Any(rect.IntersectsWith)).Any(rect => (isFlipped ? rect.Height : rect.Width) < 5 + width))
-                continue;
-
-            _parts[source].Rects = before.SelectMany(rect => SubtractRectangles(rect, holes.Where(rect.IntersectsWith).Select(hole => Rectangle.Intersect(rect, hole)).ToList())).ToList();
-            if (_joins.TrueForAll(join => (join.A != source && join.B != source) || (GetWall(join.A, join.B) >= MinWall && (join.Mark != JoinMark.Jammed || HasDoorway(join.A, join.B)))) && _necks.All(neck => neck.Value != source || GetWall(neck.Key, source) >= MinWall))
+            int other = source == a ? b : a;
+            if (pieces.Length == 0 || !pieces.All(piece => IsCovered(_parts[other].RectSpan, Orient(new Rectangle(x + (toward * width), piece.X, width, piece.Y - piece.X))) && IsCovered(_parts[source].RectSpan, Orient(new Rectangle(toward > 0 ? x + width - depth : x, piece.X, depth, piece.Y - piece.X)))))
             {
-                var beyond = new Rectangle(x, at == span.X ? span.X - 1 : span.Y, 1, 1);
-                _isThroat |= holes.Length == 2 || !before.Exists(rect => rect.Contains(isFlipped ? FlipRectangle(beyond) : beyond));
+                continue;
+            }
+
+            var holes = pieces
+                .Select(piece => Orient(new Rectangle(x, piece.X, width, piece.Y - piece.X)))
+                .ToArray();
+
+            _parts[source].Rects = before.SelectMany(rect => SubtractRectangles(rect, holes.Where(rect.IntersectsWith).Select(hole => Rectangle.Intersect(rect, hole)).ToArray())).ToList();
+            var beyond = Orient(new Rectangle(x, at == run.Span.X ? run.Span.X - 1 : run.Span.Y, 1, 1));
+            bool isThroat = holes.Length == 2 || !before.Exists(rect => rect.Contains(beyond));
+            if ((isThroat || !requireThroat) && !HasShortJoin(source) && !HasShortNeck(source) && KeepsHoleFront(source))
+            {
                 return true;
             }
 
             _parts[source].Rects = before;
-            continue;
-            
-            Rectangle Across(Rectangle hole) => hole with { X = hole.X + (isFlipped ? 0 : (source == a ? shift : -shift) * width), Y = hole.Y + (isFlipped ? (source == a ? shift : -shift) * width : 0) };
         }
 
         return false;
+
+        Rectangle Orient(Rectangle rect) => run.IsFlipped ? FlipRectangle(rect) : rect;
     }
 
-    private bool CarveIsland(Rule rule)
+    private void CarveIsland(Rule rule)
     {
         int index = GetGroup(rule.Name)
             .Where(i => _parts[i].Rule.Type != RoomType.Passage)
@@ -153,7 +200,7 @@ internal sealed partial class GrammarBuilder
 
         if (index < 0)
         {
-            return false;
+            return;
         }
 
         var host = _parts[index].Rects.Where(IsEligible).MaxBy(rect => rect.Width * rect.Height);
@@ -164,25 +211,30 @@ internal sealed partial class GrammarBuilder
             .Select(k => (length * ((2 * k) + 1) / (2 * count)) - 2)
             .Select(at => host.Width >= host.Height
             ? new Rectangle(host.Left + at, host.Top + ((across - 4) / 2), 4, 4) : new Rectangle(host.Left + ((across - 4) / 2), host.Top + at, 4, 4))
-            .ToList();
+            .ToArray();
 
         _parts[index].Rects = _parts[index].Rects
             .Where(rect => rect != host)
             .Concat(SubtractRectangles(host, holes))
             .ToList();
 
-        for (int k = 0; k < holes.Count; k++)
+        for (int k = 0; k < holes.Length; k++)
         {
             AddJoin(index, AddPart(rule.To.Label, k, rule with { IsSealed = true }, rule.Phase < 0 ? _parts[index].Rule.Phase : rule.Phase, [holes[k]]), rule.Mark);
         }
 
-        return true;
         bool IsEligible(Rectangle rect) => Math.Min(rect.Width, rect.Height) >= 10 && Math.Max(rect.Width, rect.Height) >= 10;
     }
 
-    private bool CarvePillars(Rule rule)
+    private void CarvePillars(Rule rule)
     {
-        int index = GetGroup(rule.Name)[0];
+        int[] group = GetGroup(rule.Name);
+        if (group.Length == 0)
+        {
+            return;
+        }
+
+        int index = group[0];
         var host = _parts[index].Rects.MaxBy(rect => rect.Width * rect.Height);
         int length = Math.Max(host.Width, host.Height);
         int across = Math.Min(host.Width, host.Height);
@@ -191,7 +243,7 @@ internal sealed partial class GrammarBuilder
         int step = length / (rule.Count + 1);
         if (across - thickness < 2 * rule.Clear || step - extent < rule.Clear)
         {
-            return false;
+            return;
         }
 
         var holes = new List<Rectangle>();
@@ -204,15 +256,19 @@ internal sealed partial class GrammarBuilder
 
         _parts[index].Rects = _parts[index].Rects
             .Where(rect => rect != host)
-            .Concat(SubtractRectangles(host, holes))
+            .Concat(SubtractRectangles(host, CollectionsMarshal.AsSpan(holes)))
             .ToList();
-
-        return true;
     }
 
-    private bool TrimHub(Rule rule)
+    private void TrimHub(Rule rule)
     {
-        int hub = GetGroup(rule.Name)[0];
+        int[] hubs = GetGroup(rule.Name);
+        if (hubs.Length == 0)
+        {
+            return;
+        }
+
+        int hub = hubs[0];
         var box = _parts[hub].Rects[0];
         var west = _parts.Where(part => part.Id is Label.Start or Label.Neck).ToArray();
         var east = _parts.Where(part => part.Rule.Role.HasFlag(RoomRole.SecondWing) || part.Rule.Kind == RoomKind.Joint).ToArray();
@@ -235,6 +291,74 @@ internal sealed partial class GrammarBuilder
         ShiftParts(west, cutWest);
         ShiftParts(east, -cutEast);
         _parts[hub].Rects = [Rectangle.FromLTRB(box.Left + cutWest, box.Top, box.Right - cutEast, box.Bottom)];
-        return true;
+    }
+
+    private void ReserveHoleWalls(Rule rule)
+    {
+        int[] rooms = GetGroup(rule.Name)
+            .Where(room => _parts[room].Rule.Type != RoomType.Passage && (_parts[room].Rule.Role & (RoomRole.Secret | RoomRole.Start | RoomRole.Key | RoomRole.Trigger)) == 0 && !_holeFronts.ContainsKey(room))
+            .OrderBy(room => _parts[room].Rule.Role.HasFlag(RoomRole.LockedSite) ? 0 : 1)
+            .ThenBy(_ => _random.Next())
+            .ToArray();
+
+        foreach (int room in rooms.Where(room => _parts[room].Rule.Role.HasFlag(RoomRole.LockedSite) || _holeFronts.Count < HoleRoomsPerSite * _sites))
+        {
+            ReserveHoleFront(room);
+        }
+
+        var store = new Rule(Operation.Attach, Label.Store, rule.Name, Min: new(SiteStoreSide, SiteStoreSide), Max: new(SiteStoreSide + 1, SiteStoreSide + 1), Type: RoomType.Storage, Sides: Sides.North | Sides.East, Clear: 3, Phase: -2);
+        int count = -1;
+        while (_holeFronts.Count < _sites && _parts.Count != count)
+        {
+            count = _parts.Count;
+            AttachRoom(store);
+            if (_parts.Count > count)
+            {
+                ReserveHoleFront(FindPartIndex(store.Name.Label, count));
+            }
+        }
+    }
+
+    private int FindPartIndex(Label label, int from) => _parts.FindIndex(from, part => part.Id == label);
+
+    private void ReserveHoleFront(int room)
+    {
+        var fronts = FindHoleFronts(room);
+        if (fronts.Count > 0)
+        {
+            var front = fronts[_random.Next(fronts.Count)];
+            _parts.Add(new Part(Label.HoleSpace, room, new Rule(Operation.HoleWall, Kind: RoomKind.Joint)) { Rects = [GetHoleStrip(front)] });
+            _holeFronts[room] = front;
+        }
+    }
+
+    private bool KeepsHoleFront(int room) => !_holeFronts.TryGetValue(room, out var front) || IsCovered(_parts[room].RectSpan, front);
+
+    private List<Rectangle> FindHoleFronts(int room)
+    {
+        var fronts = new List<Rectangle>();
+        foreach (var rect in _parts[room].Rects)
+        {
+            for (int x = rect.Left; x + Level.HoleWallRun <= rect.Right; x++)
+            {
+                AddFront(new Rectangle(x, rect.Top, Level.HoleWallRun, Level.HoleFrontDepth));
+            }
+
+            for (int y = rect.Top; y + Level.HoleWallRun <= rect.Bottom; y++)
+            {
+                AddFront(new Rectangle(rect.Right - Level.HoleFrontDepth, y, Level.HoleFrontDepth, Level.HoleWallRun));
+            }
+        }
+
+        return fronts;
+
+        void AddFront(Rectangle front)
+        {
+            var strip = GetHoleStrip(front);
+            if (IsCovered(_parts[room].RectSpan, front) && _parts.TrueForAll(part => !part.Rects.Exists(strip.IntersectsWith) && (part.Id != Label.HoleSpace || !Rectangle.Inflate(part.Rects[0], Level.HoleGap, Level.HoleGap).IntersectsWith(strip))))
+            {
+                fronts.Add(front);
+            }
+        }
     }
 }

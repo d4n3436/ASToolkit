@@ -6,5 +6,6 @@ internal enum Match
     Rooms,
     Plain,
     Passages,
-    Last
+    Last,
+    Wing
 }

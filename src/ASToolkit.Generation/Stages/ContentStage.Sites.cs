@@ -3,8 +3,6 @@ using System.Numerics;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Placement;
-using ASToolkit.Generation.Structure;
-using EdgeKind = ASToolkit.Generation.Model.EdgeKind;
 
 namespace ASToolkit.Generation.Stages;
 
@@ -12,11 +10,7 @@ internal sealed partial class ContentStage
 {
     private const int SiteCells = 96;
     private const int CellsPerSite = 120;
-    private const int HoleGap = 3;
-    private const int HoleFrontDepth = 5;
-    private const int HoleCornerGap = 2;
-    private const int MinHoleWallRun = 6;
-    private const int MinHoleRoomWidth = 4;
+    private const int HoleWallOffset = 2;
     private const float ChargeSiteGap = 588;
     private const float SiteFrontClearance = 57;
     private const int MaxDeathDepth = 3;
@@ -49,13 +43,11 @@ internal sealed partial class ContentStage
 
     public IReadOnlyCollection<GridEdge> Holes => _holes.Keys;
 
-    private int GetWidth(Room room)
-    {
-        var cells = _roomCells[room.Id];
-        return Math.Min(cells.Max(cell => cell.X) - cells.Min(cell => cell.X), cells.Max(cell => cell.Y) - cells.Min(cell => cell.Y)) + 1;
-    }
+    private static GridEdge GetHoleWall(Rectangle space) => space.Width == Level.HoleWallRun
+        ? new GridEdge(EdgeAxis.V, new Point(space.Left + HoleWallOffset, space.Bottom))
+        : new GridEdge(EdgeAxis.U, new Point(space.Left, space.Top + HoleWallOffset + 1));
 
-    private Vector2 GetHoleSite(GridEdge edge) => _structure.Grid.GetPiecePosition(edge) + new Vector2(Grammar.Site.X * (edge.IsSlash ? 1 : -1), Grammar.Site.Y);
+    private Vector2 GetHoleSite(GridEdge edge) => _structure.Grid.GetPiecePosition(edge) + Grammar.Site with { X = Grammar.Site.X * (edge.IsSlash ? 1 : -1) };
 
     private bool IsDropClear(Vector2 point) => _occupancy.IsDropClear(KnownObject.DynamiteSite, point);
 
@@ -68,7 +60,7 @@ internal sealed partial class ContentStage
 
         int count = _brief.DynamiteSites;
         bool isBasement = _structure.Grid.IsBasement;
-        var rooms = GetFightRooms().Where(room => (room.Role & (RoomRole.Key | RoomRole.Trigger)) == 0 && (isBasement ? GetWidth(room) >= MinHoleRoomWidth : _roomCells[room.Id].Length >= SiteCells)).ToArray();
+        var rooms = GetFightRooms().Where(room => (room.Role & (RoomRole.Key | RoomRole.Trigger)) == 0 && (isBasement ? _level.HoleSpaces.ContainsKey(room.Id) : _roomCells[room.Id].Length >= SiteCells)).ToArray();
         var lockedRooms = rooms.Where(room => room.Role.HasFlag(RoomRole.LockedSite)).ToArray();
         int lockedSites = lockedRooms.Length == 0 ? 0 : Math.Max(1, (int)MathF.Round(count / 3f));
         var inLocked = Enumerable.Range(0, lockedSites)
@@ -80,7 +72,7 @@ internal sealed partial class ContentStage
             .Order()
             .ToArray();
 
-        for (int i = 0; i < count; i++)
+        foreach (int i in Enumerable.Range(0, count).OrderBy(index => inLocked.Contains(index) ? 0 : 1))
         {
             var candidates = (inLocked.Contains(i) ? lockedRooms : rooms)
                 .OrderBy(room => Math.Abs(GetProgress(room) - targets[i]))
@@ -89,12 +81,7 @@ internal sealed partial class ContentStage
 
             if (isBasement)
             {
-                if (!TryReserveHole(candidates))
-                {
-                    _level.Fail("A dynamite site has no far wall for its monster hole.");
-                    return;
-                }
-
+                ReserveHole(candidates);
                 continue;
             }
 
@@ -106,85 +93,17 @@ internal sealed partial class ContentStage
         }
     }
 
-    private bool TryReserveHole(ReadOnlySpan<Room> candidates)
+    private void ReserveHole(ReadOnlySpan<Room> candidates)
     {
         foreach (var room in candidates)
         {
-            var wall = FindHoleWall(room);
-            if (wall is null)
-                continue;
-
-            _holes[wall.Value] = room;
-            return true;
-        }
-
-        return false;
-    }
-
-    private GridEdge? FindHoleWall(Room room)
-    {
-        var cells = _roomCells[room.Id].ToHashSet();
-
-        var taken = _holes.Keys.SelectMany(hole => StructureBuilder.GetHoleAlcove(hole)).ToHashSet();
-        var walls = cells
-            .SelectMany(cell => Enumerable.Range(0, 4).Select(side => GridEdge.Of(cell, side)))
-            .Distinct()
-            .Where(edge => IsHoleWall(edge) && IsHoleWall(edge.MoveAlong(edge.IsSlash ? 1 : -1)) && Enumerable.Range(1, HoleCornerGap).All(step => IsHoleWall(edge.MoveAlong(edge.IsSlash ? -step : step))) && MeasureWallRun(edge) >= MinHoleWallRun)
-            .Where(edge => _holes.Keys.All(other => !other.IsNear(edge, HoleGap)) && _structure.FakeDoors.Keys.All(door => !door.IsNear(edge, HoleGap))
-                && IsDropClear(GetHoleSite(edge)) && !_occupancy.IsInDoorFront(GetHoleSite(edge), 0.5f * GetSize(KnownObject.DynamiteSite))
-                && HasOpenFront(edge) && StructureBuilder.GetHoleAlcove(edge, 1).All(cell => !_structure.Cells.ContainsKey(cell) && !taken.Contains(cell)))
-            .OrderBy(edge => edge.Axis)
-            .ThenBy(edge => edge.At.X)
-            .ThenBy(edge => edge.At.Y)
-            .ToArray();
-
-        return walls.Length == 0 ? null : walls[_rng.Next(walls.Length)];
-
-        int MeasureWallRun(GridEdge edge)
-        {
-            int run = 1;
-            for (int step = 1; IsHoleWall(edge.MoveAlong(step)); step++)
+            if (!_holes.ContainsValue(room))
             {
-                run++;
+                _holes[GetHoleWall(_level.HoleSpaces[room.Id])] = room;
+                return;
             }
-
-            for (int step = 1; IsHoleWall(edge.MoveAlong(-step)); step++)
-            {
-                run++;
-            }
-
-            return run;
-        }
-
-        bool HasOpenFront(GridEdge edge)
-        {
-            var (floor, along, inward) = edge.IsSlash ? (edge.Second, new Size(1, 0), new Size(0, 1)) : (edge.First, new Size(0, 1), new Size(-1, 0));
-            for (int offset = -1; offset <= 1; offset++)
-            {
-                var cell = floor + along * offset;
-                for (int depth = 1; depth < HoleFrontDepth; depth++)
-                {
-                    var next = cell + inward;
-                    if (!cells.Contains(next) || _structure.Edges.ContainsKey(GridEdge.Between(cell, next)))
-                    {
-                        return false;
-                    }
-
-                    cell = next;
-                }
-            }
-
-            return true;
-        }
-
-        bool IsHoleWall(GridEdge edge)
-        {
-            var (floor, outside) = edge.IsSlash ? (edge.Second, edge.First) : (edge.First, edge.Second);
-            return _structure.Edges.GetValueOrDefault(edge, EdgeKind.Doorway) == EdgeKind.Wall && cells.Contains(floor) && _occupancy.Distance.ContainsKey(floor) && !_structure.Cells.ContainsKey(outside);
         }
     }
-
-    private float GetSize(KnownObject id) => MathF.Max(_objects.GetValueOrDefault(id).Size.X, _objects.GetValueOrDefault(id).Size.Y);
 
     private void PlaceSites()
     {
@@ -192,9 +111,7 @@ internal sealed partial class ContentStage
         int generators = Budget.EndlessGenerators;
         foreach (var (edge, room) in _holes.OrderBy(pair => pair.Key.Axis).ThenBy(pair => pair.Key.At.X).ThenBy(pair => pair.Key.At.Y))
         {
-            var hole = GetHoleSite(edge);
-            _placer.CommitObject(KnownObject.DynamiteSite, hole, 0, default(Angle), default, null);
-            _sites.Add(new StoodSite(hole, room));
+            StandSite(GetHoleSite(edge), room);
             int builds = (generators + left - 1) / left--;
             generators -= builds;
             if (builds <= 0)
@@ -202,12 +119,11 @@ internal sealed partial class ContentStage
                 continue;
             }
 
-            var target = _level.Rooms.Where(other => (other.Role & (RoomRole.Key | RoomRole.GateRoom)) != 0 && other.Phase == room.Phase - 1 && _roomCells.ContainsKey(other.Id)).MaxBy(GetProgress) ?? room;
+            var target = GetKeyRooms().Where(other => other.Phase == room.Phase - 1).MaxBy(GetProgress) ?? room;
             var link = _flow.Links.FirstOrDefault(other => other.To == target.Id);
-            var trigger = GetCenter(link is null ? _roomCells[target.Id][0] : link.Door.GetEdges().Select(doorEdge => _structure.Cells.GetValueOrDefault(doorEdge.First, -1) == target.Id ? doorEdge.First : doorEdge.Second).First());
+            var trigger = GetCenter(link is null ? _roomCells[target.Id][0] : GetEntranceCell(link, target.Id));
             var program = SpawnerProgram.Create(Enumerable.Range(0, builds).Select(_ => Grammar.DrawEndlessGenerator(_rng, _brief.Level, _unitLeavingGenerators)), new TriggerArea(Point.Truncate(new PointF(trigger)), (int)Grammar.TriggerRadius), []);
-            var piece = _structure.Grid.GetPiecePosition(edge);
-            _structure.Writer.Add(KnownObject.Spawner, piece + new Vector2(Grammar.Spawner.X * (edge.IsSlash ? 1 : -1), Grammar.Spawner.Y), Grammar.SpawnerZ, default, false, program.ToPayload(), Army.Monsters);
+            _structure.Writer.Add(KnownObject.Spawner, _structure.Grid.GetPiecePosition(edge) + Grammar.Spawner with { X = Grammar.Spawner.X * (edge.IsSlash ? 1 : -1) }, Grammar.SpawnerZ, default, false, program.ToPayload(), Army.Monsters);
         }
     }
 
@@ -218,41 +134,36 @@ internal sealed partial class ContentStage
             var spot = fallbacks
                 .Prepend(room.Id)
                 .Select(id => _roomCells[id])
-                .Select(cells => cells.Select(GetCenter).Where(point => IsDropClear(point) && HasClearFront(point) && !_occupancy.IsInDoorFront(point, 0.5f * GetSize(KnownObject.DynamiteSite)) && _sites.TrueForAll(other => Vector2.Distance(other.Point, point) >= Occupancy.SiteGap))
+                .Select(cells => cells.Select(GetCenter).Where(point => IsDropClear(point) && HasClearFront(point) && !_occupancy.IsInDoorFront(point, 0.5f * _occupancy.GetSize(KnownObject.DynamiteSite)) && _sites.TrueForAll(other => Vector2.Distance(other.Point, point) >= Occupancy.SiteGap))
                     .OrderBy(point => Vector2.Distance(point, GetCenter(cells[cells.Length / 2]))).Cast<Vector2?>().FirstOrDefault())
                 .FirstOrDefault(point => point is not null);
 
             if (spot is not null)
             {
-                _placer.CommitObject(KnownObject.DynamiteSite, spot.Value, 0, default(Angle), default, null);
-                _sites.Add(new StoodSite(spot.Value, room));
+                StandSite(spot.Value, room);
             }
         }
     }
+
+    private void StandSite(Vector2 point, Room room)
+    {
+        _placer.CommitObject(KnownObject.DynamiteSite, point, 0, default(Angle), default, null);
+        _sites.Add(new StoodSite(point, room));
+    }
+
+    private Room[] GetKeyRooms() => _level.Rooms.Where(room => (room.Role & (RoomRole.Key | RoomRole.GateRoom)) != 0 && _roomCells.ContainsKey(room.Id)).ToArray();
+
+    private Point GetEntranceCell(Link link, int room) => link.Door
+        .GetEdges()
+        .Select(edge => _structure.Cells.GetValueOrDefault(edge.First, -1) == room ? edge.First : edge.Second)
+        .First();
 
     private bool HasClearFront(Vector2 site) => !_structure.Writer.Sprites.Any(sprite => sprite.Id.Family is not (null or PieceFamily.Site or PieceFamily.Generator) && sprite.Id != KnownObject.TeleportPad && sprite.Position.Z < 5
         && sprite.Position.Y > site.Y && Vector2.Distance(site, sprite.Position.AsVector2()) < SiteFrontClearance);
 
-    private bool HasDeathUnit(int id, int depth)
-    {
-        if (!_objects.Contains((KnownObject)id))
-        {
-            return false;
-        }
-
-        ref readonly var gameObject = ref _objects[(KnownObject)id];
-
-        foreach (var death in new[] { SpriteAnimation.Death, SpriteAnimation.Death2 })
-        {
-            int child = gameObject.Children[(int)death];
-            if (child != 0 && _objects.Contains((KnownObject)child) && (_objects[(KnownObject)child].SpriteType.HasFlag(SpriteType.Unit) || depth < MaxDeathDepth && HasDeathUnit(child, depth + 1)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool HasDeathUnit(int id, int depth) => new[] { SpriteAnimation.Death, SpriteAnimation.Death2 }
+        .Select(death => _objects[(KnownObject)id].Children[(int)death])
+        .Any(child => child != 0 && _objects.Contains((KnownObject)child) && (_objects[(KnownObject)child].SpriteType.HasFlag(SpriteType.Unit) || depth < MaxDeathDepth && HasDeathUnit(child, depth + 1)));
 
     private void PlaceBreaker()
     {
@@ -278,7 +189,7 @@ internal sealed partial class ContentStage
 
     private void PlaceCharges()
     {
-        var keys = _level.Rooms.Where(room => (room.Role & (RoomRole.Key | RoomRole.GateRoom)) != 0 && _roomCells.ContainsKey(room.Id)).ToArray();
+        var keys = GetKeyRooms();
         bool startBatch = _rng.NextSingle() < _model.Economy.StartBatchShare;
         var startRoom = _level[_flow.Start];
         var sites = _sites.ToArray();
@@ -295,7 +206,6 @@ internal sealed partial class ContentStage
                 .Select(pair => pair.Key)
                 .ToArray();
 
-            float target = reach - _model.Economy.ChargeLead * _occupancy.RouteLength;
             var before = _level.Rooms
                 .Where(room => _roomCells.ContainsKey(room.Id) && room.Phase <= batch.Key && _roomCells[room.Id].All(other => _occupancy.Distance.GetValueOrDefault(other) < reach))
                 .Select(room => room.Id)
@@ -304,7 +214,7 @@ internal sealed partial class ContentStage
 
             var walk = _occupancy
                 .TraceWalk(firstCell)
-                .SkipWhile(cell => _occupancy.Distance[cell] > target)
+                .SkipWhile(cell => _occupancy.Distance[cell] > reach - _model.Economy.ChargeLead * _occupancy.RouteLength)
                 .Where(cell => _occupancy.IsFree(cell) && _structure.Cells.TryGetValue(cell, out int room) && before.Contains(room) && _level[room].Phase <= batch.Key)
                 .ToArray();
 
@@ -317,14 +227,7 @@ internal sealed partial class ContentStage
             var options = key is not null || startBatch && batch.Key == 0 ? new[] { GetFree(key ?? startRoom), walk, start, nearest, earlier } : [walk, start, nearest, earlier];
             for (int left = batch.Count(); left > 0;)
             {
-                var spot = FindChargeSpot(options, sites, ChargeSiteGap) ?? FindChargeSpot(options, sites, 0);
-                if (spot is null)
-                {
-                    _level.Fail($"Could not place the charges of level {_brief.Number}.");
-                    return;
-                }
-
-                left -= PlaceChargeCluster(spot.Value, left, sites);
+                left -= PlaceChargeCluster(FindChargeSpot(options, sites), left, sites);
             }
         }
     }
@@ -345,7 +248,7 @@ internal sealed partial class ContentStage
         int placed = 0;
         foreach (var cell in cluster)
         {
-            if (_placer.TryPlace(KnownObject.Dynamite, _placer.GetSpots([cell]), out _, default(Angle), shouldTake: false) || _placer.TryPlace(KnownObject.Dynamite, _placer.GetSpots(room), out _, default(Angle), shouldTake: false))
+            if (PlaceIn(KnownObject.Dynamite, [cell], false) || PlaceIn(KnownObject.Dynamite, room, false))
             {
                 placed++;
             }
@@ -356,10 +259,13 @@ internal sealed partial class ContentStage
         return placed;
     }
 
-    private Point? FindChargeSpot(Point[][] options, StoodSite[] sites, float siteGap) => options
+    private Point FindChargeSpot(Point[][] options, StoodSite[] sites) => ListChargeSpots(options, sites, ChargeSiteGap)
+        .Concat(ListChargeSpots(options, sites, 0))
+        .First();
+
+    private IEnumerable<Point> ListChargeSpots(Point[][] options, StoodSite[] sites, float siteGap) => options
         .Select(cells => cells.Where(cell => !_occupancy.Taken.Contains(cell) && _occupancy.FindSpot(cell, _rng) is not null && sites.All(site => Vector2.Distance(GetCenter(cell), site.Point) >= siteGap)).ToArray())
-        .Select(free => free.Where(_occupancy.IsClearAround).Concat(free).Cast<Point?>().FirstOrDefault())
-        .FirstOrDefault(found => found is not null);
+        .SelectMany(free => free.Where(_occupancy.IsClearAround).Concat(free));
 
     private void PlaceCannons()
     {
@@ -422,8 +328,7 @@ internal sealed partial class ContentStage
             }
         }
 
-        var own = spots.Select(spot => _structure.Grid.GetCell(spot.Center)).ToArray();
-        _occupancy.ReserveCells(_structure.Cells.Keys.Where(cell => spots.Any(spot => Vector2.DistanceSquared(GetCenter(cell), spot.Center) <= spot.Reach * spot.Reach)).Concat(own));
+        _occupancy.ReserveCells(_structure.Cells.Keys.Where(cell => spots.Any(spot => Vector2.DistanceSquared(GetCenter(cell), spot.Center) <= spot.Reach * spot.Reach)).Concat(spots.Select(spot => _structure.Grid.GetCell(spot.Center))));
         foreach ((var center, float reach) in spots)
         {
             _occupancy.KeepClear(center, reach);

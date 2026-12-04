@@ -22,15 +22,11 @@ public sealed class LevelPipeline
     private const int CampaignSalt = 307;
     private const int LevelSeedStride = 100_000;
     private const int LevelSeedStep = 100;
-    private const int DefaultAttempts = 12;
-    private const int AttemptStride = 104_729;
     private static readonly Gamma DarkAmbient = new(0x00C0C0C0, 0);
     private readonly StyleModel _model;
     private readonly ObjectTable _objects;
     private readonly CampaignPlanner _planner;
     private readonly ArmyTable _armies = new();
-
-    internal int MaxAttempts { get; init; } = DefaultAttempts;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LevelPipeline"/> class.
@@ -76,7 +72,6 @@ public sealed class LevelPipeline
     /// <param name="seed">The seed of the campaign.</param>
     /// <param name="level">The level number, starting at 1.</param>
     /// <returns>The generated level.</returns>
-    /// <exception cref="InvalidOperationException">The level could not be built within the allowed attempts.</exception>
     public PipelineLevel Generate(int seed, int level)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
@@ -90,26 +85,10 @@ public sealed class LevelPipeline
     /// <param name="brief">The brief of the level.</param>
     /// <param name="seed">The seed of the campaign.</param>
     /// <returns>The generated level.</returns>
-    /// <exception cref="InvalidOperationException">The level could not be built within the allowed attempts.</exception>
     public PipelineLevel Build(LevelBrief brief, int seed)
     {
         int levelSeed = unchecked(seed * LevelSeedStride + brief.Level * LevelSeedStep);
-        if (brief.Building == Building.Grounds || brief.OutdoorKind is not null)
-        {
-            return BuildExterior(brief, seed, levelSeed);
-        }
-
-        string failure = "";
-        for (int attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            var built = BuildInterior(brief, seed, unchecked(levelSeed + attempt * AttemptStride), out failure);
-            if (built is not null)
-            {
-                return built;
-            }
-        }
-
-        throw new InvalidOperationException($"Could not build level {brief.Number} in {MaxAttempts} attempts: {failure}");
+        return brief.Building == Building.Grounds || brief.OutdoorKind is not null ? BuildExterior(brief, seed, levelSeed) : BuildInterior(brief, seed, levelSeed);
     }
 
     private static string FormatBriefing(int number, int seed, Building building) =>
@@ -121,31 +100,6 @@ public sealed class LevelPipeline
         Building.Warehouse => "warehouse",
         _ => "outskirts"
     };
-
-    private PipelineLevel BuildExterior(LevelBrief brief, int seed, int levelSeed)
-    {
-        string failure = "";
-        for (int attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            var random = new Random(unchecked(levelSeed + attempt * AttemptStride));
-            Exterior.ExteriorBuilder builder = brief.OutdoorKind switch
-            {
-                OutdoorKind.City => new Exterior.CityBuilder(random, Exterior.ExteriorTemplate.City, _armies, _objects, _model),
-                OutdoorKind.Compound => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Compound, _armies, _objects, _model),
-                _ => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Campaign, _armies, _objects, _model)
-            };
-
-            var (map, script) = builder.Build();
-            if (builder.Failure is null)
-            {
-                return CreateExteriorLevel(brief, seed, map, script);
-            }
-
-            failure = builder.Failure;
-        }
-
-        throw new InvalidOperationException($"Could not build level {brief.Number} in {MaxAttempts} attempts: {failure}");
-    }
 
     private static PipelineLevel CreateExteriorLevel(LevelBrief brief, int seed, MapResourceBuilder map, LevelScript script) => new()
     {
@@ -159,34 +113,35 @@ public sealed class LevelPipeline
         Summary = new LevelSummary(0, 0, 0, brief.HitPoints)
     };
 
-    private PipelineLevel? BuildInterior(LevelBrief brief, int seed, int levelSeed, out string failure)
+    private PipelineLevel BuildExterior(LevelBrief brief, int seed, int levelSeed)
     {
-        failure = "";
+        var random = new Random(levelSeed);
+        Exterior.ExteriorBuilder builder = brief.OutdoorKind switch
+        {
+            OutdoorKind.City => new Exterior.CityBuilder(random, Exterior.ExteriorTemplate.City, _armies, _objects, _model),
+            OutdoorKind.Compound => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Compound, _armies, _objects, _model),
+            _ => new Exterior.CampaignBuilder(random, Exterior.ExteriorTemplate.Campaign, _armies, _objects, _model)
+        };
+
+        var (map, script) = builder.Build();
+        return CreateExteriorLevel(brief, seed, map, script);
+    }
+
+    private PipelineLevel BuildInterior(LevelBrief brief, int seed, int levelSeed)
+    {
         var random = new Random(levelSeed);
         var level = new Level { Grid = brief.WallSet == WallSet.Basement ? Grid.Basement : Grid.Concrete };
-        if (!LayOut(level, brief, random))
-        {
-            failure = $"Could not lay out level {brief.Number}.";
-            return null;
-        }
-
+        LayOut(level, brief, random);
         new DoorStage(level, new Random(unchecked(levelSeed * DoorSalt + 1))).ChooseDoors();
-        if (level.Failure is not null)
-        {
-            failure = level.Failure;
-            return null;
-        }
 
-        var structure = new StructureBuilder(level, new Random(unchecked(levelSeed * StructureSalt + 5)), _armies);
-        structure.DropClearance = _model.GetWallClearance(brief.WallSet);
+        var structure = new StructureBuilder(level, new Random(unchecked(levelSeed * StructureSalt + 5)), _armies)
+        {
+            DropClearance = _model.GetWallClearance(brief.WallSet)
+        };
+
         var content = new ContentStage(level, structure, brief, _model, _objects, new Random(unchecked(levelSeed * ContentSalt + brief.Number)));
         var scroll = structure.BuildStructure(content.Holes);
         var script = content.Build();
-        if (script is null)
-        {
-            failure = level.Failure ?? "";
-            return null;
-        }
 
         var map = structure.ToMap(scroll, brief.GateStyle == LevelStyle.LockedDoors ? DarkAmbient : default);
         return new PipelineLevel
@@ -200,21 +155,27 @@ public sealed class LevelPipeline
             Briefing = FormatBriefing(brief.Number, seed, brief.Building),
             Summary = new LevelSummary(level.Rooms.Count, level.Doors.Count, level.Phases.Count, content.PlannedHitPoints),
             Model = level,
-            Walls = new Walls(structure.Grid, structure.Edges),
+            WallGrid = new WallGrid(structure.Grid, structure.Edges),
             Budget = content.Budget,
             Fights = content.Fights
         };
     }
 
-    private bool LayOut(Level level, LevelBrief brief, Random random)
+    private void LayOut(Level level, LevelBrief brief, Random random)
     {
         if (brief.Building == Building.Warehouse)
         {
-            return WarehouseLayout.Build(level, brief.WarehouseKind == WarehouseKind.Large, brief.FloorPixels / level.Grid.UnitPixels, brief.MountedCannons > 0, random);
+            WarehouseLayout.Build(level, brief.WarehouseKind == WarehouseKind.Large, brief.FloorPixels / level.Grid.UnitPixels, brief.MountedCannons > 0, random);
+            return;
         }
 
         int spawnClosets = brief.SpawnedShare > 0 ? (int)MathF.Round(brief.Rooms * _model.Encounters.ClosetsPerRoom) : 0;
+        LabLayout.Build(level, brief, random, spawnClosets, CreateWingHitPointBudget(brief, level.Grid.UnitPixels));
+    }
 
-        return LabLayout.Build(level, brief, random, spawnClosets);
+    private WingHitPointBudget CreateWingHitPointBudget(LevelBrief brief, float unitPixels)
+    {
+        int strongest = brief.Monsters.Keys.Max(id => _objects.GetValueOrDefault(id).MaxHp);
+        return new WingHitPointBudget(_model.Encounters, brief.WallSet, unitPixels, strongest, brief.HitPoints * (ContentStage.BudgetLow + ContentStage.BudgetSpread) * unitPixels / brief.FloorPixels);
     }
 }

@@ -12,6 +12,8 @@ namespace ASToolkit.Generation.Stages;
 
 internal sealed partial class ContentStage
 {
+    public const float BudgetLow = 0.9f;
+    public const float BudgetSpread = 0.2f;
     private readonly Level _level;
     private readonly StructureBuilder _structure;
     private readonly LevelBrief _brief;
@@ -51,24 +53,18 @@ internal sealed partial class ContentStage
 
         _placer = new Placer(_occupancy, structure.Writer, rng);
         _flow = new Flow(level, structure.Grid, _roomCells, rng, structure.Grid.GetCenter(_start));
-        _planner = new FightPlanner(model.Encounters, objects, level, _flow, _roomCells, brief, rng);
+        _planner = new FightPlanner(model.Encounters, objects, level, _flow, _roomCells, brief, rng, _occupancy, structure);
         PlanSites();
     }
 
     public LevelBudget Budget { get; }
 
-    public int PlannedHitPoints { get; private set; }
+    public int PlannedHitPoints => Fights.Sum(fight => fight.HitPoints);
 
     public IReadOnlyList<PlannedFight> Fights { get; private set; } = [];
 
-
-    public LevelScript? Build()
+    public LevelScript Build()
     {
-        if (_level.Failure is not null)
-        {
-            return null;
-        }
-
         _occupancy.IndexWalls();
         _occupancy.Taken.UnionWith(GetKeepClear());
         _occupancy.ReserveCells(_occupancy.Taken);
@@ -82,45 +78,31 @@ internal sealed partial class ContentStage
             _occupancy.AddObject(sprite.Id, sprite.Position.AsVector2(), sprite.Position.Z, sprite.Direction);
         }
 
+        var furnisher = CreateFurnisher();
         PlaceBreaker();
         PlaceCannons();
-        PlaceSites();
-        ReserveSiteSpots();
         if (_structure.Grid.IsBasement)
         {
-            PlaceCharges();
-            if (_level.Failure is not null)
-            {
-                return null;
-            }
+            PlaceSites();
         }
-
-        var fights = _planner.PlanFights(Budget.TargetHitPoints);
-        Fights = fights;
-        PlannedHitPoints = fights.Sum(fight => fight.HitPoints);
-        ReleaseFights(fights);
-        FurnishLevel();
-        if (_level.Failure is not null)
+        else
         {
-            return null;
+            StandWarehouseSites(furnisher);
         }
 
+        ReserveSiteSpots();
+        PlaceCharges();
+
+        Fights = _planner.PlanFights(Budget.TargetHitPoints);
+        ReleaseFights(Fights);
+        FurnishLevel(furnisher);
         StackEndlessGenerators();
         ReserveSiteSpots();
-        if (!_structure.Grid.IsBasement)
-        {
-            PlaceCharges();
-        }
-
-        if (_level.Failure is not null)
-        {
-            return null;
-        }
 
         PlaceBosses();
-        StandFights(fights);
+        StandFights(Fights);
         PlacePickups();
-        PlaceCheckpoint(fights);
+        PlaceCheckpoint(Fights);
         return _script;
     }
 
@@ -133,9 +115,8 @@ internal sealed partial class ContentStage
         }
 
         return new LevelBudget(
-            (int)(_brief.HitPoints * floorPixels / _brief.FloorPixels * (0.9f + 0.2f * _rng.NextSingle())),
+            (int)(_brief.HitPoints * floorPixels / _brief.FloorPixels * (BudgetLow + BudgetSpread * _rng.NextSingle())),
             items,
-            _brief.DynamiteSites,
             (int)MathF.Round(_brief.DynamiteSites * _model.Encounters.GeneratorsPerSite.GetValueOrDefault(_brief.WallSet)));
     }
 
@@ -145,62 +126,18 @@ internal sealed partial class ContentStage
 
     private Vector2 GetCenter(Point cell) => _structure.Grid.GetCenter(cell);
 
-    private Point[] GetFree(Room room, bool isInner = false)
-    {
-        var free = new List<Point>();
-        foreach (var cell in _roomCells[room.Id])
-        {
-            if (_occupancy.IsFree(cell) && (!isInner || IsInner(cell, room.Id)))
-            {
-                free.Add(cell);
-            }
-        }
-
-        return free.ToArray();
-    }
-
-    private bool IsInner(Point cell, int room)
-    {
-        for (int side = 0; side < 4; side++)
-        {
-            if (_structure.Cells.GetValueOrDefault(GridEdge.Of(cell, side).GetOther(cell), -1) != room)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private Point[] GetFree(Room room, bool isInner = false) => _occupancy.ListFreeCells(_roomCells[room.Id], room.Id, isInner);
 
     private Point[] GetKeepClear()
     {
-        var keep = new HashSet<Point>();
-        foreach (var door in _level.Doors.Where(door => door.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall)))
-        {
-            foreach (var edge in door.GetEdges())
-            {
-                keep.Add(edge.First);
-                keep.Add(edge.Second);
-            }
-        }
-
-        foreach ((var edge, bool isDouble) in _structure.FakeDoors)
-        {
-            foreach (var door in isDouble ? new[] { edge, edge.MoveAlong(-1) } : [edge])
-            {
-                keep.Add(door.IsSlash ? door.Second : door.First);
-            }
-        }
-
         int radius = _structure.Grid.IsBasement ? 1 : 2;
-        for (int x = -radius; x <= radius; x++)
-        {
-            for (int y = -radius; y <= radius; y++)
-            {
-                keep.Add(new Point(_start.X + x, _start.Y + y));
-            }
-        }
-
-        return keep.ToArray();
+        return _level.Doors
+            .Where(door => door.Style is not (DoorStyle.SecretWall or DoorStyle.SpawnWall))
+            .SelectMany(door => door.GetEdges())
+            .SelectMany(edge => new[] { edge.First, edge.Second })
+            .Concat(_structure.FakeDoors.SelectMany(pair => pair.Value ? new[] { pair.Key, pair.Key.MoveAlong(-1) } : [pair.Key]).Select(door => door.IsSlash ? door.Second : door.First))
+            .Concat(Enumerable.Range(-radius, 2 * radius + 1).SelectMany(x => Enumerable.Range(-radius, 2 * radius + 1).Select(y => new Point(_start.X + x, _start.Y + y))))
+            .Distinct()
+            .ToArray();
     }
 }

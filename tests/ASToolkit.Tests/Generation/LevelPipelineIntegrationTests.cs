@@ -21,8 +21,6 @@ public class LevelPipelineIntegrationTests
     private const float HitPointSlack = 0.1f;
     private const float AmmoProgressTolerance = 0.02f;
     private const float LateAmmoShare = 0.06f;
-    private const int ImpossibleSites = 60;
-    private const int FewAttempts = 2;
     private const float MonsterGap = 12;
     private const float HalfScreenWidth = 640;
     private const float BlastReach = 100;
@@ -189,12 +187,12 @@ public class LevelPipelineIntegrationTests
         var broken = new List<string>();
         foreach (var generated in GeneratedLevels.GetInteriorCases().Where(level => level.Analysis is not null))
         {
-            var walls = generated.Walls;
+            var wallGrid = generated.WallGrid;
             var rooms = generated.Rooms;
             int loose = generated.Level.Map.Sprites
                 .Where(sprite => sprite.Id == KnownObject.Generator)
                 .Select(sprite => rooms.Grid.ToGrid(sprite.Position.AsVector2()))
-                .Count(point => walls.FindNearestWall(point) is not { Side: WallSides.UpperBack or WallSides.UpperSlash, Distance: <= GeneratorWallReach });
+                .Count(point => wallGrid.FindNearestWall(point) is not { Side: WallSides.UpperBack or WallSides.UpperSlash, Distance: <= GeneratorWallReach });
 
             if (loose > 0)
             {
@@ -211,11 +209,11 @@ public class LevelPipelineIntegrationTests
         var broken = new List<string>();
         foreach (var generated in GeneratedLevels.GetInteriorCases().Where(level => level.Analysis is not null))
         {
-            var walls = generated.Walls;
+            var wallGrid = generated.WallGrid;
             var clearance = generated.Model.GetWallClearance(generated.Level.WallSet);
             string[] low = generated.Level.Map.Sprites
                 .Where(sprite => sprite.Id.Family is not null && sprite.Position.Z < 5 || sprite.Id.PickupCategory is not null)
-                .Where(sprite => clearance.TryGetDrop(sprite.Id, out float drop, out float side) && walls.MeasureDrop(sprite.Position.AsVector2(), side, drop) < drop)
+                .Where(sprite => clearance.TryGetDrop(sprite.Id, out float drop, out float side) && wallGrid.MeasureDrop(sprite.Position.AsVector2(), side, drop) < drop)
                 .Select(sprite => $"{sprite.Id} at ({sprite.Position.X:F0}, {sprite.Position.Y:F0})")
                 .ToArray();
 
@@ -476,15 +474,19 @@ public class LevelPipelineIntegrationTests
     }
 
     [Fact]
-    public void Build_MoreSitesThanFit_TriesEveryAttemptThenThrows()
+    public void Generate_BothStyles_StandEveryPlannedDynamiteSite()
     {
-        var objects = TestGameFolder.Objects;
-        var pipeline = new LevelPipeline(StyleModel.Create(GenerationStyle.Campaign, objects), objects) { MaxAttempts = FewAttempts };
-        var brief = pipeline.PlanCampaign(1).Levels[5] with { DynamiteSites = ImpossibleSites };
+        var broken = new List<string>();
+        foreach (var generated in GeneratedLevels.GetInteriorCases())
+        {
+            int sites = generated.Level.Map.Sprites.Count(sprite => sprite.Id == KnownObject.DynamiteSite);
+            if (sites != generated.Brief.DynamiteSites)
+            {
+                broken.Add($"{generated.Name}: {sites} sites for {generated.Brief.DynamiteSites} planned");
+            }
+        }
 
-        var error = Assert.Throws<InvalidOperationException>(() => _ = pipeline.Build(brief, 1));
-
-        Assert.Contains($"in {FewAttempts} attempts", error.Message);
+        Assert.True(broken.Count == 0, string.Join(Environment.NewLine, broken));
     }
 
     [Fact]
@@ -541,7 +543,6 @@ public class LevelPipelineIntegrationTests
         {
             var rooms = generated.Rooms;
             var grid = rooms.Grid;
-            var flow = new Flow(rooms, grid, []);
             float unitPixels = 2 * grid.Step.X * grid.Step.Y * grid.UnitCells * grid.UnitCells;
             var standing = generated.Level.Map.Sprites
                 .Where(sprite => KnownObject.Monsters.Contains(sprite.Id))
@@ -553,7 +554,7 @@ public class LevelPipelineIntegrationTests
             {
                 var room = rooms[id];
                 float area = room.Cells.Count * unitPixels;
-                int most = (int)(area * generated.Model.Encounters.GetStandingDensities(generated.Level.WallSet, flow.IsLong(room), area)[^1]) + 1;
+                int most = (int)(area * generated.Model.Encounters.GetStandingDensities(generated.Level.WallSet, Flow.IsLong(room), area)[^1]) + 1;
                 if (count > most)
                 {
                     broken.Add($"{generated.Name} room {id}: {count} standing monsters, at most {most}");

@@ -15,5 +15,7 @@ internal enum Operation
     Island,
     Pillar,
     Jam,
-    Trim
+    Trim,
+    Grow,
+    HoleWall
 }
