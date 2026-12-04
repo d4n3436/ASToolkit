@@ -4,7 +4,6 @@ namespace ASToolkit.Generation.Grammar;
 
 internal sealed partial class WarehouseLayout
 {
-    private const int Draws = 48;
     private const int LargeClear = 2;
     private const int BigRoomCells = 100;
     private const int ExtraArms = 2;
@@ -16,7 +15,7 @@ internal sealed partial class WarehouseLayout
     private const float PocketUnits = 40;
     private const float BayShare = 0.27f;
 
-    private static readonly Sides[] DepotSides = [Sides.East, Sides.South, Sides.North];
+    private const Sides DepotSides = Sides.East | Sides.South | Sides.North;
     private static readonly RoomType[] StockTypes = [RoomType.Office, RoomType.Depot, RoomType.Bare, RoomType.Storage, RoomType.ComputerRoom];
     private static readonly float[] StockWeights = [0.35f, 0.3f, 0.2f, 0.1f, 0.05f];
 }
