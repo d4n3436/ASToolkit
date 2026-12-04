@@ -105,9 +105,14 @@ public sealed class CampaignModel
     public required IReadOnlyDictionary<KnownObject, LinearFit> PickupShares { get; init; }
 
     /// <summary>
-    /// Gets the share of the ammunition of each weapon by age, first the weapon that comes next, then the newest and on to the oldest.
+    /// Gets the ammunition share of each owned weapon by age, from the newest to the oldest.
     /// </summary>
     public required IReadOnlyList<float> AmmoAges { get; init; }
+
+    /// <summary>
+    /// Gets the share of ammunition for the next level's new weapon in a level that doesn't bring a new weapon.
+    /// </summary>
+    public required float NextAmmoShare { get; init; }
 
     /// <summary>
     /// Gets the secret closets of a level of basement walls per million square pixels of floor by level.

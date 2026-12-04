@@ -888,7 +888,8 @@ public sealed partial class StyleModel
                 [KnownObject.SpeedImplant] = new LinearFit(0.24000001f, 0f, 0.4335897f, 1f),
                 [KnownObject.AccuracyImplant] = new LinearFit(0.08f, 0f, 0.17888543f, 0.4f), [KnownObject.Flashlight] = new LinearFit(1f, 0f, 0f, 1f)
             },
-            AmmoAges = new float[]{ 0.09338521f, 0.30739298f, 0.07782101f, 0.14785992f, 0.19066148f, 0.035019454f, 0.14785992f },
+            AmmoAges = [0.3390558f, 0.08583691f, 0.16309012f, 0.21030043f, 0.03862661f, 0.16309012f],
+            NextAmmoShare = 0.09677419f,
             SecretClosets = new LinearFit(1.3952698f, 0f, 0.4256336f, 1.7910875f),
             DynamiteSites = new Dictionary<LevelStyle, LinearFit>
             {

@@ -96,7 +96,7 @@ public sealed class CampaignPlanner
     }
 
     /// <summary>
-    /// Plans a campaign where the threat and the end money never go down from one level to the next and the weapons come in price order.
+    /// Plans a campaign where the threat and the end money don't go down from one level to the next and the weapons come in price order.
     /// </summary>
     /// <param name="rng">The random source.</param>
     /// <returns>The plan of the campaign.</returns>
@@ -163,7 +163,7 @@ public sealed class CampaignPlanner
                 DynamiteSites = draft.DynamiteSites,
                 NewWeapons = newWeapons,
                 Weapons = weapons,
-                Pickups = DrawPickups(rng, level, draft.PickupCounts, arsenal, next == default ? null : next),
+                Pickups = DrawPickups(rng, level, draft.PickupCounts, arsenal, next == default || newWeapons.Length > 0 ? null : next),
                 Monsters = monsters,
                 NewMonsters = _model.Monsters.Where(kind => kind.FirstLevel == level && level > firstMonsters && monsters.ContainsKey(kind.Id)).Select(kind => kind.Id).ToArray(),
                 Bosses = _model.Bosses.Where(kind => kind.FirstLevel == level).Select(kind => kind.Id).ToArray(),
@@ -436,25 +436,24 @@ public sealed class CampaignPlanner
             }
         }
 
-        var byAge = (next is null ? [] : new[] { next.Value })
-            .Concat(arsenal.Reverse())
+        var owned = arsenal
+            .Reverse()
             .Select(weapon => weapon.WeaponAmmo)
             .OfType<KnownObject>()
             .ToArray();
 
-        int firstAge = next is null ? 1 : 0;
         var ages = _model.AmmoAges;
-        float[] weights = Enumerable.Range(0, byAge.Length)
-            .Select(index => index + firstAge < ages.Count ? ages[index + firstAge] : 0)
+        float[] weights = Enumerable.Range(0, owned.Length)
+            .Select(index => index < ages.Count ? ages[index] : 0)
             .ToArray();
 
-        if (weights.Sum() > 0)
+        var nextAmmo = next?.WeaponAmmo;
+        float nextShare = nextAmmo is null ? 0 : _model.NextAmmoShare;
+        bool hasOwned = weights.Sum() > 0;
+        for (int pickup = 0; pickup < counts.GetValueOrDefault(ItemCategory.Ammo) && (hasOwned || nextAmmo is not null); pickup++)
         {
-            for (int pickup = 0; pickup < counts.GetValueOrDefault(ItemCategory.Ammo); pickup++)
-            {
-                var ammo = byAge[rng.NextWeighted(weights)];
-                pickups[ammo] = pickups.GetValueOrDefault(ammo) + 1;
-            }
+            var ammo = nextAmmo is not null && (!hasOwned || rng.NextSingle() < nextShare) ? nextAmmo.Value : owned[rng.NextWeighted(weights)];
+            pickups[ammo] = pickups.GetValueOrDefault(ammo) + 1;
         }
 
         return pickups;

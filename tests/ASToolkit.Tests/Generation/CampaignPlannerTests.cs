@@ -121,7 +121,7 @@ public class CampaignPlannerTests
                 owned += brief.NewWeapons.Count;
                 Assert.All(brief.NewWeapons, weapon => Assert.True(earned >= model.Affordability * model.WeaponPrices[weapon]));
                 Assert.All(brief.Weapons, weapon => Assert.Contains(weapon, Weapons.Take(owned)));
-                Assert.All(brief.Pickups.Keys.Where(id => id.IsAmmo), ammo => Assert.Contains(ammo, Weapons.Take(owned + 1).Select(weapon => weapon.WeaponAmmo!.Value)));
+                Assert.All(brief.Pickups.Keys.Where(id => id.IsAmmo), ammo => Assert.Contains(ammo, Weapons.Take(owned + (brief.NewWeapons.Count == 0 ? 1 : 0)).Select(weapon => weapon.WeaponAmmo!.Value)));
                 int cash = brief.Level == 1 ? model.FirstLevels.Single(level => level.Kind == brief.OutdoorKind).Money : brief.Pickups.GetValueOrDefault(KnownObject.Money) * model.CashValue;
                 earned += brief.EndMoney + cash;
             }
@@ -234,7 +234,8 @@ public class CampaignPlannerTests
         ],
         MonsterHitPoints = Line(0.33f, 0.54f, 1.05f),
         Bosses = [new MonsterKind(KnownObject.Boss1, 3, 1000), new MonsterKind(KnownObject.Boss4, 5, 3000)],
-        AmmoAges = [0.1f, 0.3f, 0.1f, 0.15f, 0.2f, 0.05f, 0.1f],
+        AmmoAges = [0.35f, 0.1f, 0.15f, 0.2f, 0.05f, 0.15f],
+        NextAmmoShare = 0.5f,
         SecretClosets = new LinearFit(1.4f, 0, 0.4f),
         DynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => new LinearFit(0.5f, 0.1f, 0.3f)),
         MaxDynamiteSites = Enum.GetValues<LevelStyle>().ToDictionary(gate => gate, _ => 6),
