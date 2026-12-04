@@ -135,32 +135,6 @@ internal sealed partial class GrammarBuilder
             || (!IsCovered(rects, new Point(box.Right - 1, box.Top)) && !IsCovered(rects, new Point(box.Left, box.Bottom - 1)));
     }
 
-    private static bool HasJog(ReadOnlySpan<Rectangle> rects)
-    {
-        foreach (var rect in rects)
-        {
-            for (int y = rect.Top; y < rect.Bottom; y++)
-            {
-                for (int x = rect.Left; x < rect.Right; x++)
-                {
-                    var cell = new Point(x, y);
-                    foreach (var step in JogSteps)
-                    {
-                        if (IsJog(rects, cell, step, new Size(step.Height, step.Width)) || IsJog(rects, cell, step, new Size(-step.Height, -step.Width)))
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsJog(ReadOnlySpan<Rectangle> rects, Point cell, Size step, Size across) =>
-        !IsCovered(rects, cell + step) && IsCovered(rects, cell + across) && IsCovered(rects, cell + across + step) && !IsCovered(rects, cell + across + step + step);
-
     private static bool IsWhole(ReadOnlySpan<Rectangle> rects)
     {
         if (rects.Length == 0)
@@ -210,41 +184,37 @@ internal sealed partial class GrammarBuilder
 
     private static int GetCapacity(Rectangle rect, int minSide) => Math.Max(1, rect.Width / minSide) * Math.Max(1, rect.Height / minSide);
 
-    private int CountTightGaps(int index)
-    {
-        int count = 0;
-        foreach (var rect in _parts[index].Rects)
-        {
-            for (int i = 0; i < _parts.Count; i++)
-            {
-                if (i == index || _parts[i].Rule.Kind == RoomKind.Joint)
-                {
-                    continue;
-                }
+    private static bool IsSmallZigzag(ReadOnlySpan<Rectangle> rects) => GetArea(rects) <= 64 && HasZigzag(rects);
 
-                foreach (var other in _parts[i].Rects)
+    private bool AreEdgesSpaced(Rectangle rect, int skip)
+    {
+        var near = Rectangle.Inflate(rect, 1, 1);
+        for (int i = 0; i < _parts.Count; i++)
+        {
+            if (i == skip || _parts[i].Rule.Kind == RoomKind.Joint)
+            {
+                continue;
+            }
+
+            foreach (var other in _parts[i].Rects)
+            {
+                if (other.IntersectsWith(near) && !(IsLinedUp(rect.Left, other) && IsLinedUp(rect.Right, other) && IsLinedUpAcross(rect.Top, other) && IsLinedUpAcross(rect.Bottom, other)))
                 {
-                    count += IsTightGap(rect, other) ? 1 : 0;
+                    return false;
                 }
             }
         }
 
-        return count;
+        return true;
     }
 
-    private bool IsTightGap(Rectangle rect, Rectangle other)
-    {
-        int dx = Math.Max(other.Left - rect.Right, rect.Left - other.Right);
-        int dy = Math.Max(other.Top - rect.Bottom, rect.Top - other.Bottom);
-        int gap = Math.Max(dx, dy);
-        return gap > 0 && IsTight(gap);
-    }
+    private bool IsLinedUp(int line, Rectangle other) => IsSpaced(line, other.Left) && IsSpaced(line, other.Right);
 
-    private bool IsTight(int units) => units * _unitCells < MinOpenCells;
+    private bool IsLinedUpAcross(int line, Rectangle other) => IsSpaced(line, other.Top) && IsSpaced(line, other.Bottom);
+
+    private bool IsSpaced(int line, int edge) => line == edge || Math.Abs(line - edge) * _unitCells >= MinOpenCells;
 
     private bool IsBelowSmallestOfType(int index) => GetArea(_parts[index].RectSpan) * _unitCells * _unitCells < SmallestRoomCells.GetValueOrDefault(_parts[index].Rule.Type);
-
-    private bool HasJogOrZigzag(ReadOnlySpan<Rectangle> rects) => (IsTight(1) && HasJog(rects)) || (GetArea(rects) <= 64 && HasZigzag(rects));
 
     private ReadOnlySpan<Rectangle> GetOutline(int index, Rectangle extra = default)
     {
@@ -264,14 +234,6 @@ internal sealed partial class GrammarBuilder
         }
 
         return CollectionsMarshal.AsSpan(_outline);
-    }
-
-    private ReadOnlySpan<Rectangle> GetShapeWith(int index, Rectangle extra)
-    {
-        _shape.Clear();
-        _shape.AddRange(_parts[index].Rects);
-        _shape.Add(extra);
-        return CollectionsMarshal.AsSpan(_shape);
     }
 
     private bool HasShortJoin(int index)
@@ -394,12 +356,15 @@ internal sealed partial class GrammarBuilder
             }
 
             var rect = part.Rects[0];
-            int tightBefore = CountTightGaps(index) + (taker < 0 ? 0 : CountTightGaps(taker));
             var bites = taker < 0 ? DrawCornerBites(rect, rule) : DrawTab(rect, taker, rule);
+            if (bites.Count == 0 || !bites.TrueForAll(bite => AreEdgesSpaced(bite, -1)))
+            {
+                continue;
+            }
+
             part.Rects = SubtractRectangles(rect, CollectionsMarshal.AsSpan(bites));
             _parts[taker < 0 ? index : taker].Rects.AddRange(taker < 0 ? [] : bites);
-            if (bites.Count == 0 || HasShortJoin(index) || HasShortNeck(index) || !KeepsHoleFront(index) || (taker >= 0 && !KeepsHoleFront(taker)) || HasJogOrZigzag(GetOutline(index)) || (taker >= 0 && HasJogOrZigzag(GetOutline(taker))) || IsBelowSmallestOfType(index)
-                || CountTightGaps(index) + (taker < 0 ? 0 : CountTightGaps(taker)) > tightBefore)
+            if (HasShortJoin(index) || HasShortNeck(index) || !KeepsHoleFront(index) || (taker >= 0 && !KeepsHoleFront(taker)) || IsSmallZigzag(GetOutline(index)) || (taker >= 0 && IsSmallZigzag(GetOutline(taker))) || IsBelowSmallestOfType(index))
             {
                 _parts[taker < 0 ? index : taker].Rects.RemoveAll(bites.Contains);
                 part.Rects = [rect];
@@ -438,7 +403,7 @@ internal sealed partial class GrammarBuilder
                     : side < 2 ? new Rectangle(side == 0 ? box.Right - w : box.Left, box.Top + ((box.Height - h) / 2), w, h) : new Rectangle(box.Left + ((box.Width - w) / 2), side == 2 ? box.Bottom - h : box.Top, w, h);
                 bool isOutside = IsOutside(bite, box, CollectionsMarshal.AsSpan(_others));
                 var before = _parts[index].Rects;
-                int tightBefore = CountTightGaps(index);
+                bool isSpaced = AreEdgesSpaced(bite, -1);
                 _cut.Clear();
                 foreach (var rect in before)
                 {
@@ -455,8 +420,8 @@ internal sealed partial class GrammarBuilder
                 _parts[index].Rects = _cut;
                 bool isAligned = isCorner || (HasLine(side < 2, side < 2 ? bite.Top : bite.Left) && HasLine(side < 2, side < 2 ? bite.Bottom : bite.Right));
                 bool isKept = isOutside && (isAligned || (!rule.To.IsEmpty && Math.Max(bite.Width, bite.Height) * 3 <= Math.Min(bite.Width, bite.Height) * 5 && bite.Width * bite.Height <= IslandArea && FindParts(rule.To, _scope).Length < 2 && before.Exists(rect => rect.Contains(bite)))) && (isCorner || (side < 2 ? bite.Height <= box.Height - 6 && bite.Width <= box.Width - 4 : bite.Width <= box.Width - 6 && bite.Height <= box.Height - 4))
-                    && IsWhole(CutSpan) && GetArea(CutSpan) * 100 >= box.Width * box.Height * MinFill && !HasJogOrZigzag(GetOutline(index)) && !HasShortJoin(index) && KeepsHoleFront(index)
-                    && !IsBelowSmallestOfType(index) && CountTightGaps(index) <= tightBefore;
+                    && IsWhole(CutSpan) && GetArea(CutSpan) * 100 >= box.Width * box.Height * MinFill && !IsSmallZigzag(GetOutline(index)) && !HasShortJoin(index) && KeepsHoleFront(index)
+                    && !IsBelowSmallestOfType(index) && isSpaced;
                 _parts[index].Rects = isKept ? _cut.ToList() : before;
                 if (isKept && !isAligned)
                 {

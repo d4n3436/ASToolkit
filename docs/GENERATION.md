@@ -146,17 +146,17 @@ The campaign model fits a line over the level number for hit points, the share o
 | `Trim` | removes the parts of a room that no join reaches |
 | `HoleWall` | reserves a stretch of wall in a second-wing room for a monster hole |
 
-Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Attached rooms, notches and bites keep every gap between rooms at two cells or more, outline steps at two cells or more, and arms at least two cells wide. Notches and bites keep each room at least as big as the smallest original room of its type.
+Rooms either share a wall or have at least two units between them. Attached rooms, except closets, share at least 3 units of wall with their host. Units are one cell on the basement grid and two cells on the concrete grid. Every edge added by an attached room, a notch or a bite lines up with the edges of the rooms next to it or is at least two cells away from them. Sizes and spots are picked to follow that rule. Notches and bites keep each room at least as big as the smallest original room of its type.
 
 ### Underground lab
 
 `LabLayout.Build` lays out a lab as two wings, the hub with its pods and a second wing behind the gate, with a joint room between them that holds the gate. The wing rows are in `Grammar/GrammarBuilder.Data.cs`.
 
-- **Hub and pods.** The hub is lined with rings (rooms around a small court) and clumps (rooms packed around one office). On levels with a key, the clump with the key room gets placed on the hub before the other pods.
-- **Breaker wall.** On levels with a breaker, the key room is only placed where its east wall has a 4-cell stretch with 3 cells of floor in front. The strip of void outside that stretch is kept clear.
+- **Hub and pods.** The hub is lined with rings (rooms around a small court) and clumps (rooms packed around one office). On locked levels, the key clump goes on the hub right after the start room and the joint, while both long sides of the hub are still empty. Its block holds the front office, an office behind it and the key room behind that, three doors from the hub.
+- **Breaker wall.** The breaker room is always a box with a stretch of at least 4 cells on its east wall and at least 3 cells of floor in front. Its east wall is on the outer edge of its block, and the strip of void outside the wall's middle is reserved when the box is placed.
 - **Bumps.** Rooms get bumps, small extensions of the outline. Their widths along the wall follow the bump widths in the originals, 2 to 6 cells and mostly 3 or 4.
 - **Locked doors.** The start opens onto the hub, the breaker is in a pod, and the locked joint at the hub's far end leads to the second wing.
-- **Blackout.** The second wing is a depot wing, either two sections of depots on opposite sides of a court or a loading dock with a row of bays. The player crosses it in the dark from depot to depot through open doorways. Touching depots off that path are joined by jammed doors, and the breaker room is at the far end.
+- **Blackout.** The second wing is a depot wing, either two sections of depots on opposite sides of a court or a loading dock with a row of bays. The player crosses it in the dark from depot to depot through open doorways, and touching depots off that path are joined by jammed doors. The breaker room is a box on the wing's south edge, joined to the depot above it. Since the loading dock's depots only chain one way, its run always ends in that depot.
 - **Ungated.** The second wing is a series of halls with big rooms, walked in order.
 - **Closets.** Secret and spawn closets go behind host walls, and big labs get side arms off their passages.
 - **Wing size.** The second wing grows by lab rooms on its open side until it's big enough for the level's hit points with monsters packed as densely as in the most crowded rooms of the originals.

@@ -13,7 +13,6 @@ internal sealed partial class GrammarBuilder
     private const int MaxNeck = 8;
     private const int MaxStackRects = 128;
     private const RoomRole PathRoles = RoomRole.Start | RoomRole.Key | RoomRole.End | RoomRole.Trigger | RoomRole.GateRoom | RoomRole.Run;
-    private static readonly Size[] JogSteps = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
 
     private readonly Random _random;
     private readonly int _sites;
@@ -27,7 +26,6 @@ internal sealed partial class GrammarBuilder
     private readonly Dictionary<int, int> _necks = [];
     private readonly Dictionary<int, Rectangle> _holeFronts = [];
     private readonly List<Rectangle> _outline = [];
-    private readonly List<Rectangle> _shape = [];
     private readonly List<Rectangle> _others = [];
     private readonly List<Rectangle> _cut = [];
     private readonly List<int> _snaps = [];
@@ -377,7 +375,7 @@ internal sealed partial class GrammarBuilder
         return wall;
     }
 
-    private bool IsFree(Rectangle rect, int host, int clear, bool isAttached = false)
+    private bool IsFree(Rectangle rect, int host, int clear)
     {
         for (int i = 0; i < _parts.Count; i++)
         {
@@ -387,7 +385,7 @@ internal sealed partial class GrammarBuilder
                 int dx = Math.Max(other.Left - rect.Right, rect.Left - other.Right);
                 int dy = Math.Max(other.Top - rect.Bottom, rect.Top - other.Bottom);
                 int gap = Math.Max(dx, dy);
-                if (gap < 0 || (gap == 1 && Math.Min(dx, dy) < 0) || gap < limit || (isAttached && IsTightGap(rect, other)))
+                if (gap < 0 || (gap == 1 && Math.Min(dx, dy) < 0) || gap < limit)
                 {
                     return false;
                 }
@@ -572,7 +570,7 @@ internal sealed partial class GrammarBuilder
             {
                 var rect = GetRectangleBeside(at, side, gap, offset, size);
                 var neck = gap > 0 ? GetNeck(at, rect) : Rectangle.Empty;
-                if (!IsFree(rect, index, rule.Clear, true) || (rule.IsGrown && IsTight(1) && HasJog(GetShapeWith(index, rect))) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
+                if (!IsFree(rect, index, rule.Clear) || !AreEdgesSpaced(rect, -1) || (gap > 0 && (neck.IsEmpty || !IsFree(neck, index, 0))))
                 {
                     continue;
                 }
@@ -642,7 +640,7 @@ internal sealed partial class GrammarBuilder
                         {
                             int extent = side < 2 ? size.Height : size.Width;
                             double sizeWeight = rule.Name.Label == Label.Bump ? BumpWidthCells[extent * _unitCells] : 1;
-                            if (rule.IsGrown ? IsTight(extent) : extent < MinWall && rule.Mark is not (JoinMark.SecretCloset or JoinMark.SpawnCloset))
+                            if (!rule.IsGrown && extent < MinWall && rule.Mark is not (JoinMark.SecretCloset or JoinMark.SpawnCloset))
                             {
                                 continue;
                             }
