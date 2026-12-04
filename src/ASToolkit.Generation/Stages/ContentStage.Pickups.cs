@@ -117,20 +117,16 @@ internal sealed partial class ContentStage
         int ammo = items.FindIndex(item => item == weapon.WeaponAmmo);
         foreach (var room in hiding.Concat(others))
         {
-            var cells = GetFree(room);
-            var walk = cells.Length == 0 ? [] : _occupancy.TraceWalk(cells.MinBy(cell => _occupancy.Distance.GetValueOrDefault(cell, int.MaxValue))).ToArray();
-            int branch = GetBranchOrder(room, walk);
-            var before = walk.Where(cell => IsOnTourBefore(cell, branch) && _occupancy.IsFree(cell)).ToArray();
-            before = before.Length > 0 ? before : _onTour.Where(id => _flow.Order.GetValueOrDefault(id, int.MaxValue) < branch && _roomCells.ContainsKey(id)).SelectMany(id => _roomCells[id]).Where(_occupancy.IsFree).ToArray();
-            var open = cells.Where(cell => IsOpenFor(weapon, cell)).ToArray();
-            if (open.Length == 0 || ammo >= 0 && before.Length == 0)
+            var open = GetFree(room).Where(cell => IsOpenFor(weapon, cell)).ToArray();
+            if (open.Length == 0)
             {
                 continue;
             }
 
             if (ammo >= 0)
             {
-                if (!PlaceIn(items[ammo], before.Skip(before.Length / 2)) && !PlaceIn(items[ammo], before))
+                var gate = FindGateTo(room.Id);
+                if (gate is null || !PlaceIn(items[ammo], GetFree(_level[gate.From]).OrderBy(cell => Vector2.Distance(GetCenter(cell), gate.Point))))
                 {
                     continue;
                 }
@@ -148,21 +144,12 @@ internal sealed partial class ContentStage
         return false;
     }
 
-    private int GetBranchOrder(Room room, Point[] walk)
+    private Link? FindGateTo(int room)
     {
-        if (_onTour.Contains(room.Id))
-        {
-            return _flow.Order.GetValueOrDefault(room.Id);
-        }
-
-        int branch = walk.Select(cell => _structure.Cells.GetValueOrDefault(cell, -1)).FirstOrDefault(id => id >= 0 && _onTour.Contains(id), -1);
-        return branch < 0 ? 0 : _flow.Order.GetValueOrDefault(branch);
-    }
-
-    private bool IsOnTourBefore(Point cell, int order)
-    {
-        int room = _structure.Cells.GetValueOrDefault(cell, -1);
-        return room >= 0 && _onTour.Contains(room) && _flow.Order.GetValueOrDefault(room, int.MaxValue) < order;
+        var doors = _level.Doors.Where(door => door.Style != DoorStyle.Jammed).ToArray();
+        return _flow.Links
+            .Where(link => !Level.MeasureHops([_flow.Start], doors.Where(door => door != link.Door).Select(door => new RoomPair(door.A, door.B))).ContainsKey(room))
+            .MaxBy(link => _flow.Order.GetValueOrDefault(link.To));
     }
 
     private bool IsOpenFor(KnownObject id, Point cell)

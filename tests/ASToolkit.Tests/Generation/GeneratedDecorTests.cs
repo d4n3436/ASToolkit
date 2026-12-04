@@ -1,15 +1,4 @@
 using System.Collections.Concurrent;
-using System.Drawing;
-using System.Numerics;
-using ASToolkit.Analysis.Navigation;
-using ASToolkit.Core;
-using ASToolkit.Formats;
-using ASToolkit.Generation;
-using ASToolkit.Generation.Model;
-using ASToolkit.Generation.Output;
-using ASToolkit.Generation.Placement;
-using ASToolkit.Generation.Stages;
-using ASToolkit.Generation.Style;
 using Xunit;
 
 namespace ASToolkit.Tests.Generation;

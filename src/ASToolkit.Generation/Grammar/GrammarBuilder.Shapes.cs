@@ -358,11 +358,13 @@ internal sealed partial class GrammarBuilder
         foreach (int index in GetGroup(rule.Name))
         {
             var part = _parts[index];
-            int taker = takers.Length > 0 ? takers[_random.Next(takers.Length)] : -1;
-            if (part.Rects.Count != 1 || taker == index || _random.Next(100) >= rule.Chance)
+            int[] neighbors = takers.Where(other => other != index && GetWall(index, other) >= 2 * MinWall).ToArray();
+            if (part.Rects.Count != 1 || (takers.Length > 0 && neighbors.Length == 0) || _random.Next(100) >= rule.Chance)
             {
                 continue;
             }
+
+            int taker = neighbors.Length > 0 ? neighbors[_random.Next(neighbors.Length)] : -1;
 
             var rect = part.Rects[0];
             var bites = taker < 0 ? DrawCornerBites(rect, rule) : DrawTab(rect, taker, rule);
@@ -493,6 +495,7 @@ internal sealed partial class GrammarBuilder
         foreach (var other in _parts[taker].Rects.OrderBy(_ => _random.Next()))
         {
             int wall = GetWall(rect, other);
+            span = Math.Min(span, wall / 2);
             bool isAcross = rect.Right == other.Left || other.Right == rect.Left;
             int low = isAcross ? Math.Max(rect.Top, other.Top) : Math.Max(rect.Left, other.Left);
             int room = (isAcross ? rect.Width : rect.Height) - 3;
@@ -501,7 +504,7 @@ internal sealed partial class GrammarBuilder
                 .Where(spot => new[] { spot - ends.Item1, ends.Item2 - spot - span, spot - ends.Item3, ends.Item4 - spot - span }.All(gap => gap != 1))
                 .ToArray();
 
-            if (wall < 2 * span || depth > room || spots.Length == 0)
+            if (span < MinWall || depth > room || spots.Length == 0)
             {
                 continue;
             }

@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using ASToolkit.Analysis.Navigation;
 using ASToolkit.Analysis.Scripting;
-using ASToolkit.Bot;
-using ASToolkit.Engine;
 using ASToolkit.Formats;
 using ASToolkit.Generation.Output;
 using ASToolkit.Generation.Pipeline;

@@ -5,7 +5,6 @@ using ASToolkit.Formats;
 using ASToolkit.Generation.Campaign;
 using ASToolkit.Generation.Model;
 using ASToolkit.Generation.Pipeline;
-using ASToolkit.Generation.Placement;
 using ASToolkit.Generation.Style;
 
 namespace ASToolkit.Tests.Generation;

@@ -4,10 +4,7 @@ using System.Numerics;
 using ASToolkit.Analysis.Navigation;
 using ASToolkit.Core;
 using ASToolkit.Formats;
-using ASToolkit.Generation;
 using ASToolkit.Generation.Model;
-using ASToolkit.Generation.Output;
-using ASToolkit.Generation.Pipeline;
 using ASToolkit.Generation.Placement;
 using ASToolkit.Generation.Stages;
 using ASToolkit.Generation.Style;
@@ -20,7 +17,6 @@ public class LevelPipelineIntegrationTests
 {
     private const float HitPointSlack = 0.1f;
     private const float AmmoProgressTolerance = 0.02f;
-    private const float LateAmmoShare = 0.06f;
     private const float MonsterGap = 12;
     private const float HalfScreenWidth = 640;
     private const float BlastReach = 100;
@@ -622,7 +618,7 @@ public class LevelPipelineIntegrationTests
             }
         }
 
-        Assert.True(broken.Count <= checkedWeapons * LateAmmoShare, $"{broken.Count} of {checkedWeapons} new weapons come before all their ammunition:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
+        Assert.True(broken.Count == 0, $"{broken.Count} of {checkedWeapons} new weapons come before all their ammunition:{Environment.NewLine}{string.Join(Environment.NewLine, broken)}");
     }
 
     [Fact]
